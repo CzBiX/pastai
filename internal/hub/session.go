@@ -175,7 +175,7 @@ func (s *Session) state() protocol.SessionState {
 	meta := s.tr.Meta
 	st := protocol.SessionState{
 		Title: meta.Title, Cwd: meta.Cwd, Running: s.proc != nil, HeldElsewhere: s.held,
-		ModelMissing: s.modelMissing, Model: meta.Model, Thinking: meta.Thinking, Todo: meta.Todo,
+		ModelMissing: s.modelMissing, Model: meta.Model, Thinking: meta.Thinking, Todo: meta.Todo, Usage: meta.Usage,
 		Queue: protocol.Queue{Steering: []string{}, FollowUp: []string{}}, Activity: s.activity,
 	}
 	if meta.Context > 0 {

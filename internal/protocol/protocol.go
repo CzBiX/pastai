@@ -343,6 +343,44 @@ type ContextUsage struct {
 	Window int64 `json:"window,omitempty"`
 }
 
+// SessionUsage is what the session spent so far, subagents and abandoned
+// branches included.
+type SessionUsage struct {
+	// Input excludes what was read from or written to the cache.
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cacheRead"`
+	CacheWrite int64 `json:"cacheWrite"`
+	// Cost is in US dollars; 0 when the model has no price.
+	Cost float64 `json:"cost,omitempty"`
+	// CacheHit is the share (0 to 1) of prompt tokens the agent's own requests
+	// read from the cache since the last compaction or /clear; 0 when none were.
+	CacheHit float64 `json:"cacheHit,omitempty"`
+}
+
+type LimitsParams struct {
+	// Provider is a model's provider, e.g. "anthropic".
+	Provider string `json:"provider"`
+}
+
+// AccountLimits are the usage limits of one account at a provider.
+type AccountLimits struct {
+	Name   string       `json:"name,omitempty"`
+	Limits []UsageLimit `json:"limits"`
+}
+
+type UsageLimit struct {
+	Label string `json:"label"`
+	// Used is a share: 1 is all of the limit.
+	Used float64 `json:"used"`
+	// ResetsAt is 0 when unknown.
+	ResetsAt int64 `json:"resetsAt,omitempty"`
+}
+
+type LimitsResult struct {
+	Accounts []AccountLimits `json:"accounts"`
+}
+
 type SessionState struct {
 	Title  string        `json:"title"`
 	Cwd    string        `json:"cwd"`
@@ -360,6 +398,8 @@ type SessionState struct {
 	Queue          Queue         `json:"queue"`
 	Todo           []TodoPhase   `json:"todo,omitempty"`
 	Context        *ContextUsage `json:"context,omitempty"`
+	// Usage is absent until a model answered.
+	Usage *SessionUsage `json:"usage,omitempty"`
 	// Activity names a wait other than the model: a compaction or a retry.
 	Activity string `json:"activity,omitempty"`
 }

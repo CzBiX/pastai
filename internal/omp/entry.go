@@ -40,11 +40,25 @@ type rawEntry struct {
 	TokensBefore int64  `json:"tokensBefore"`
 	TokensAfter  int64  `json:"tokensAfter"`
 
+	// model_usage: a call outside the conversation, e.g. for a title
+	Usage *rawUsage `json:"usage"`
+
 	// title_change, model_change, thinking_level_change
 	Title         string `json:"title"`
 	Model         string `json:"model"`
 	ThinkingLevel string `json:"thinkingLevel"`
 	Configured    string `json:"configured"`
+}
+
+type rawUsage struct {
+	Input         int64 `json:"input"`
+	Output        int64 `json:"output"`
+	CacheRead     int64 `json:"cacheRead"`
+	CacheWrite    int64 `json:"cacheWrite"`
+	ContextTokens int64 `json:"contextTokens"`
+	Cost          struct {
+		Total float64 `json:"total"`
+	} `json:"cost"`
 }
 
 type rawMessage struct {
@@ -56,17 +70,11 @@ type rawMessage struct {
 	Display       bool            `json:"display"`
 	CustomType    string          `json:"customType"`
 
-	Provider     string `json:"provider"`
-	Model        string `json:"model"`
-	StopReason   string `json:"stopReason"`
-	ErrorMessage string `json:"errorMessage"`
-	Usage        *struct {
-		Input         int64 `json:"input"`
-		Output        int64 `json:"output"`
-		CacheRead     int64 `json:"cacheRead"`
-		CacheWrite    int64 `json:"cacheWrite"`
-		ContextTokens int64 `json:"contextTokens"`
-	} `json:"usage"`
+	Provider     string    `json:"provider"`
+	Model        string    `json:"model"`
+	StopReason   string    `json:"stopReason"`
+	ErrorMessage string    `json:"errorMessage"`
+	Usage        *rawUsage `json:"usage"`
 
 	ToolCallID string          `json:"toolCallId"`
 	ToolName   string          `json:"toolName"`
@@ -121,6 +129,12 @@ type entry struct {
 	item *protocol.Item
 	// above is the closest shown entry before this one.
 	above string
+	// usage counts for the session even off the active branch.
+	usage *rawUsage
+	// own marks usage of the agent's own request, the one its cache rate is about.
+	own bool
+	// newContext: the prompt starts over here, and its cache with it.
+	newContext bool
 
 	// status is set on messages.
 	status Status
@@ -175,8 +189,12 @@ func parseEntry(line []byte) entry {
 		item.Blocks = []protocol.Block{textBlock(protocol.BlockTypeText, raw.Summary)}
 		item.TokensBefore, item.TokensAfter = raw.TokensBefore, raw.TokensAfter
 		e.context = raw.TokensAfter
+		e.newContext = raw.Type == "compaction"
 		e.item = item
+	case "model_usage":
+		e.usage = raw.Usage
 	case "reset_boundary":
+		e.newContext = true
 		item.Kind = protocol.ItemKindClear
 		e.item = item
 	case "title_change":
@@ -221,6 +239,7 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 			e.model = &protocol.ModelRef{Provider: m.Provider, ID: m.Model, Name: m.Model}
 		}
 		if u := m.Usage; u != nil {
+			e.usage, e.own = u, true
 			e.context = u.ContextTokens
 			if e.context == 0 {
 				e.context = u.Input + u.Output + u.CacheRead + u.CacheWrite
@@ -234,10 +253,14 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 		var details struct {
 			Diff   string               `json:"diff"`
 			Phases []protocol.TodoPhase `json:"phases"`
+			Usage  *rawUsage            `json:"usage"`
 		}
 		// Details differ per tool; fields of another shape are left zero.
 		_ = json.Unmarshal(m.Details, &details)
 		item.Diff = details.Diff
+		if m.ToolName == "task" {
+			e.usage = details.Usage
+		}
 		if m.ToolName == "todo" && details.Phases != nil {
 			e.todo = details.Phases
 		}

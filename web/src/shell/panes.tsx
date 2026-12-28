@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { changeLayout, layout, moveSession } from "../state/app";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
-import { setDialog } from "./dialog-state";
+import { createNewSession } from "./new-session";
 import { PaneContent } from "./pane-content";
 import { Resizer } from "./resizer";
 import { changeSidebar, sidebar } from "./sidebar-state";
@@ -14,7 +14,6 @@ const MIN_PANE = 280;
 /** The panes of a PC, side by side. */
 export function Panes(props: { host: Host }) {
   const elements = new Map<string, HTMLElement>();
-  const newSession = () => setDialog({ kind: "session", host: props.host });
 
   /** Growth factors that add up to less than 1 would leave a gap. */
   const smallest = () => Math.min(...layout.panes.map(pane => pane.size));
@@ -41,6 +40,7 @@ export function Panes(props: { host: Host }) {
       <For each={layout.panes} keyed={pane => pane.id}>
         {(pane, index) => {
           const tab = () => pane().tabs[pane().active];
+          const newSession = createNewSession(() => props.host, tab);
           const focus = () => {
             if (layout.focused !== index()) changeLayout(draft => void (draft.focused = index()));
           };
@@ -73,7 +73,7 @@ export function Panes(props: { host: Host }) {
                 <TabBar
                   pane={pane()}
                   index={index()}
-                  onNew={newSession}
+                  newSession={newSession}
                   leading={
                     <Show when={index() === 0 && sidebar.collapsed}>
                       <div class="flex items-center border-r border-line px-1">
@@ -91,7 +91,7 @@ export function Panes(props: { host: Host }) {
                   aria-labelledby={tab() && tabId(tab()!)}
                   class="flex min-h-0 flex-1 flex-col"
                 >
-                  <PaneContent tab={tab()} onNew={newSession} />
+                  <PaneContent tab={tab()} onNew={() => void newSession.start()} />
                 </div>
               </section>
             </>

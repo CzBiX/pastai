@@ -4,9 +4,10 @@ import type { Host } from "../state/host";
 import { Button, IconButton } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Sheet, SideDrawer } from "../ui/sheet";
-import { setDialog } from "./dialog-state";
+import { Spinner } from "../ui/spinner";
+import { createNewSession } from "./new-session";
 import { PaneContent } from "./pane-content";
-import { copyPathAction, sessionActions } from "./session-actions";
+import { copyActions, sessionActions } from "./session-actions";
 import { Sidebar } from "./sidebar";
 import { drawerOpen, goTo, setDrawerOpen } from "./sidebar-state";
 import { StatusIcon } from "./status-icon";
@@ -17,7 +18,7 @@ import { baseName } from "./text";
 export function Phone(props: { host: Host }) {
   const [tabsOpen, setTabsOpen] = createSignal(false);
   const tabs = () => layout.panes.flatMap(pane => pane.tabs);
-  const newSession = () => setDialog({ kind: "session", host: props.host });
+  const newSession = createNewSession(() => props.host, focusedTab);
   return (
     <>
       <header class="flex h-12 shrink-0 items-center border-b border-line bg-sidebar px-1">
@@ -52,7 +53,7 @@ export function Phone(props: { host: Host }) {
                     label="Session actions"
                     items={[
                       ...sessionActions(host(), tab().sessionId),
-                      ...copyPathAction(tab()),
+                      ...copyActions(tab()),
                       {
                         label: "Close",
                         icon: "icon-[carbon--close]",
@@ -71,7 +72,7 @@ export function Phone(props: { host: Host }) {
         </Show>
       </header>
       <main class="flex min-h-0 flex-1 flex-col">
-        <PaneContent tab={focusedTab()} onNew={newSession} />
+        <PaneContent tab={focusedTab()} onNew={() => void newSession.start()} />
       </main>
       <SideDrawer open={drawerOpen()} onOpenChange={setDrawerOpen} title="Sessions">
         <Sidebar host={props.host} />
@@ -114,13 +115,13 @@ export function Phone(props: { host: Host }) {
         </ul>
         <Button
           class="mt-3 h-11 w-full"
-          onClick={() => {
-            setTabsOpen(false);
-            newSession();
-          }}
+          disabled={newSession.starting()}
+          onClick={() => void newSession.start().then(() => setTabsOpen(false))}
         >
-          <span class="icon-[carbon--add] size-4" aria-hidden="true" />
-          New session
+          <Show when={newSession.starting()} fallback={<span class="icon-[carbon--add] size-4" aria-hidden="true" />}>
+            <Spinner />
+          </Show>
+          <span class="min-w-0 truncate">{newSession.label()}</span>
         </Button>
       </Sheet>
     </>

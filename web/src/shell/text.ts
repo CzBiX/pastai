@@ -18,6 +18,14 @@ export function timeAgo(time: number): string {
   return (date.getFullYear() === new Date(now()).getFullYear() ? thisYear : otherYear).format(date);
 }
 
+/** How long until something happens; keeps itself up to date. */
+export function timeUntil(time: number): string {
+  const minutes = Math.max(1, Math.ceil((time - now()) / 60_000));
+  if (minutes < 60) return relative.format(minutes, "minute");
+  if (minutes < 48 * 60) return relative.format(Math.round(minutes / 60), "hour");
+  return relative.format(Math.round(minutes / (24 * 60)), "day");
+}
+
 /** A path with the home directory shown as ~. */
 export function shortPath(path: string, home: string | undefined): string {
   if (!home || (path !== home && !path.startsWith(`${home}/`))) return path;

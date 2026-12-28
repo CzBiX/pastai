@@ -3,6 +3,7 @@ package omp
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,4 +238,38 @@ func TestLastMessageTime(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, list[0].LastMessage, want)
 		}
 	}
+}
+
+func TestUsage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	usage := func(input, read, write int, cost string) string {
+		return fmt.Sprintf(`"usage":{"input":%d,"output":1,"cacheRead":%d,"cacheWrite":%d,"cost":{"total":%s}}`, input, read, write, cost)
+	}
+	assistant := func(id, parent, usage string) string {
+		return `{"type":"message","id":"` + id + `","parentId":"` + parent + `","message":{"role":"assistant","content":[],` + usage + "}}\n"
+	}
+	tr := NewTranscript("")
+	check := func(what, text string, want protocol.SessionUsage) {
+		t.Helper()
+		appendTo(t, path, text)
+		if _, err := tr.Load(path); err != nil {
+			t.Fatal(err)
+		}
+		if tr.Meta.Usage == nil || *tr.Meta.Usage != want {
+			t.Fatalf("%s: %+v, want %+v", what, tr.Meta.Usage, want)
+		}
+	}
+	appendTo(t, path, sessionHead)
+	if appendTo(t, path, user("a", "", "one")); tr.Meta.Usage != nil {
+		t.Fatalf("usage without an answer: %+v", tr.Meta.Usage)
+	}
+	check("cache", assistant("b", "a", usage(10, 60, 30, "0.5")),
+		protocol.SessionUsage{Input: 10, Output: 1, CacheRead: 60, CacheWrite: 30, Cost: 0.5, CacheHit: 0.6})
+	check("calls beside the agent's own", `{"type":"model_usage","id":"c","parentId":"b",`+usage(5, 0, 0, "0.25")+"}\n"+
+		`{"type":"message","id":"d","parentId":"c","message":{"role":"toolResult","toolName":"task","content":[],"details":{`+usage(5, 0, 0, "0.25")+"}}}\n",
+		protocol.SessionUsage{Input: 20, Output: 3, CacheRead: 60, CacheWrite: 30, Cost: 1, CacheHit: 0.6})
+	check("another branch", assistant("e", "a", usage(50, 50, 0, "0")),
+		protocol.SessionUsage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1, CacheHit: 0.5})
+	check("compaction", `{"type":"compaction","id":"f","parentId":"e","summary":"s","tokensAfter":2}`+"\n",
+		protocol.SessionUsage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1})
 }

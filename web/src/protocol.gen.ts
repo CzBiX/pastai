@@ -378,6 +378,55 @@ export interface ContextUsage {
    */
   window?: number /* int64 */;
 }
+/**
+ * SessionUsage is what the session spent so far, subagents and abandoned
+ * branches included.
+ */
+export interface SessionUsage {
+  /**
+   * Input excludes what was read from or written to the cache.
+   */
+  input: number /* int64 */;
+  output: number /* int64 */;
+  cacheRead: number /* int64 */;
+  cacheWrite: number /* int64 */;
+  /**
+   * Cost is in US dollars; 0 when the model has no price.
+   */
+  cost?: number /* float64 */;
+  /**
+   * CacheHit is the share (0 to 1) of prompt tokens the agent's own requests
+   * read from the cache since the last compaction or /clear; 0 when none were.
+   */
+  cacheHit?: number /* float64 */;
+}
+export interface LimitsParams {
+  /**
+   * Provider is a model's provider, e.g. "anthropic".
+   */
+  provider: string;
+}
+/**
+ * AccountLimits are the usage limits of one account at a provider.
+ */
+export interface AccountLimits {
+  name?: string;
+  limits: UsageLimit[];
+}
+export interface UsageLimit {
+  label: string;
+  /**
+   * Used is a share: 1 is all of the limit.
+   */
+  used: number /* float64 */;
+  /**
+   * ResetsAt is 0 when unknown.
+   */
+  resetsAt?: number /* int64 */;
+}
+export interface LimitsResult {
+  accounts: AccountLimits[];
+}
 export interface SessionState {
   title: string;
   cwd: string;
@@ -401,6 +450,10 @@ export interface SessionState {
   queue: Queue;
   todo?: TodoPhase[];
   context?: ContextUsage;
+  /**
+   * Usage is absent until a model answered.
+   */
+  usage?: SessionUsage;
   /**
    * Activity names a wait other than the model: a compaction or a retry.
    */

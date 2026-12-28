@@ -73,16 +73,28 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
   ];
 }
 
-/** Shows where the session of a tab works, and copies it. */
-export function copyPathAction(tab: Tab): MenuItem[] {
+/** Shows where the session of a tab works, and copies that or its id. */
+export function copyActions(tab: Tab): MenuItem[] {
   const { cwd } = tabInfo(tab);
-  if (!cwd) return [];
+  const copy = (text: string) =>
+    void attempt(navigator.clipboard.writeText(text).then(() => showToast("info", "Copied")));
   return [
+    ...(cwd
+      ? [
+          {
+            label: "Copy directory path",
+            description: cwd,
+            icon: "icon-[carbon--folder]",
+            separated: true,
+            onSelect: () => copy(cwd),
+          },
+        ]
+      : []),
     {
-      label: "Copy directory path",
-      description: cwd,
-      icon: "icon-[carbon--folder]",
-      onSelect: () => void attempt(navigator.clipboard.writeText(cwd).then(() => showToast("info", "Copied"))),
+      label: "Copy session ID",
+      icon: "icon-[carbon--copy]",
+      separated: !cwd,
+      onSelect: () => copy(tab.sessionId),
     },
   ];
 }

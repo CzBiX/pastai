@@ -3,8 +3,10 @@ import { createEffect, createSignal, flush, For, Show } from "solid-js";
 import { changeLayout, closeSession, findHost, layout, moveSession, splitSession } from "../state/app";
 import type { Pane, Tab } from "../state/layout";
 import { IconButton } from "../ui/button";
-import { Menu, type MenuItem } from "../ui/menu";
-import { copyPathAction, sessionActions } from "./session-actions";
+import { Menu, type MenuItem, openContextMenu } from "../ui/menu";
+import { Spinner } from "../ui/spinner";
+import type { NewSession } from "./new-session";
+import { copyActions, sessionActions } from "./session-actions";
 import { StatusIcon } from "./status-icon";
 import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
 import { tabInfo, tabKey } from "./tab-info";
@@ -12,7 +14,7 @@ import { tabInfo, tabKey } from "./tab-info";
 interface TabBarProps {
   pane: Pane;
   index: number;
-  onNew: () => void;
+  newSession: NewSession;
   /** Before the tabs, e.g. the button that brings the sidebar back. */
   leading?: JSX.Element;
 }
@@ -68,31 +70,36 @@ export function TabBar(props: TabBarProps) {
     return index < 0 ? elements.length : index;
   };
 
-  const actions = (tab: Tab): MenuItem[] => {
-    const host = findHost(tab.hostId);
-    const others = props.pane.tabs.filter(other => tabKey(other) !== tabKey(tab));
+  const actions = ({ hostId, sessionId }: Tab): MenuItem[] => {
+    const tab = { hostId, sessionId };
+    const host = findHost(hostId);
+    const all = props.pane.tabs.map(other => ({ hostId: other.hostId, sessionId: other.sessionId }));
+    const at = all.findIndex(other => tabKey(other) === tabKey(tab));
+    const close = (label: string, icon: string, tabs: Tab[]): MenuItem => ({
+      label,
+      icon,
+      disabled: tabs.length === 0,
+      onSelect: () => tabs.forEach(closeSession),
+    });
     const beside = (offset: number, label: string, icon: string): MenuItem[] => {
       const target = layout.panes[props.index + offset];
       return target ? [{ label, icon, onSelect: () => moveSession(tab, target.id, target.tabs.length) }] : [];
     };
     return [
-      ...(host ? [...sessionActions(host, tab.sessionId), ...copyPathAction(tab)] : []),
+      ...(host ? [...sessionActions(host, tab.sessionId), ...copyActions(tab)] : []),
       {
         label: "Split right",
         icon: "icon-[carbon--split-screen]",
         separated: true,
-        disabled: others.length === 0,
+        disabled: all.length < 2,
         onSelect: () => splitSession(tab),
       },
       ...beside(-1, "Move to left pane", "icon-[carbon--arrow-left]"),
       ...beside(1, "Move to right pane", "icon-[carbon--arrow-right]"),
-      { label: "Close", icon: "icon-[carbon--close]", separated: true, onSelect: () => closeSession(tab) },
-      {
-        label: "Close others",
-        icon: "icon-[carbon--close-large]",
-        disabled: others.length === 0,
-        onSelect: () => others.map(({ hostId, sessionId }) => ({ hostId, sessionId })).forEach(closeSession),
-      },
+      { ...close("Close", "icon-[carbon--close]", [tab]), separated: true },
+      close("Close others", "icon-[carbon--close-large]", all.toSpliced(at, 1)),
+      close("Close to the left", "icon-[carbon--chevron-left]", all.slice(0, at)),
+      close("Close to the right", "icon-[carbon--chevron-right]", all.slice(at + 1)),
     ];
   };
 
@@ -103,7 +110,7 @@ export function TabBar(props: TabBarProps) {
         ref={list}
         role="tablist"
         aria-label="Open sessions"
-        class="relative flex min-w-0 flex-1 scrollbar-none overflow-x-auto overscroll-x-contain"
+        class="relative flex min-w-0 scrollbar-none overflow-x-auto overscroll-x-contain"
         onWheel={event => {
           // A mouse wheel has no horizontal axis.
           if (event.deltaX === 0) event.currentTarget.scrollLeft += event.deltaY;
@@ -143,6 +150,10 @@ export function TabBar(props: TabBarProps) {
                 onDragStart={event => startTabDrag(event, tab())}
                 onDragEnd={endTabDrag}
                 onMouseDown={event => event.button === 1 && event.preventDefault()}
+                onContextMenu={event => {
+                  const { hostId, sessionId } = tab();
+                  openContextMenu(event, "Session actions", () => actions({ hostId, sessionId }));
+                }}
                 onAuxClick={event => event.button === 1 && closeSession(tab())}
               >
                 <Show when={active()}>
@@ -192,7 +203,22 @@ export function TabBar(props: TabBarProps) {
         </For>
       </div>
       <div class="flex items-center px-1">
-        <IconButton icon="icon-[carbon--add]" label="New session" onClick={() => props.onNew()} />
+        <Show
+          when={!props.newSession.starting()}
+          fallback={
+            <span class="flex size-7 items-center justify-center text-muted touch:size-11">
+              <Spinner />
+            </span>
+          }
+        >
+          <IconButton
+            icon="icon-[carbon--add]"
+            label={props.newSession.label()}
+            onClick={() => void props.newSession.start()}
+          />
+        </Show>
+      </div>
+      <div class="ml-auto flex items-center px-1">
         <Show when={activeTab()}>
           {tab => (
             <Menu

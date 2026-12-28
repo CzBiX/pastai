@@ -31,6 +31,8 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		handle(c, frame, func(p protocol.DirListParams) (any, error) {
 			return protocol.DirListResult{Dirs: h.ListDirs(p.Prefix)}, nil
 		})
+	case "usage.limits":
+		handle(c, frame, func(p protocol.LimitsParams) (any, error) { return h.Limits(ctx, p.Provider) })
 	case "session.create":
 		handle(c, frame, func(p protocol.CreateParams) (any, error) {
 			id, err := h.Create(ctx, p.Cwd)

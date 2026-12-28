@@ -199,15 +199,13 @@ function Editor(props: { session: Session }) {
             </span>
           </Show>
           <span class="flex-1" />
-          <Show when={state().context}>
-            {usage => (
-              <ContextUsage
-                usage={usage()}
-                class={{ "@max-[420px]:hidden": working() && hasContent() }}
-                canCompact={!working() && !blocked()}
-                onCompact={() => void attempt(props.session.call("prompt", { text: "/compact" }))}
-              />
-            )}
+          <Show when={state().context || state().usage}>
+            <ContextUsage
+              session={props.session}
+              class={{ "@max-[420px]:hidden": working() && hasContent() }}
+              canCompact={!working() && !blocked()}
+              onCompact={() => void attempt(props.session.call("prompt", { text: "/compact" }))}
+            />
           </Show>
           <Show when={working()}>
             <Show when={hasContent()}>

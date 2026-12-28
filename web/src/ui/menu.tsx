@@ -1,7 +1,7 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
-import { isMobile } from "../state/ui";
+import { isMobile, isTouch } from "../state/ui";
 import { Sheet } from "./sheet";
 
 export interface MenuItem {
@@ -47,27 +47,7 @@ export function Menu(props: MenuProps) {
             {props.children}
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content class="z-50 max-h-(--kb-popper-content-available-height) max-w-80 min-w-44 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-lg outline-none">
-              <For each={props.items} keyed={item => item.label}>
-                {item => (
-                  <>
-                    <Show when={item().separated}>
-                      <DropdownMenu.Separator class="my-1 border-line" />
-                    </Show>
-                    <DropdownMenu.Item
-                      disabled={item().disabled}
-                      onSelect={() => item().onSelect()}
-                      class={[
-                        "flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-control",
-                        { "text-danger": item().danger === true },
-                      ]}
-                    >
-                      <ItemBody item={item()} />
-                    </DropdownMenu.Item>
-                  </>
-                )}
-              </For>
-            </DropdownMenu.Content>
+            <MenuContent items={props.items} />
           </DropdownMenu.Portal>
         </DropdownMenu>
       }
@@ -108,6 +88,97 @@ export function Menu(props: MenuProps) {
   );
 }
 
+interface PointerMenu {
+  label: string;
+  items: () => MenuItem[];
+  at: { x: number; y: number };
+  /** Had the focus, and gets it back. */
+  origin: HTMLElement | undefined;
+}
+
+const [pointerMenu, setPointerMenu] = createSignal<PointerMenu>();
+const [pointerMenuOpen, setPointerMenuOpen] = createSignal(false);
+
+/**
+ * Opens a menu at the pointer, or at the focused element for the keyboard's
+ * menu key. Its actions must also be behind a visible button: touch screens
+ * and phones do not get it.
+ */
+export function openContextMenu(event: MouseEvent, label: string, items: () => MenuItem[]): void {
+  if (isMobile() || isTouch()) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const target = event.target as HTMLElement;
+  setPointerMenu({
+    label,
+    items,
+    at: { x: event.clientX, y: event.clientY },
+    origin:
+      target.closest<HTMLElement>("button, a, [tabindex]") ?? target.querySelector<HTMLElement>("button") ?? undefined,
+  });
+  setPointerMenuOpen(true);
+}
+
+/** Kobalte does this only for modal menus. Not when the user went on to something else. */
+function returnFocus(): void {
+  if (!pointerMenuOpen() && document.activeElement === document.body) pointerMenu()?.origin?.focus();
+}
+
+/** Shows what `openContextMenu` opens. One for the page: a menu per row would cost more than the rows. */
+export function ContextMenu() {
+  return (
+    <Show when={pointerMenu()}>
+      {menu => (
+        // Not modal, so a right click elsewhere moves the menu there.
+        <DropdownMenu
+          open={pointerMenuOpen()}
+          onOpenChange={open => {
+            setPointerMenuOpen(open);
+            if (!open) setTimeout(returnFocus);
+          }}
+          getAnchorRect={() => ({ ...menu().at, width: 0, height: 0 })}
+          placement="bottom-start"
+          gutter={2}
+          modal={false}
+        >
+          <DropdownMenu.Portal>
+            <MenuContent items={menu().items()} label={menu().label} />
+          </DropdownMenu.Portal>
+        </DropdownMenu>
+      )}
+    </Show>
+  );
+}
+
+function MenuContent(props: { items: MenuItem[]; label?: string }) {
+  return (
+    <DropdownMenu.Content
+      aria-label={props.label}
+      class="z-50 max-h-(--kb-popper-content-available-height) max-w-80 min-w-44 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-lg outline-none"
+    >
+      <For each={props.items} keyed={item => item.label}>
+        {item => (
+          <>
+            <Show when={item().separated}>
+              <DropdownMenu.Separator class="my-1 border-line" />
+            </Show>
+            <DropdownMenu.Item
+              disabled={item().disabled}
+              onSelect={() => item().onSelect()}
+              class={[
+                "flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-control",
+                { "text-danger": item().danger === true },
+              ]}
+            >
+              <ItemBody item={item()} />
+            </DropdownMenu.Item>
+          </>
+        )}
+      </For>
+    </DropdownMenu.Content>
+  );
+}
+
 function ItemBody(props: { item: MenuItem }) {
   return (
     <>
@@ -117,7 +188,7 @@ function ItemBody(props: { item: MenuItem }) {
       <span class="min-w-0 flex-1">
         <span class="block truncate">{props.item.label}</span>
         <Show when={props.item.description}>
-          <span class="block text-xs text-muted">{props.item.description}</span>
+          <span class="block text-xs wrap-anywhere text-muted">{props.item.description}</span>
         </Show>
       </span>
       <Show when={props.item.checked}>

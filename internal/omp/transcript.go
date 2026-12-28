@@ -25,8 +25,10 @@ type Meta struct {
 	Model    *protocol.ModelRef
 	Thinking string
 	Context  int64
-	Todo     []protocol.TodoPhase
-	Status   Status
+	// Usage covers all branches; nil until a model answered.
+	Usage  *protocol.SessionUsage
+	Todo   []protocol.TodoPhase
+	Status Status
 }
 
 // Transcript holds a session's entries and shows its active branch. It is fed
@@ -48,6 +50,8 @@ type Transcript struct {
 	leaf   string
 	items  []*protocol.Item
 	images map[string][]byte
+	// spent sums the usage of all entries.
+	spent protocol.SessionUsage
 
 	// File position, for reading what was appended.
 	path   string
@@ -76,6 +80,7 @@ func (t *Transcript) clear() {
 	t.images = map[string][]byte{}
 	t.last, t.tail, t.leaf, t.items = "", "", "", nil
 	t.offset, t.guard = 0, nil
+	t.spent = protocol.SessionUsage{}
 }
 
 // LastID is the cursor for get_entries.
@@ -198,6 +203,13 @@ func (t *Transcript) record(e *entry) {
 	if e.item != nil && e.leaf == e.id {
 		t.next[e.above] = append(t.next[e.above], e.id)
 	}
+	if u := e.usage; u != nil && t.entries[e.id] == nil {
+		t.spent.Input += u.Input
+		t.spent.Output += u.Output
+		t.spent.CacheRead += u.CacheRead
+		t.spent.CacheWrite += u.CacheWrite
+		t.spent.Cost += u.Cost.Total
+	}
 	t.entries[e.id] = e
 	t.order = append(t.order, e)
 	t.last = e.id
@@ -269,10 +281,18 @@ func (t *Transcript) rebuild() Change {
 	}
 	meta := Meta{Title: t.Meta.Title, Cwd: t.Meta.Cwd}
 	items := make([]*protocol.Item, 0, len(t.items)+4)
+	var cached, prompted int64
 	for i := len(branch) - 1; i >= 0; i-- {
 		e := branch[i]
 		if e.item != nil {
 			items = append(items, e.item)
+		}
+		if e.newContext {
+			cached, prompted = 0, 0
+		}
+		if e.own {
+			cached += e.usage.CacheRead
+			prompted += e.usage.Input + e.usage.CacheRead + e.usage.CacheWrite
 		}
 		if e.model != nil {
 			meta.Model = e.model
@@ -289,6 +309,13 @@ func (t *Transcript) rebuild() Change {
 		if e.status != StatusUnknown {
 			meta.Status = e.status
 		}
+	}
+	if t.spent != (protocol.SessionUsage{}) {
+		usage := t.spent
+		if prompted > 0 {
+			usage.CacheHit = float64(cached) / float64(prompted)
+		}
+		meta.Usage = &usage
 	}
 	old := t.items
 	t.Meta, t.items = meta, items

@@ -362,7 +362,10 @@ func TestConversation(t *testing.T) {
 		t.Errorf("result %q does not answer call %q", result.ToolCallID, call.Blocks[0].ToolCallID)
 	}
 	c.waitText(protocol.ItemKindAssistant, "tool said: hello")
-	c.waitStatus(protocol.SessionStatusIdle)
+	state := c.waitStatus(protocol.SessionStatusIdle)
+	if u := state.Usage; u == nil || u.CacheHit != 0.8 || u.Input == 0 || u.Output == 0 {
+		t.Errorf("usage = %+v", u)
+	}
 
 	// The same history comes from the file, without starting omp.
 	live := c.subscribe(id, nil).Page.Items

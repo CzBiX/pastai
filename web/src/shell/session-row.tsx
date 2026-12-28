@@ -2,8 +2,8 @@ import { createSignal, For, Show } from "solid-js";
 import type { SessionSummary } from "../protocol.gen";
 import { isShown, sessionTitle } from "../state/app";
 import type { Host } from "../state/host";
-import { Menu } from "../ui/menu";
-import { sessionActions } from "./session-actions";
+import { Menu, openContextMenu } from "../ui/menu";
+import { copyActions, sessionActions } from "./session-actions";
 import { goTo } from "./sidebar-state";
 import { StatusIcon } from "./status-icon";
 import { baseName, timeAgo } from "./text";
@@ -54,6 +54,10 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
   // A menu costs more than the rest of its row, so it is made when first opened.
   const [menuUsed, setMenuUsed] = createSignal(false);
   const shown = () => isShown({ hostId: props.host.id, sessionId: props.session.id });
+  const actions = () => [
+    ...sessionActions(props.host, props.session.id),
+    ...copyActions({ hostId: props.host.id, sessionId: props.session.id }),
+  ];
   const detail = () =>
     props.session.unsupported
       ? "Created by a newer omp, upgrade pastai"
@@ -66,6 +70,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
         "group relative flex items-center rounded-md hover:bg-control has-aria-expanded:bg-control",
         { "bg-control-strong/60 hover:bg-control-strong/60": shown() },
       ]}
+      onContextMenu={event => openContextMenu(event, "Session actions", actions)}
     >
       <button
         type="button"
@@ -119,12 +124,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
           </button>
         }
       >
-        <Menu
-          label="Session actions"
-          items={sessionActions(props.host, props.session.id)}
-          class={MENU_BUTTON}
-          defaultOpen
-        >
+        <Menu label="Session actions" items={actions()} class={MENU_BUTTON} defaultOpen>
           <MenuIcon />
         </Menu>
       </Show>

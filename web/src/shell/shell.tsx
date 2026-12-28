@@ -3,6 +3,7 @@ import { hosts } from "../state/app";
 import type { Host } from "../state/host";
 import { isMobile } from "../state/ui";
 import { Button } from "../ui/button";
+import { ContextMenu } from "../ui/menu";
 import { ConnectionBanner } from "./connection-banner";
 import { closeDialog } from "./dialog-state";
 import { Dialogs } from "./dialogs";
@@ -73,6 +74,7 @@ function Workbench(props: { host: Host }) {
         </div>
       </Show>
       <Dialogs />
+      <ContextMenu />
     </div>
   );
 }

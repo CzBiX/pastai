@@ -232,7 +232,8 @@ func (s *stream) finish() {
 	if len(s.calls) > 0 {
 		reason = "tool_calls"
 	}
-	usage := map[string]any{"prompt_tokens": 1000, "completion_tokens": 20, "total_tokens": 1020}
+	usage := map[string]any{"prompt_tokens": 1000, "completion_tokens": 20, "total_tokens": 1020,
+		"prompt_tokens_details": map[string]any{"cached_tokens": 800}}
 	if s.on {
 		s.send(map[string]any{}, reason)
 		data, _ := json.Marshal(map[string]any{"id": "fake", "object": "chat.completion.chunk", "model": "fake", "choices": []any{}, "usage": usage})
