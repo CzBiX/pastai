@@ -8,6 +8,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Streaming chat, attachments, queued messages and `/` commands
 - Tool approvals, `ask` forms and plan confirmation in the browser
 - Model and thinking level selection, todos and context usage
+- Suggested next messages and word completion in the composer, following your omp settings
 - Automatic recovery after a disconnect, without losing messages
 - Desktop and phone layouts, installable as a PWA
 - Per-device pairing, revocable at any time

@@ -274,6 +274,32 @@ func TestUsage(t *testing.T) {
 		protocol.SessionUsage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1})
 }
 
+func TestPredictions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	reply := func(id, parent, reply, extra string) string {
+		return `{"type":"model_usage","purpose":"composer-prediction","id":"` + id + `","parentId":"` + parent +
+			`","stopReason":"stop","completion":{"reply":"` + reply + `"}` + extra + "}\n"
+	}
+	tr := NewTranscript("")
+	appendTo(t, path, sessionHead)
+	for _, step := range []struct{ name, text, want string }{
+		{"made", user("a", "", "one") + reply("b", "a", "run it", ""), "run it"},
+		{"a title keeps it", `{"type":"title_change","id":"c","parentId":"b","title":"T"}` + "\n", "run it"},
+		{"an advisor keeps it", `{"type":"custom_message","customType":"advisor","id":"d","parentId":"c","content":"x"}` + "\n", "run it"},
+		{"a message voids it", user("e", "d", "two"), ""},
+		{"beside the branch", `{"type":"title_change","id":"f","parentId":"e","title":"T"}` + "\n" + reply("g", "e", "- a b\\n2. A, b!\\n`c`", `,"activeLeafId":"f"`), "a b|c"},
+		{"declined", reply("h", "f", "NO_PREDICTION", ""), ""},
+	} {
+		appendTo(t, path, step.text)
+		if _, err := tr.Load(path); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(tr.Meta.Predictions, "|"); got != step.want {
+			t.Errorf("%s: %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
 func TestShellOutcome(t *testing.T) {
 	for _, test := range []struct{ name, text, details, want string }{
 		{"failed", "a\n\n[took 1.83s]\n[next call: cwd → /p]\n\n[exit code 2]", `{"wallTimeMs":1830,"exitCode":2}`, "a\n\n[next call: cwd → /p]"},

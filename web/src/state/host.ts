@@ -7,6 +7,7 @@ import type {
   SessionList,
   SessionListChange,
   SessionParams,
+  SessionState,
   SessionSummary,
   ShellView,
   Snapshot,
@@ -14,7 +15,7 @@ import type {
   Workspace,
 } from "../protocol.gen";
 import { hasArrived, holdUnsent, loadUnsent, storeUnsent, type Unsent, whenAbandoned } from "./outbox";
-import { applyEvent, applySnapshot, emptySession, prependPage, type SessionData } from "./session-data";
+import { applyEvent, applySnapshot, emptySession, isBusy, prependPage, type SessionData } from "./session-data";
 import { showToast } from "./toast";
 
 /** A paired daemon as stored in this browser. */
@@ -310,6 +311,7 @@ export class Session {
       if (snapshot) {
         this.#cursorLost = false;
         this.#recoverUnsent(snapshot);
+        this.#predictAfter(snapshot.state);
         this.#setData(data => applySnapshot(data, snapshot));
       }
     } catch (error) {
@@ -318,11 +320,18 @@ export class Session {
     }
   }
 
+  /** Asks for the likely next message when a turn just ended and nothing is typed. It costs a request to the model. */
+  #predictAfter(state: SessionState): void {
+    if (!isBusy(this.data.state) || state.status !== "idle") return;
+    if (this.draft() === "" && this.attachments().length === 0) this.call("predict").catch(() => {});
+  }
+
   /** Applies an event; false when it was dropped because a new snapshot is on its way. */
   apply(event: SessionEvent): boolean {
     if (this.#cursorLost) return false;
     if (event.type === "notice" && event.notice) showToast(event.notice.level, event.notice.text, event.notice.url);
     if (event.type === "editor_text") this.setDraft(event.text ?? "");
+    if (event.type === "state" && event.state) this.#predictAfter(event.state);
     this.#setData(data => {
       if (!applyEvent(data, event)) this.#cursorLost = true;
     });

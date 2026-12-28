@@ -128,7 +128,7 @@ func serve(args []string) error {
 
 	sessions := hub.New(hub.Config{
 		Omp: ompPath, Env: environ, Dirs: omp.ResolveDirs(omp.Getenv(environ), home),
-		Store: db, IdleTimeout: *idle, Log: log,
+		Store: db, Data: dir, IdleTimeout: *idle, Log: log,
 	})
 	api := server.New(server.Config{Hub: sessions, Store: db, Web: web.FS(), Version: version, Log: log})
 

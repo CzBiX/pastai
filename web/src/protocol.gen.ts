@@ -474,6 +474,10 @@ export interface SessionState {
    * Activity names a wait other than the model: a compaction or a retry.
    */
   activity?: string;
+  /**
+   * Predictions are messages the user may send next, most likely first.
+   */
+  predictions?: string[];
 }
 /**
  * Cursor is a position in a session's event stream. Epoch changes when the
@@ -793,6 +797,24 @@ export interface SlashCommand {
 export interface SlashSubcommand {
   name: string;
   description?: string;
+}
+export interface PredictWordParams {
+  sessionId: string;
+  /**
+   * Text is the draft up to the caret, which ends its line.
+   */
+  text: string;
+}
+export interface PredictWordResult {
+  /**
+   * Suffix completes the last word; empty when nothing fits.
+   */
+  suffix: string;
+}
+export interface AcceptWordParams {
+  sessionId: string;
+  text: string;
+  suffix: string;
 }
 export interface CommandsResult {
   commands: SlashCommand[];

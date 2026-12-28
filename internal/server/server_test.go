@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -74,7 +75,7 @@ func (h *host) start() {
 	env := append(os.Environ(), "PI_CODING_AGENT_DIR="+h.agentDir)
 	h.db = db
 	h.hub = hub.New(hub.Config{
-		Omp: path, Env: env, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, IdleTimeout: time.Hour, Log: log,
+		Omp: path, Env: env, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, Data: h.data, IdleTimeout: time.Hour, Log: log,
 	})
 	h.api = server.New(server.Config{Hub: h.hub, Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log})
 	h.web = httptest.NewServer(h.api.Handler())
@@ -994,5 +995,75 @@ func TestClearAndList(t *testing.T) {
 	c.must("sessions.watch", nil, &after)
 	if len(after.Sessions) != 1 || after.Sessions[0].ModifiedAt <= list.Sessions[0].ModifiedAt || after.Sessions[0].Unread {
 		t.Fatalf("list after the process exited: %+v", after)
+	}
+}
+
+func TestPredictions(t *testing.T) {
+	h := newHost(t, "composer:\n  predictionAlternatives: true\n")
+	c := h.pair()
+	id := c.create(h.cwd)
+	predicted := func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeState && slices.Equal(ev.State.Predictions, fakemodel.Predictions)
+	}
+
+	// Asked for during the turn, it waits for the end.
+	c.prompt(id, "slow: 10")
+	c.waitStatus(protocol.SessionStatusWorking)
+	c.must("session.predict", protocol.SessionParams{SessionID: id}, nil)
+	c.wait("predictions", predicted)
+
+	// A new message voids them.
+	c.prompt(id, "next")
+	c.waitText(protocol.ItemKindAssistant, "echo: next")
+	if state := c.waitStatus(protocol.SessionStatusIdle); state.Predictions != nil {
+		t.Errorf("old predictions stayed: %q", state.Predictions)
+	}
+	c.must("session.predict", protocol.SessionParams{SessionID: id}, nil)
+	c.wait("new predictions", predicted)
+
+	var commands protocol.CommandsResult
+	c.must("session.commands", protocol.SessionParams{SessionID: id}, &commands)
+	if slices.ContainsFunc(commands.Commands, func(command protocol.SlashCommand) bool { return command.Name == omp.PredictCommand }) {
+		t.Error("the internal command is listed")
+	}
+
+	// They come back from the file, without starting omp.
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	if state := c.subscribe(id, nil).State; state.Running || !slices.Equal(state.Predictions, fakemodel.Predictions) {
+		t.Errorf("state from file: running %v, predictions %q", state.Running, state.Predictions)
+	}
+}
+
+func TestPredictionsOff(t *testing.T) {
+	h := newHost(t, "composer:\n  predictions: false\n")
+	c := h.pair()
+	id := c.create(h.cwd)
+	for _, text := range []string{"one", "two"} {
+		c.prompt(id, text)
+		c.waitText(protocol.ItemKindAssistant, "echo: "+text)
+		c.waitStatus(protocol.SessionStatusIdle)
+		c.must("session.predict", protocol.SessionParams{SessionID: id}, nil)
+	}
+	time.Sleep(time.Second)
+	if state := c.subscribe(id, nil).State; state.Predictions != nil {
+		t.Errorf("predictions = %q", state.Predictions)
+	}
+}
+
+func TestPredictWord(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	var word protocol.PredictWordResult
+	c.must("session.predictWord", protocol.PredictWordParams{SessionID: id, Text: "说明 🙂 please impl"}, &word)
+	if word.Suffix == "" {
+		t.Error("no completion")
+	}
+	c.must("session.acceptWord", protocol.AcceptWordParams{SessionID: id, Text: "说明 🙂 please impl", Suffix: word.Suffix}, nil)
+	c.must("session.predictWord", protocol.PredictWordParams{SessionID: id, Text: "/tmp/impl"}, &word)
+	if word.Suffix != "" {
+		t.Errorf("completed a path with %q", word.Suffix)
 	}
 }

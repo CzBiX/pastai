@@ -10,6 +10,7 @@ import { createStop, send as sendDraft } from "./composer/actions";
 import { addImages, Attachments, hasFiles, IMAGE_TYPES } from "./composer/attachments";
 import { CompletionList, createCompletion } from "./composer/completion";
 import { ContextUsage } from "./composer/context-usage";
+import { createGhost } from "./composer/ghost";
 import { ModelPicker } from "./composer/model-picker";
 import { QueueList } from "./composer/queue";
 import { ThinkingMenu } from "./composer/thinking-menu";
@@ -41,10 +42,12 @@ function Editor(props: { session: Session }) {
   const state = () => props.session.data.state;
   const { stopping, stop } = createStop();
   const completion = createCompletion(session);
+  const ghost = createGhost(session, completion, () => input);
   const [picking, setPicking] = createSignal(false);
   const [dropping, setDropping] = createSignal(false);
   let input!: HTMLTextAreaElement;
   let files!: HTMLInputElement;
+  let shade: HTMLDivElement | undefined;
 
   const working = createMemo(() => isBusy(state()));
   const hasContent = createMemo(() => props.session.draft().trim() !== "" || props.session.attachments().length > 0);
@@ -60,11 +63,27 @@ function Editor(props: { session: Session }) {
   createEffect(
     () => props.session.draft(),
     draft => {
-      if (input.value !== draft) input.value = draft;
+      if (input.value !== draft) {
+        input.value = draft;
+        ghost.onCaret();
+      }
       if (!AUTOSIZES) {
         input.style.height = "auto";
         input.style.height = `${input.scrollHeight}px`;
       }
+    },
+  );
+  // The text box makes room for what is shown behind the caret.
+  createEffect(
+    () => [ghost.text(), ghost.before()],
+    ([text]) => {
+      if (text === undefined || !shade) {
+        input.style.minHeight = "";
+        return;
+      }
+      shade.style.right = `${input.offsetWidth - input.clientWidth}px`;
+      input.style.minHeight = `min(${shade.scrollHeight}px, 35dvh, 320px)`;
+      shade.scrollTop = input.scrollTop;
     },
   );
   onSettled(() => {
@@ -88,7 +107,7 @@ function Editor(props: { session: Session }) {
     else input.focus();
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.isComposing || event.keyCode === 229 || completion.onKeyDown(event)) return;
+    if (event.isComposing || event.keyCode === 229 || completion.onKeyDown(event) || ghost.onKeyDown(event)) return;
     if (event.key === "Escape" && working()) {
       event.preventDefault();
       void stop(props.session);
@@ -147,26 +166,69 @@ function Editor(props: { session: Session }) {
       >
         <CompletionList completion={completion} />
         <Attachments session={props.session} />
-        <textarea
-          ref={el => (input = el)}
-          rows="1"
-          aria-label="Message"
-          role={completion.open() ? "combobox" : undefined}
-          aria-expanded={completion.open() ? "true" : undefined}
-          aria-autocomplete="list"
-          aria-controls={completion.open() ? completion.listId : undefined}
-          aria-activedescendant={
-            completion.open() && completion.active() >= 0 ? completion.optionId(completion.active()) : undefined
-          }
-          enterkeyhint={isTouch() ? "enter" : "send"}
-          placeholder={working() ? "Steer the current turn" : "Message omp, / for commands"}
-          class="field-sizing-content min-h-9 touch:min-h-10 max-h-[min(35dvh,320px)] w-full resize-none overflow-y-auto bg-transparent px-3 pt-3 pb-1 text-base outline-none placeholder:text-muted"
-          onInput={event => props.session.setDraft(event.currentTarget.value)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          onFocus={() => completion.setFocused(true)}
-          onBlur={() => completion.setFocused(false)}
-        />
+        <div class="flex min-h-9 items-start touch:min-h-10">
+          <div class="relative flex max-h-full min-w-0 flex-1 flex-col">
+            <textarea
+              ref={el => (input = el)}
+              rows="1"
+              aria-label="Message"
+              role={completion.open() ? "combobox" : undefined}
+              aria-expanded={completion.open() ? "true" : undefined}
+              aria-autocomplete="list"
+              aria-controls={completion.open() ? completion.listId : undefined}
+              aria-activedescendant={
+                completion.open() && completion.active() >= 0 ? completion.optionId(completion.active()) : undefined
+              }
+              enterkeyhint={isTouch() ? "enter" : "send"}
+              placeholder={
+                ghost.text() !== undefined ? "" : working() ? "Steer the current turn" : "Message omp, / for commands"
+              }
+              class="field-sizing-content min-h-9 touch:min-h-10 max-h-[min(35dvh,320px)] w-full resize-none overflow-y-auto bg-transparent px-3 pt-3 pb-1 text-base outline-none placeholder:text-muted"
+              onInput={() => ghost.onInput()}
+              onKeyDown={onKeyDown}
+              onKeyUp={() => ghost.onCaret()}
+              onSelect={() => ghost.onCaret()}
+              onPointerUp={() => ghost.onCaret()}
+              onScroll={() => shade && (shade.scrollTop = input.scrollTop)}
+              onCompositionStart={() => ghost.setComposing(true)}
+              onCompositionEnd={() => {
+                ghost.setComposing(false);
+                ghost.onCaret();
+              }}
+              onPaste={onPaste}
+              onFocus={() => {
+                completion.setFocused(true);
+                ghost.onCaret();
+              }}
+              onBlur={() => completion.setFocused(false)}
+            />
+            <Show when={ghost.text() !== undefined}>
+              <div
+                ref={el => (shade = el)}
+                class="pointer-events-none absolute inset-0 overflow-hidden px-3 pt-3 pb-1 text-base break-words whitespace-pre-wrap text-muted select-none"
+                aria-hidden="true"
+              >
+                <span class="invisible">{ghost.before()}</span>
+                {ghost.text()}
+              </div>
+            </Show>
+          </div>
+          <Show when={ghost.offer()}>
+            <button
+              type="button"
+              class="mt-2 mr-2 inline-flex h-7 shrink-0 items-center rounded-md border border-line px-1.5 text-xs text-muted hover:bg-control hover:text-fg touch:mt-0 touch:mr-0 touch:size-11 touch:justify-center touch:border-0"
+              title={ghost.offer()}
+              aria-label={ghost.offer()}
+              // The text box keeps the focus.
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => ghost.takePrediction()}
+            >
+              <Show when={isTouch()} fallback="Tab">
+                <span class="icon-[carbon--arrow-down-left] size-5" aria-hidden="true" />
+              </Show>
+            </button>
+          </Show>
+        </div>
         <div class="flex shrink-0 items-center gap-1 p-1.5 touch:gap-0 touch:p-1">
           <input
             ref={el => (files = el)}

@@ -162,6 +162,30 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return nil, s.SetThinking(ctx, p.Level)
 		})
+	case "session.predict":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err == nil {
+				s.Predict()
+			}
+			return nil, err
+		})
+	case "session.predictWord":
+		handle(c, frame, func(p protocol.PredictWordParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.PredictWord(ctx, p.Text)
+		})
+	case "session.acceptWord":
+		handle(c, frame, func(p protocol.AcceptWordParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.AcceptWord(ctx, p)
+		})
 	case "session.commands":
 		handle(c, frame, func(p protocol.SessionParams) (any, error) {
 			s, err := h.Session(p.SessionID)

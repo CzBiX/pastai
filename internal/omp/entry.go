@@ -43,8 +43,18 @@ type rawEntry struct {
 	TokensBefore int64  `json:"tokensBefore"`
 	TokensAfter  int64  `json:"tokensAfter"`
 
+	// custom_message: omp keeps it from the model
+	ExcludeFromContext bool `json:"excludeFromContext"`
+
 	// model_usage: a call outside the conversation, e.g. for a title
-	Usage *rawUsage `json:"usage"`
+	Usage      *rawUsage `json:"usage"`
+	Purpose    string    `json:"purpose"`
+	StopReason string    `json:"stopReason"`
+	Completion struct {
+		Reply string `json:"reply"`
+		// Offered is only recorded by omp's own composer.
+		Offered *bool `json:"offered"`
+	} `json:"completion"`
 
 	// title_change, model_change, thinking_level_change
 	Title         string `json:"title"`
@@ -65,13 +75,14 @@ type rawUsage struct {
 }
 
 type rawMessage struct {
-	Role          string          `json:"role"`
-	Content       json.RawMessage `json:"content"`
-	Timestamp     float64         `json:"timestamp"`
-	Synthetic     bool            `json:"synthetic"`
-	UserInitiated bool            `json:"userInitiated"`
-	Display       bool            `json:"display"`
-	CustomType    string          `json:"customType"`
+	Role               string          `json:"role"`
+	Content            json.RawMessage `json:"content"`
+	Timestamp          float64         `json:"timestamp"`
+	Synthetic          bool            `json:"synthetic"`
+	UserInitiated      bool            `json:"userInitiated"`
+	Display            bool            `json:"display"`
+	ExcludeFromContext bool            `json:"excludeFromContext"`
+	CustomType         string          `json:"customType"`
 
 	Provider     string    `json:"provider"`
 	Model        string    `json:"model"`
@@ -150,6 +161,12 @@ type entry struct {
 	images   map[string][]byte
 	// shell is set on results of the bash tool.
 	shell ShellRun
+	// said: the conversation went on, so a prediction made before is void.
+	said bool
+	// predicted marks an attempt to predict the message after the parent;
+	// predictions is empty when it gave nothing.
+	predicted   bool
+	predictions []string
 }
 
 // parseEntry converts one JSONL line or get_entries element. A line that does
@@ -168,6 +185,15 @@ func parseEntry(line []byte) entry {
 		_ = json.Unmarshal(raw.ActiveLeafID, &e.leaf)
 	}
 	item := &protocol.Item{ID: raw.ID}
+	switch raw.Type {
+	case "message":
+		m := raw.Message
+		e.said = m != nil && !m.ExcludeFromContext && !aside(m.CustomType)
+	case "custom_message":
+		e.said = !raw.ExcludeFromContext && !aside(raw.CustomType)
+	case "compaction", "branch_summary", "reset_boundary":
+		e.said = true
+	}
 	if at, err := time.Parse(time.RFC3339, raw.Timestamp); err == nil {
 		item.Time = at.UnixMilli()
 	}
@@ -198,6 +224,12 @@ func parseEntry(line []byte) entry {
 		e.item = item
 	case "model_usage":
 		e.usage = raw.Usage
+		if raw.Purpose == predictionPurpose {
+			e.predicted = true
+			if raw.StopReason == "stop" && (raw.Completion.Offered == nil || *raw.Completion.Offered) {
+				e.predictions = parsePredictions(raw.Completion.Reply)
+			}
+		}
 	case "reset_boundary":
 		e.newContext = true
 		item.Kind = protocol.ItemKindClear
@@ -215,6 +247,12 @@ func parseEntry(line []byte) entry {
 		}
 	}
 	return e
+}
+
+// aside reports whether omp adds messages of this type after a turn without
+// changing what the user would reply to.
+func aside(customType string) bool {
+	return customType == "advisor" || customType == "eval-state-context"
 }
 
 func (e *entry) message(m *rawMessage, item *protocol.Item) {

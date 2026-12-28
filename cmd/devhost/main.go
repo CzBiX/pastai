@@ -74,7 +74,7 @@ func run(listen, root string, approve bool) error {
 	defer db.Close()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	sessions := hub.New(hub.Config{
-		Omp: path, Env: env, Dirs: omp.ResolveDirs(omp.Getenv(env), root), Store: db, IdleTimeout: 10 * time.Minute, Log: logger,
+		Omp: path, Env: env, Dirs: omp.ResolveDirs(omp.Getenv(env), root), Store: db, Data: root, IdleTimeout: 10 * time.Minute, Log: logger,
 	})
 	defer sessions.Close()
 	api := server.New(server.Config{Hub: sessions, Store: db, Web: web.FS(), Version: "devhost", Log: logger})

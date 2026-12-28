@@ -58,6 +58,12 @@ type proc struct {
 	titling atomic.Int64
 	// titled: the first reply already asked for a title.
 	titled bool
+
+	// Guarded by session.mu.
+	// predictLater: a prediction was asked for before the session settled.
+	predictLater bool
+	// predictedAfter is the reply the last prediction was asked for.
+	predictedAfter string
 }
 
 func (h *Hub) spawn(ctx context.Context, cwd string, args ...string) (*proc, error) {
@@ -67,7 +73,11 @@ func (h *Hub) spawn(ctx context.Context, cwd string, args ...string) (*proc, err
 	if closing {
 		return nil, errors.New("the daemon is shutting down")
 	}
-	cmd := exec.Command(h.cfg.Omp, append([]string{"--mode", "rpc-ui"}, args...)...)
+	args = append([]string{"--mode", "rpc-ui"}, args...)
+	if h.extension != "" {
+		args = append(args, "--extension", h.extension)
+	}
+	cmd := exec.Command(h.cfg.Omp, args...)
 	cmd.Dir, cmd.Env = cwd, h.cfg.Env
 	stderr := &tail{}
 	cmd.Stderr = stderr
@@ -483,6 +493,10 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 		s = p.session
 		s.mu.Lock()
 		p.settled, p.activeAt = true, time.Now()
+		if p.predictLater {
+			p.predictLater = false
+			p.predict()
+		}
 		s.working = false
 		s.tools = nil
 		s.publishState()
@@ -780,6 +794,18 @@ func (p *proc) request(value omprpc.ExtensionUiRequestVariant) {
 		}
 		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeNotice, Notice: &protocol.Notice{Level: "info", Text: text, URL: v.URL}})
 		return
+	case omprpc.SetStatusUiRequest:
+		if v.StatusKey != omp.PredictCommand {
+			return
+		}
+		if failure := deref(v.StatusText); failure != "" {
+			p.hub.cfg.Log.Warn("predict the next message", "session", s.id, "err", failure)
+		}
+		p.sync(p.hub.ctx)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.publishState()
+		return
 	case omprpc.SetEditorTextUiRequest:
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -839,4 +865,31 @@ func titleOutput(text string) bool {
 		}
 	}
 	return false
+}
+
+// predict asks omp for the user's next message, unless the last turn did not
+// finish or was already asked about. Callers hold session.mu.
+func (p *proc) predict() {
+	s := p.session
+	queue := s.rpc.QueuedMessages
+	if p.hub.extension == "" || s.tr.Meta.Status != omp.StatusComplete || s.tr.Meta.Predictions != nil ||
+		len(s.requests)+len(queue.Steering)+len(queue.FollowUp) > 0 {
+		return
+	}
+	for _, item := range slices.Backward(s.tr.Items()) {
+		// Notes of extensions and advisors may follow the reply.
+		if item.Kind == protocol.ItemKindCustom {
+			continue
+		}
+		if item.Kind != protocol.ItemKindAssistant || item.ID == p.predictedAfter {
+			return
+		}
+		p.predictedAfter = item.ID
+		go func() {
+			if _, err := p.client.Prompt(p.hub.ctx, omprpc.PromptCommand{Message: "/" + omp.PredictCommand}); err != nil {
+				p.failed("/"+omp.PredictCommand, err)
+			}
+		}()
+		return
+	}
 }

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/can1357/oh-my-pi/sdk/go/omp-rpc"
 
@@ -214,6 +215,10 @@ func (s *Session) state() protocol.SessionState {
 		st.Status = protocol.SessionStatusWorking
 	default:
 		st.Status = summaryStatus(meta.Status)
+	}
+	// While omp starts the conversation is still the same.
+	if st.Status == protocol.SessionStatusIdle || st.Status == protocol.SessionStatusStarting {
+		st.Predictions = meta.Predictions
 	}
 	return st
 }
@@ -953,11 +958,55 @@ func (s *Session) Commands(ctx context.Context) (protocol.CommandsResult, error)
 		return result, err
 	}
 	for _, command := range list.Commands {
+		if command.Name == omp.PredictCommand {
+			continue
+		}
 		command.SlashCommand.Hint = command.Input.Hint
 		result.Commands = append(result.Commands, command.SlashCommand)
 	}
 	return result, nil
 }
+
+// Predict has omp predict the user's next message, once for each finished turn.
+// The answer arrives with the state.
+func (s *Session) Predict() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch p := s.proc; {
+	case p == nil:
+	case p.settled:
+		p.predict()
+	default:
+		p.predictLater = true
+	}
+}
+
+// PredictWord completes the last word of a draft. It starts omp, which sending
+// the draft needs anyway.
+func (s *Session) PredictWord(ctx context.Context, text string) (protocol.PredictWordResult, error) {
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return protocol.PredictWordResult{}, err
+	}
+	s.mu.Lock()
+	p.activeAt = time.Now()
+	s.mu.Unlock()
+	suffix, err := p.client.PredictWord(ctx, omprpc.PredictWordCommand{Text: text, Cursor: utf16Len(text)})
+	return protocol.PredictWordResult{Suffix: deref(suffix)}, rpcError(err)
+}
+
+// AcceptWord tells omp that a completion was used, so it learns from it.
+func (s *Session) AcceptWord(ctx context.Context, a protocol.AcceptWordParams) error {
+	p, err := s.current()
+	if err != nil {
+		return err
+	}
+	return rpcError(p.client.PredictWordFeedback(ctx, omprpc.PredictWordFeedbackCommand{
+		Text: a.Text, Cursor: utf16Len(a.Text), Suggestion: a.Suffix, Accepted: true,
+	}))
+}
+
+func utf16Len(text string) int64 { return int64(len(utf16.Encode([]rune(text)))) }
 
 // Rename sets the title, or has omp generate one when it is empty.
 func (s *Session) Rename(ctx context.Context, title string) error {

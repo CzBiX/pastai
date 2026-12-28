@@ -25,6 +25,10 @@ export interface Completion {
   /** Index of the highlighted option, -1 for none. */
   active: () => number;
   choose: (option: Option) => void;
+  /** Lists messages to put into the draft, until it changes. */
+  pick: (messages: string[]) => void;
+  picking: () => boolean;
+  focused: () => boolean;
   setFocused: (focused: boolean) => void;
   /** Handles a key of the text box; true when it was meant for the list. */
   onKeyDown: (event: KeyboardEvent) => boolean;
@@ -63,6 +67,7 @@ export function createCompletion(session: () => Session): Completion {
   const [commands, setCommands] = createSignal<SlashCommand[] | undefined>(() => void session());
   const [failed, setFailed] = createSignal<boolean>(() => (isCommand(), false));
   const [dismissed, setDismissed] = createSignal<boolean>(() => (isCommand(), false));
+  const [picks, setPicks] = createSignal<string[] | undefined>(() => void session().draft());
 
   const query = createMemo(() => {
     const [, name, space, sub] = /^\/(\S*)( ?)(\S*)$/.exec(session().draft()) ?? [];
@@ -89,6 +94,8 @@ export function createCompletion(session: () => Session): Completion {
     return typed?.sub === undefined ? undefined : commands()?.find(entry => namesOf(entry).includes(typed.name));
   });
   const options = createMemo((): Option[] => {
+    const messages = picks();
+    if (messages) return messages.map(text => ({ label: text, text }));
     const typed = query();
     if (!typed) return [];
     if (typed.sub === undefined) {
@@ -105,16 +112,23 @@ export function createCompletion(session: () => Session): Completion {
       text: `/${typed.name} ${entry.name} `,
     }));
   });
-  // A finished command name may be sent as it is, so no subcommand is chosen for the user.
-  const [active, setActive] = createSignal<number>(() => (options().length > 0 && query()?.sub !== "" ? 0 : -1));
+  const [active, setActive] = createSignal<number>(() => {
+    if (picks()) return options().findIndex(option => option.text === session().draft());
+    // A finished command name may be sent as it is, so no subcommand is chosen for the user.
+    return options().length > 0 && query()?.sub !== "" ? 0 : -1;
+  });
 
   const loading = () => listening() && missing() !== undefined;
-  const open = () => listening() && options().length > 0;
-  const choose = (option: Option) => session().setDraft(option.text);
+  const open = () => (picks() ? focused() : listening()) && options().length > 0;
+  const choose = (option: Option) => {
+    setPicks(undefined);
+    session().setDraft(option.text);
+  };
 
   const onKeyDown = (event: KeyboardEvent): boolean => {
     if (event.key === "Escape" && (open() || loading())) {
-      setDismissed(true);
+      if (picks()) setPicks(undefined);
+      else setDismissed(true);
     } else if (!open() || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
       return false;
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -124,7 +138,7 @@ export function createCompletion(session: () => Session): Completion {
       choose(options()[Math.max(0, active())]!);
     } else if (event.key === "Enter") {
       const option = options()[active()];
-      if (!option || option.text.trim() === session().draft()) return false;
+      if (!option || (!picks() && option.text.trim() === session().draft())) return false;
       choose(option);
     } else {
       return false;
@@ -144,6 +158,9 @@ export function createCompletion(session: () => Session): Completion {
     options,
     active,
     choose,
+    pick: messages => setPicks(messages),
+    picking: () => picks() !== undefined,
+    focused,
     setFocused,
     onKeyDown,
   };
@@ -184,7 +201,7 @@ export function CompletionList(props: { completion: Completion }) {
           ref={el => (list = el)}
           id={props.completion.listId}
           role="listbox"
-          aria-label="Commands"
+          aria-label={props.completion.picking() ? "Suggested messages" : "Commands"}
           class={[PANEL, "max-h-[min(40dvh,320px)] overflow-y-auto overscroll-contain p-1"]}
           // The text box keeps the focus.
           onMouseDown={event => event.preventDefault()}
@@ -202,7 +219,9 @@ export function CompletionList(props: { completion: Completion }) {
                 onClick={() => props.completion.choose(option())}
               >
                 <span class="flex min-w-0 gap-2">
-                  <span class="shrink-0 font-medium">{option().label}</span>
+                  <span class={props.completion.picking() ? "min-w-0 break-words" : "shrink-0 font-medium"}>
+                    {option().label}
+                  </span>
                   <span class="truncate text-muted">{option().detail}</span>
                 </span>
                 <Show when={option().description}>

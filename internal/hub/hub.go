@@ -41,6 +41,8 @@ type Config struct {
 	Env   []string
 	Dirs  omp.Dirs
 	Store *store.Store
+	// Data is the directory for files of the daemon.
+	Data string
 	// IdleTimeout stops the process of a settled session.
 	IdleTimeout time.Duration
 	Log         *slog.Logger
@@ -55,10 +57,12 @@ type Hub struct {
 	cfg    Config
 	lister *omp.Lister
 	shell  *omp.ShellEngine
-	kick   chan struct{}
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
+	// extension is the file omp processes load; empty when it could not be written.
+	extension string
+	kick      chan struct{}
+	ctx       context.Context
+	cancel    context.CancelFunc
+	done      chan struct{}
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -83,6 +87,11 @@ func New(cfg Config) *Hub {
 		ctx: ctx, cancel: cancel, done: make(chan struct{}),
 		sessions: map[string]*Session{}, watchers: map[Subscriber]bool{},
 		list: map[string]protocol.SessionSummary{}, paths: map[string]string{}, held: map[string]bool{},
+	}
+	if path, err := omp.WriteExtension(cfg.Data); err != nil {
+		cfg.Log.Warn("write the omp extension, next messages are not predicted", "err", err)
+	} else {
+		h.extension = path
 	}
 	h.refresh()
 	go h.loop()

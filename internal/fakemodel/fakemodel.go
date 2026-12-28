@@ -12,6 +12,7 @@
 //	think: <text>     stream the text as reasoning, then answer
 //	markdown          stream a sample of every markdown element
 //	fail              answer with HTTP 400
+//	(prediction)      omp's request for the user's next message: Predictions
 //	anything else     "echo: <text>"
 //
 // After a tool result it answers "tool said: <result>".
@@ -57,6 +58,10 @@ func (m message) text() string {
 	return strings.Join(out, "\n")
 }
 
+// Predictions are what the server expects the user to send next: all of them
+// when omp asks for alternatives, else the first.
+var Predictions = []string{"run the tests", "run the linter", "commit this"}
+
 // Title is what the server answers to requests that offer no tools (omp's
 // title generation).
 const Title = "Fake generated title"
@@ -91,6 +96,12 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	}
 	s := &stream{w: w, on: req.Stream}
 	switch {
+	case strings.Contains(last.text(), "<composer-prediction>"):
+		if strings.Contains(last.text(), "one per line") {
+			s.text(strings.Join(Predictions, "\n"))
+		} else {
+			s.text(Predictions[0])
+		}
 	case len(req.Tools) == 0:
 		s.text(Title)
 	case last.Role == "tool" && strings.Contains(text, "ship-plan.md") && !strings.Contains(text, "pprove"):

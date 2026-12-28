@@ -29,6 +29,8 @@ type Meta struct {
 	Usage  *protocol.SessionUsage
 	Todo   []protocol.TodoPhase
 	Status Status
+	// Predictions are likely next messages of the user, most likely first.
+	Predictions []string
 }
 
 // Transcript holds a session's entries and shows its active branch. It is fed
@@ -52,6 +54,9 @@ type Transcript struct {
 	images map[string][]byte
 	// spent sums the usage of all entries.
 	spent protocol.SessionUsage
+	// predicted holds the last prediction made after an entry. It need not be on
+	// the branch: omp may have recorded something else, like a title, meanwhile.
+	predicted map[string][]string
 
 	// File position, for reading what was appended.
 	path   string
@@ -81,6 +86,7 @@ func (t *Transcript) clear() {
 	t.last, t.tail, t.leaf, t.items = "", "", "", nil
 	t.offset, t.guard = 0, nil
 	t.spent = protocol.SessionUsage{}
+	t.predicted = map[string][]string{}
 }
 
 // LastID is the cursor for get_entries.
@@ -212,6 +218,9 @@ func (t *Transcript) record(e *entry) {
 	}
 	t.entries[e.id] = e
 	t.order = append(t.order, e)
+	if e.predicted {
+		t.predicted[e.parent] = e.predictions
+	}
 	t.last = e.id
 	if e.title != "" {
 		t.Meta.Title = CleanLine(e.title)
@@ -286,6 +295,12 @@ func (t *Transcript) rebuild() Change {
 		e := branch[i]
 		if e.item != nil {
 			items = append(items, e.item)
+		}
+		if e.said {
+			meta.Predictions = nil
+		}
+		if predictions, ok := t.predicted[e.id]; ok {
+			meta.Predictions = predictions
 		}
 		if e.newContext {
 			cached, prompted = 0, 0

@@ -411,6 +411,8 @@ type SessionState struct {
 	Usage *SessionUsage `json:"usage,omitempty"`
 	// Activity names a wait other than the model: a compaction or a retry.
 	Activity string `json:"activity,omitempty"`
+	// Predictions are messages the user may send next, most likely first.
+	Predictions []string `json:"predictions,omitempty"`
 }
 
 // Cursor is a position in a session's event stream. Epoch changes when the
@@ -689,6 +691,23 @@ type SlashCommand struct {
 type SlashSubcommand struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+}
+
+type PredictWordParams struct {
+	SessionID string `json:"sessionId"`
+	// Text is the draft up to the caret, which ends its line.
+	Text string `json:"text"`
+}
+
+type PredictWordResult struct {
+	// Suffix completes the last word; empty when nothing fits.
+	Suffix string `json:"suffix"`
+}
+
+type AcceptWordParams struct {
+	SessionID string `json:"sessionId"`
+	Text      string `json:"text"`
+	Suffix    string `json:"suffix"`
 }
 
 type CommandsResult struct {
