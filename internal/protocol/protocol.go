@@ -205,6 +205,9 @@ type Item struct {
 	Kind   ItemKind `json:"kind"`
 	Time   int64    `json:"time"`
 	Blocks []Block  `json:"blocks,omitempty"`
+	// Branches are the first items of the branches that part here, oldest first
+	// and this item among them; absent without alternatives.
+	Branches []string `json:"branches,omitempty"`
 
 	// Assistant messages.
 	Model      string `json:"model,omitempty"`

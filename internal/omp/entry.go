@@ -119,6 +119,8 @@ type entry struct {
 	// leaf is the active leaf after this entry, usually the entry itself.
 	leaf string
 	item *protocol.Item
+	// above is the closest shown entry before this one.
+	above string
 
 	// status is set on messages.
 	status Status

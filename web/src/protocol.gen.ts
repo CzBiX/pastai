@@ -225,6 +225,11 @@ export interface Item {
   time: number /* int64 */;
   blocks?: Block[];
   /**
+   * Branches are the first items of the branches that part here, oldest first
+   * and this item among them; absent without alternatives.
+   */
+  branches?: string[];
+  /**
    * Assistant messages.
    */
   model?: string;

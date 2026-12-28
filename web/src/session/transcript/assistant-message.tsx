@@ -1,5 +1,6 @@
 import { createEffect, createMemo, For, Match, Show, Switch, useContext } from "solid-js";
 import type { Block, Item, Live } from "../../protocol.gen";
+import { BranchSwitches } from "./branch-switch";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
 import { Markdown } from "./markdown";
@@ -16,6 +17,7 @@ export function AssistantMessage(props: { row: Row }) {
     return item ? (transcript.full[item.id] ?? item) : transcript.session.data.live;
   };
   const blocks = createMemo(() => shownBlocks(message()?.blocks));
+  const ended = () => props.row.last && props.row.item && !(props.row.latest && transcript.busy());
   return (
     <div class="flex flex-col gap-1">
       <For each={blocks()} keyed={false}>
@@ -48,12 +50,19 @@ export function AssistantMessage(props: { row: Row }) {
           </>
         )}
       </Show>
-      <Show when={props.row.last && props.row.item && !(props.row.latest && transcript.busy())}>
+      <Show when={ended() || props.row.forks.length > 0}>
         <div class="flex items-center text-xs text-muted touch:-my-2">
-          <Show when={props.row.answer}>
-            {answer => <CopyButton label="Copy reply" class="-ml-1.5 touch:-ml-3.5" text={() => blockText(answer())} />}
+          <Show when={ended()}>
+            <Show when={props.row.answer}>
+              {answer => (
+                <CopyButton label="Copy reply" class="-ml-1.5 touch:-ml-3.5" text={() => blockText(answer())} />
+              )}
+            </Show>
+            <time class="pr-1" title={fullTime(props.row.item!.time)}>
+              {shortTime(props.row.item!.time)}
+            </time>
           </Show>
-          <time title={fullTime(props.row.item!.time)}>{shortTime(props.row.item!.time)}</time>
+          <BranchSwitches items={props.row.forks} />
         </div>
       </Show>
     </div>

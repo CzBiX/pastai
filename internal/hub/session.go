@@ -263,7 +263,7 @@ func (s *Session) publishChange(change omp.Change) {
 	}
 	items := make([]protocol.Item, len(change.Appended))
 	for i, item := range change.Appended {
-		items[i] = omp.Trim(*item)
+		items[i] = s.tr.Show(item)
 	}
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeItems, Items: items})
 }
@@ -516,7 +516,16 @@ func (s *Session) boot(ctx context.Context, path, cwd string) (*proc, error) {
 // attach makes p the session's process and starts handling its frames.
 func (s *Session) attach(ctx context.Context, p *proc) error {
 	p.session = s
-	if err := p.bind(ctx); err != nil {
+	s.mu.Lock()
+	picked := s.tr.Picked()
+	s.mu.Unlock()
+	if picked != "" {
+		if err := p.navigate(ctx, picked); err != nil {
+			p.client.Close()
+			return err
+		}
+	}
+	if err := p.bind(ctx, picked); err != nil {
 		p.client.Close()
 		return rpcError(err)
 	}
@@ -935,4 +944,48 @@ func (s *Session) Fork(ctx context.Context, entryID string) (protocol.ForkResult
 	})
 	result.SessionID = id
 	return result, err
+}
+
+// SwitchBranch shows the branch that starts at an item, up to its newest entry.
+// Without a process only the view changes; omp follows when it is started.
+func (s *Session) SwitchBranch(ctx context.Context, itemID string) error {
+	s.starting.Lock()
+	defer s.starting.Unlock()
+	s.mu.Lock()
+	p, end, shown := s.proc, s.tr.End(itemID), s.tr.Shows(itemID)
+	s.mu.Unlock()
+	if end == "" {
+		return &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Message not found"}
+	}
+	if shown {
+		return nil
+	}
+	if p == nil {
+		s.showBranch(itemID, end)
+		return nil
+	}
+	p.gate.Lock()
+	defer p.gate.Unlock()
+	if p.session != s {
+		return &protocol.Error{Code: protocol.ErrorCodeSessionBusy, Message: "The session is busy, try again later"}
+	}
+	p.flushDelta()
+	if err := p.navigate(ctx, end); err != nil {
+		return err
+	}
+	s.showBranch(itemID, end)
+	if err := p.syncEntries(ctx, end); err != nil {
+		return rpcError(err)
+	}
+	p.verify(protocol.MoveReasonCommand)
+	return nil
+}
+
+func (s *Session) showBranch(itemID, end string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tr.Select(end)
+	page := s.tr.PageFrom(itemID, pageSize)
+	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeReset, Page: &page})
+	s.publishState()
 }

@@ -176,6 +176,14 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return s.Fork(ctx, p.EntryID)
 		})
+	case "session.switchBranch":
+		handle(c, frame, func(p protocol.ItemParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.SwitchBranch(ctx, p.ItemID)
+		})
 	case "upload.begin":
 		handle(c, frame, func(p protocol.UploadParams) (any, error) { return c.beginUpload(p) })
 	case "upload.finish":

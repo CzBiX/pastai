@@ -13,6 +13,8 @@ export interface Row {
   latest: boolean;
   /** The last message with text up to here in the turn, for a row that ends it. */
   answer?: Item;
+  /** Items where branches part: the row's own, and those without a row next to it. */
+  forks: Item[];
 }
 
 /** Blocks with something to show; omp sends empty ones while it starts them. */
@@ -45,8 +47,10 @@ export function buildRows(items: readonly Item[], live: Live | undefined, reveal
   const keys = new Set<string>();
   let turn: Row | undefined;
   let answer: Item | undefined;
+  let forks: Item[] = [];
   const add = (key: string, item: Item | undefined) => {
-    const row: Row = { key, item, first: false, last: false, latest: false };
+    const row: Row = { key, item, first: false, last: false, latest: false, forks };
+    forks = [];
     keys.add(key);
     rows.push(row);
     return row;
@@ -67,6 +71,7 @@ export function buildRows(items: readonly Item[], live: Live | undefined, reveal
   for (let i = Math.max(start, 0); i < items.length; i++) {
     const item = items[i]!;
     if (BOUNDARY.has(item.kind)) end();
+    if (item.branches) forks.push(item);
     if (isEmpty(item)) continue;
     if (item.kind === "assistant") {
       const key = `a${item.time}`;
@@ -75,6 +80,7 @@ export function buildRows(items: readonly Item[], live: Live | undefined, reveal
   }
   if (live && !keys.has(`a${live.time}`)) assistant(`a${live.time}`, undefined);
   end();
+  rows.at(-1)?.forks.push(...forks);
   for (let i = rows.length - 1; i >= 0 && !(rows[i]!.item && BOUNDARY.has(rows[i]!.item!.kind)); i--)
     rows[i]!.latest = true;
   return rows;
@@ -82,7 +88,13 @@ export function buildRows(items: readonly Item[], live: Live | undefined, reveal
 
 export const sameRow = (a: Row, b: Row): boolean =>
   a === b ||
-  (a.item === b.item && a.first === b.first && a.last === b.last && a.latest === b.latest && a.answer === b.answer);
+  (a.item === b.item &&
+    a.first === b.first &&
+    a.last === b.last &&
+    a.latest === b.latest &&
+    a.answer === b.answer &&
+    a.forks.length === b.forks.length &&
+    a.forks.every((item, index) => item === b.forks[index]));
 
 /** Height to assume before a row was measured. */
 export function estimateRow(row: Row | undefined, width: number): number {

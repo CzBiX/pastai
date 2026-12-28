@@ -89,6 +89,64 @@ func TestTranscriptFollowsFile(t *testing.T) {
 	}
 }
 
+func TestBranches(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	hidden := func(id, parent, extra string) string {
+		return `{"type":"model_change","id":"` + id + `","parentId":"` + parent + `","model":"p/m"` + extra + "}\n"
+	}
+	// b and, behind a hidden entry, c and d follow a; e and f go on from b and c.
+	appendTo(t, path, sessionHead+user("a", "", "a")+user("b", "a", "b")+user("e", "b", "e")+
+		hidden("h", "a", "")+user("c", "h", "c")+user("f", "c", "f")+user("d", "h", "d")+
+		hidden("u", "e", `,"activeLeafId":"d"`))
+	tr := NewTranscript("")
+	load := func() Change {
+		t.Helper()
+		change, err := tr.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return change
+	}
+	branches := func() string {
+		var out []string
+		for _, item := range tr.Page("", 50).Items {
+			out = append(out, item.ID+"="+strings.Join(item.Branches, ","))
+		}
+		return strings.Join(out, " ")
+	}
+	load()
+	if got := branches(); got != "a= d=b,c,d" || tr.Picked() != "" {
+		t.Fatalf("branches: %s, picked %q", got, tr.Picked())
+	}
+	// What was recorded aside ends no branch.
+	if tr.End("b") != "e" || tr.End("c") != "f" || tr.End("x") != "" {
+		t.Fatalf("ends: %q %q %q", tr.End("b"), tr.End("c"), tr.End("x"))
+	}
+	if change := tr.Select("e"); !change.Reset || branches() != "a= b=b,c,d e=" || tr.Picked() != "e" {
+		t.Fatalf("select: %+v %s", change, branches())
+	}
+	if page := tr.PageFrom("b", 1); len(page.Items) != 2 {
+		t.Fatalf("page from b: %d items", len(page.Items))
+	}
+
+	// omp goes there, and what it told stays shown when the file is read again.
+	if change := tr.Append(nil, "e", "e"); change.Reset || tr.Picked() != "" {
+		t.Fatalf("append: %+v %q", change, tr.Picked())
+	}
+	if change := load(); change.Reset || tr.Picked() != "e" {
+		t.Fatalf("reload: %+v %q", change, tr.Picked())
+	}
+	// omp stays before a message without a reply; it is shown until omp goes on.
+	tr.Append(nil, "b", "e")
+	if tr.Append(nil, "b", ""); !tr.Shows("e") {
+		t.Fatalf("unanswered: %s", branches())
+	}
+	appendTo(t, path, user("g", "b", "g"))
+	if change := load(); !change.Reset || branches() != "a= b=b,c,d g=e,g" || tr.Picked() != "" {
+		t.Fatalf("new entry: %+v %s", change, branches())
+	}
+}
+
 func TestNewerFormatIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	project := filepath.Join(dir, "sessions", "p")

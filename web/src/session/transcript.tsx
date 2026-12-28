@@ -5,6 +5,7 @@ import type { Session } from "../state/host";
 import { isBusy } from "../state/session-data";
 import { attempt } from "../state/toast";
 import { Spinner } from "../ui/spinner";
+import { BranchSwitches } from "./transcript/branch-switch";
 import { AssistantMessage } from "./transcript/assistant-message";
 import { TranscriptContext, type TranscriptState } from "./transcript/context";
 import { ImageViewer } from "./transcript/images";
@@ -55,6 +56,7 @@ function SessionTranscript(props: { session: Session }) {
   let height = 0;
   const onView = () =>
     untrack(() => {
+      if (placing) place(placing);
       if (scroller.clientHeight === height) pinned = virtualizer.isAtEnd();
       setAway(virtualizer.getDistanceFromEnd() > 80);
       const more = data.hasMore && (revealed() !== undefined || !data.items.some(item => item.kind === "clear"));
@@ -99,6 +101,41 @@ function SessionTranscript(props: { session: Session }) {
     scroller.scrollTop += anchor.getBoundingClientRect().top - before;
   }
 
+  const [switching, setSwitching] = createSignal(false);
+  /** The branch switch to keep at this height while the branch behind it is replaced. */
+  let placing: { id: string; top: number } | undefined;
+  const branchSwitch = (id: string) => scroller.querySelector<HTMLElement>(`[data-branch="${CSS.escape(id)}"]`);
+  const heightOf = (element: Element) => element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  function place({ id, top }: { id: string; top: number }): void {
+    const shown = branchSwitch(id);
+    if (shown) {
+      scroller.scrollTop += heightOf(shown) - top;
+      return;
+    }
+    const index = rows().findIndex(row => row.forks.some(item => item.id === id));
+    const start = index < 0 ? undefined : virtualizer.getOffsetForIndex(index, "start")?.[0];
+    if (start !== undefined) scroller.scrollTop = start - top;
+  }
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+
+  async function switchBranch(itemId: string, button: HTMLElement): Promise<void> {
+    if (placing) return;
+    const focused = document.activeElement === button;
+    const label = button.ariaLabel;
+    placing = { id: itemId, top: heightOf(button.closest("[data-branch]")!) };
+    setSwitching(true);
+    await attempt(session.call("switchBranch", { itemId }));
+    // The new rows are measured first.
+    await nextFrame();
+    await nextFrame();
+    placing = undefined;
+    setSwitching(false);
+    flush();
+    if (!focused || document.activeElement !== document.body) return;
+    const controls = [...(branchSwitch(itemId)?.querySelectorAll("button") ?? [])].filter(control => !control.disabled);
+    (controls.find(control => control.ariaLabel === label) ?? controls[0])?.focus({ preventScroll: true });
+  }
+
   const state: TranscriptState = {
     session,
     busy,
@@ -123,6 +160,8 @@ function SessionTranscript(props: { session: Session }) {
     zoom: url => setZoomed(url),
     revealed: () => revealed() !== undefined,
     reveal: id => setRevealed(id),
+    switching,
+    switchBranch,
   };
 
   return (
@@ -203,12 +242,23 @@ function RowView(props: { rowKey: string; rows: Map<string, Row> }) {
         kind() === "user" ? "pt-5 pb-1" : row().first || kind() !== "assistant" ? "py-1.5" : "py-0.5",
       ]}
     >
-      <Switch fallback={<Note item={row().item!} />}>
+      <Switch
+        fallback={
+          <>
+            <Note item={row().item!} />
+            <Show when={row().forks.length > 0}>
+              <div class="flex justify-center">
+                <BranchSwitches items={row().forks} />
+              </div>
+            </Show>
+          </>
+        }
+      >
         <Match when={kind() === "assistant"}>
           <AssistantMessage row={row()} />
         </Match>
         <Match when={kind() === "user"}>
-          <UserMessage item={row().item!} />
+          <UserMessage row={row()} />
         </Match>
       </Switch>
     </div>

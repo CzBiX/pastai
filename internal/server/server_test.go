@@ -526,6 +526,93 @@ func TestForkMovesToNewSession(t *testing.T) {
 	}
 }
 
+func TestSwitchBranch(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	say := func(text string) protocol.Item {
+		t.Helper()
+		c.prompt(id, text)
+		item := c.waitText(protocol.ItemKindUser, text)
+		c.waitText(protocol.ItemKindAssistant, "echo: "+text)
+		c.waitStatus(protocol.SessionStatusIdle)
+		return item
+	}
+	shown := func() string {
+		t.Helper()
+		var out []string
+		for _, item := range c.subscribe(id, nil).Page.Items {
+			if item.Kind == protocol.ItemKindUser {
+				out = append(out, strings.TrimSpace(itemText(item)))
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	say("root")
+	old := say("old")
+	h.stop()
+
+	// Another branch, as an edit in omp's terminal UI leaves it.
+	files, _ := filepath.Glob(filepath.Join(h.agentDir, "sessions", "*", "*"+id+".jsonl"))
+	if len(files) != 1 {
+		t.Fatalf("session files: %v", files)
+	}
+	data, _ := os.ReadFile(files[0])
+	var parent string
+	for line := range strings.Lines(string(data)) {
+		var entry struct{ ID, ParentID string }
+		if json.Unmarshal([]byte(line), &entry) == nil && entry.ID == old.ID {
+			parent = entry.ParentID
+		}
+	}
+	edited := `{"type":"message","id":"edited01","parentId":"` + parent + `","timestamp":"2026-12-29T00:00:00.000Z",` +
+		`"message":{"role":"user","content":"edited","timestamp":1}}` + "\n"
+	if err := os.WriteFile(files[0], append(data, edited...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+	c, _ = h.auth(c.credential)
+	if got := shown(); got != "root edited" {
+		t.Fatalf("before: %s", got)
+	}
+
+	// Looking at a branch starts no process.
+	c.must("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: old.ID}, nil)
+	snap := c.subscribe(id, nil)
+	if snap.State.Running || shown() != "root old" {
+		t.Fatalf("switched without a process: running=%v, %s", snap.State.Running, shown())
+	}
+	if got := snap.Page.Items[2].Branches; len(got) != 2 || got[0] != old.ID || got[1] != "edited01" {
+		t.Fatalf("branches: %v", got)
+	}
+	// The process goes on from the branch that is shown.
+	say("more")
+	if got := shown(); got != "root old more" {
+		t.Fatalf("after a prompt: %s", got)
+	}
+
+	// A message without a reply is shown although omp stays before it.
+	c.must("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: "edited01"}, nil)
+	if got := shown(); got != "root edited" {
+		t.Fatalf("switched with a process: %s", got)
+	}
+	c.must("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: old.ID}, nil)
+	if got := shown(); got != "root old more" {
+		t.Fatalf("switched back: %s", got)
+	}
+
+	c.prompt(id, "slow: 40")
+	c.waitStatus(protocol.SessionStatusWorking)
+	err := c.call("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: "edited01"}, nil)
+	if err == nil || err.Code != protocol.ErrorCodeSessionBusy {
+		t.Fatalf("while busy: %v", err)
+	}
+	c.waitStatus(protocol.SessionStatusIdle)
+	if err := c.call("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: "nope"}, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
+		t.Fatalf("unknown item: %v", err)
+	}
+}
+
 func TestInterruptedSessionContinues(t *testing.T) {
 	h := newHost(t, "tools:\n  approvalMode: always-ask\n")
 	c := h.pair()

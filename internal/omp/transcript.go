@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"pastai/internal/protocol"
 )
@@ -34,10 +35,19 @@ type Transcript struct {
 	Meta Meta
 
 	entries map[string]*entry
-	last    string
-	leaf    string
-	items   []*protocol.Item
-	images  map[string][]byte
+	// order holds the entries as they were recorded.
+	order []*entry
+	// next are the shown entries that directly follow a shown one ("" at the
+	// start), without what was recorded aside; several are branches.
+	next map[string][]string
+	last string
+	// tail is where omp continues; leaf is the end of the branch shown here. They
+	// differ when a branch was picked that omp was not moved to, and leaf goes
+	// where tail moves.
+	tail   string
+	leaf   string
+	items  []*protocol.Item
+	images map[string][]byte
 
 	// File position, for reading what was appended.
 	path   string
@@ -62,8 +72,9 @@ func NewTranscript(cwd string) *Transcript {
 
 func (t *Transcript) clear() {
 	t.entries = map[string]*entry{}
+	t.order, t.next = nil, map[string][]string{}
 	t.images = map[string][]byte{}
-	t.last, t.leaf, t.items = "", "", nil
+	t.last, t.tail, t.leaf, t.items = "", "", "", nil
 	t.offset, t.guard = 0, nil
 }
 
@@ -94,11 +105,14 @@ func (t *Transcript) Load(path string) (Change, error) {
 			rewritten = true
 		}
 	}
+	// Entries that omp already told about do not move the picked branch.
+	var known map[string]*entry
 	if rewritten {
 		// Keep the shown items, so a file that says the same causes no reset.
-		shown := t.items
+		shown, leaf := t.items, t.leaf
+		known = t.entries
 		t.clear()
-		t.path, t.items = path, shown
+		t.path, t.items, t.leaf = path, shown, leaf
 	}
 	if stat.Size() == t.offset {
 		return Change{}, nil
@@ -130,48 +144,115 @@ func (t *Transcript) Load(path string) (Change, error) {
 		}
 		return true
 	})
-	return t.add(added, nil), nil
-}
-
-// Replace takes the whole of get_entries.
-func (t *Transcript) Replace(entries []json.RawMessage, leaf string) {
-	t.clear()
-	t.path = ""
-	t.Append(entries, leaf)
-}
-
-// Append takes a get_entries answer since LastID.
-func (t *Transcript) Append(entries []json.RawMessage, leaf string) Change {
-	// From here on the file position is stale; the next Load starts over.
-	t.path = ""
-	added := make([]entry, 0, len(entries))
-	for _, raw := range entries {
-		if e := parseEntry(raw); e.id != "" {
-			added = append(added, e)
-		}
-	}
-	return t.add(added, &leaf)
-}
-
-func (t *Transcript) add(added []entry, leaf *string) Change {
 	for i := range added {
 		e := &added[i]
-		t.entries[e.id] = e
-		t.last = e.id
+		t.record(e)
 		if e.leaf == "" || e.leaf == e.id || t.entries[e.leaf] != nil {
-			t.leaf = e.leaf
+			t.tail = e.leaf
+			if known[e.id] == nil {
+				t.leaf = e.leaf
+			}
 		}
-		if e.title != "" {
-			t.Meta.Title = CleanLine(e.title)
-		}
-		for ref, data := range e.images {
-			t.images[ref] = data
-		}
-		e.images = nil
 	}
-	if leaf != nil {
-		t.leaf = *leaf
+	if t.entries[t.leaf] == nil {
+		t.leaf = t.tail
 	}
+	return t.rebuild(), nil
+}
+
+// Replace takes the whole of get_entries; for picked see Append.
+func (t *Transcript) Replace(entries []json.RawMessage, leaf, picked string) {
+	t.clear()
+	t.Append(entries, leaf, picked)
+}
+
+// Append takes a get_entries answer since LastID. picked, when set, is the end
+// of the branch to show: omp keeps out of a message without a reply, so its
+// leaf can be before that.
+func (t *Transcript) Append(entries []json.RawMessage, leaf, picked string) Change {
+	// From here on the file position is stale; the next Load starts over.
+	t.path = ""
+	for _, raw := range entries {
+		if e := parseEntry(raw); e.id != "" {
+			t.record(&e)
+		}
+	}
+	moved := leaf != t.tail
+	t.tail = leaf
+	switch {
+	case picked != "" && !t.follows(leaf, picked):
+		t.leaf = picked
+	case picked != "" || moved:
+		t.leaf = leaf
+	}
+	return t.rebuild()
+}
+
+func (t *Transcript) record(e *entry) {
+	if parent := t.entries[e.parent]; parent != nil {
+		e.above = parent.above
+		if parent.item != nil {
+			e.above = parent.id
+		}
+	}
+	if e.item != nil && e.leaf == e.id {
+		t.next[e.above] = append(t.next[e.above], e.id)
+	}
+	t.entries[e.id] = e
+	t.order = append(t.order, e)
+	t.last = e.id
+	if e.title != "" {
+		t.Meta.Title = CleanLine(e.title)
+	}
+	for ref, data := range e.images {
+		t.images[ref] = data
+	}
+	e.images = nil
+}
+
+// follows reports whether the branch ending at leaf contains id.
+func (t *Transcript) follows(leaf, id string) bool {
+	for steps := 0; leaf != id; steps++ {
+		e := t.entries[leaf]
+		if e == nil || steps > len(t.entries) {
+			return false
+		}
+		leaf = e.parent
+	}
+	return true
+}
+
+// Shows reports whether the entry is on the shown branch.
+func (t *Transcript) Shows(id string) bool { return t.follows(t.leaf, id) }
+
+// Picked is the end of the shown branch when omp has yet to be moved there.
+func (t *Transcript) Picked() string {
+	if t.leaf == t.tail {
+		return ""
+	}
+	return t.leaf
+}
+
+// End is the newest entry at or after the one with id, on any branch; empty
+// when there is no such entry.
+func (t *Transcript) End(id string) string {
+	end := ""
+	after := map[string]bool{}
+	for _, e := range t.order {
+		if e.id != id && !after[e.parent] {
+			continue
+		}
+		after[e.id] = true
+		if e.id == id || e.leaf == e.id {
+			end = e.id
+		}
+	}
+	return end
+}
+
+// Select shows the branch that ends at leaf.
+func (t *Transcript) Select(leaf string) Change {
+	t.leaf = leaf
 	return t.rebuild()
 }
 
@@ -237,9 +318,29 @@ func (t *Transcript) Page(before string, limit int) protocol.Page {
 	}
 	page := protocol.Page{Items: make([]protocol.Item, 0, end-start), HasMore: start > 0}
 	for _, item := range t.items[start:end] {
-		page.Items = append(page.Items, Trim(*item))
+		page.Items = append(page.Items, t.Show(item))
 	}
 	return page
+}
+
+// PageFrom is the last page, made longer when needed to reach back to the item
+// with id.
+func (t *Transcript) PageFrom(id string, limit int) protocol.Page {
+	at := slices.IndexFunc(t.items, func(item *protocol.Item) bool { return item.ID == id })
+	if at >= 0 {
+		limit = max(limit, len(t.items)-at)
+	}
+	return t.Page("", limit)
+}
+
+// Show is an item as it is sent with a page.
+func (t *Transcript) Show(item *protocol.Item) protocol.Item {
+	shown := Trim(*item)
+	if next := t.next[t.entries[item.ID].above]; len(next) > 1 && slices.Contains(next, item.ID) {
+		// Not the slice itself, which grows while the item is being encoded.
+		shown.Branches = slices.Clone(next)
+	}
+	return shown
 }
 
 // Item returns an item of the branch in full.

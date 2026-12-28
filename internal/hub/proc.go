@@ -136,8 +136,21 @@ func (p *proc) getEntries(ctx context.Context, since string) ([]json.RawMessage,
 	return result.Entries, result.LeafID, err
 }
 
+// navigate moves omp to the branch that ends at an entry.
+func (p *proc) navigate(ctx context.Context, end string) error {
+	result, err := p.client.NavigateTree(ctx, omprpc.NavigateTreeCommand{EntryID: end})
+	if err != nil {
+		return rpcError(err)
+	}
+	if result.Cancelled {
+		return &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "An omp extension prevented switching branches"}
+	}
+	return nil
+}
+
 // bind connects the process to p.session: state and transcript come from it now.
-func (p *proc) bind(ctx context.Context) error {
+// For picked see syncEntries.
+func (p *proc) bind(ctx context.Context, picked string) error {
 	state, err := p.getState(ctx)
 	if err != nil {
 		return err
@@ -154,7 +167,7 @@ func (p *proc) bind(ctx context.Context) error {
 		s.path = state.SessionFile
 	}
 	s.mu.Unlock()
-	err = p.syncEntries(ctx)
+	err = p.syncEntries(ctx, picked)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {
@@ -165,8 +178,9 @@ func (p *proc) bind(ctx context.Context) error {
 	return nil
 }
 
-// syncEntries fetches new transcript entries and shows them.
-func (p *proc) syncEntries(ctx context.Context) error {
+// syncEntries fetches new transcript entries and shows them. picked is the end of
+// the branch the process was just moved to, if it was.
+func (p *proc) syncEntries(ctx context.Context, picked string) error {
 	s := p.session
 	s.mu.Lock()
 	since := s.tr.LastID()
@@ -184,10 +198,10 @@ func (p *proc) syncEntries(ctx context.Context) error {
 	defer s.mu.Unlock()
 	var change omp.Change
 	if replaced {
-		s.tr.Replace(entries, leaf)
+		s.tr.Replace(entries, leaf, picked)
 		change.Reset = true
 	} else {
-		change = s.tr.Append(entries, leaf)
+		change = s.tr.Append(entries, leaf, picked)
 	}
 	s.publishChange(change)
 	// The streamed copies give way to the entries that record them.
@@ -309,7 +323,7 @@ func (p *proc) verify(reason protocol.MoveReason) {
 	if state.SessionID != old.id {
 		next := p.hub.adopt(state.SessionID, state.SessionFile, old.cwd())
 		p.session, p.titled = next, false
-		if err := p.bind(ctx); err != nil {
+		if err := p.bind(ctx, ""); err != nil {
 			p.failed("bind", err)
 		}
 		old.mu.Lock()
@@ -320,7 +334,7 @@ func (p *proc) verify(reason protocol.MoveReason) {
 		p.hub.touch()
 		return
 	}
-	if err := p.syncEntries(ctx); err != nil {
+	if err := p.syncEntries(ctx, ""); err != nil {
 		p.failed("get_entries", err)
 	}
 	old.mu.Lock()
@@ -526,7 +540,7 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 }
 
 func (p *proc) sync(ctx context.Context) {
-	if err := p.syncEntries(ctx); err != nil {
+	if err := p.syncEntries(ctx, ""); err != nil {
 		p.failed("get_entries", err)
 	}
 }

@@ -19,6 +19,9 @@ export interface TranscriptState {
   /** Shows what is before the last /clear, or hides it again. */
   revealed: () => boolean;
   reveal: (clearId: string | undefined) => void;
+  switching: () => boolean;
+  /** Shows the branch that starts at an item, with its switch where that of `button` is. */
+  switchBranch: (itemId: string, button: HTMLElement) => Promise<void>;
 }
 
 export const TranscriptContext = createContext<TranscriptState>();

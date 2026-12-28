@@ -55,3 +55,12 @@ test("a turn starts and ends once, across tool results and notes", () => {
   ]);
   expect(rows.filter(row => row.latest).map(row => row.item!.id)).toEqual(["a3"]);
 });
+
+test("a fork at an item without a row is shown at the next one, or the last", () => {
+  const branches = ["r", "r2"];
+  const result = { ...item("r", "tool_result"), branches };
+  const user = { ...item("u", "user"), branches: ["u", "u2"] };
+  const forks = (items: Item[]) => buildRows(items, undefined, undefined).map(row => row.forks.map(fork => fork.id));
+  expect(forks([user, item("a", "assistant"), result, item("b", "assistant")])).toEqual([["u"], [], ["r"]]);
+  expect(forks([user, item("a", "assistant"), result])).toEqual([["u"], ["r"]]);
+});
