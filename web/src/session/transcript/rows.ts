@@ -1,10 +1,19 @@
 import type { Block, Item, Live } from "../../protocol.gen";
 
-/** One row of the transcript. */
-export interface Row {
+/** A message of the agent. */
+export interface Message {
   key: string;
   /** Absent for the message being streamed. */
   item?: Item;
+}
+
+/** One row of the transcript. */
+export interface Row {
+  key: string;
+  /** The item of the row, or of its last message; absent while that one is streamed. */
+  item?: Item;
+  /** Messages of the agent that show as one, because tool calls go on from one to the next. */
+  messages: Message[];
   /** Starts the agent's turn. */
   first: boolean;
   /** Ends the agent's turn. */
@@ -27,6 +36,54 @@ export const blockText = (item: { blocks?: Block[] }): string =>
     .map(block => block.text ?? "")
     .join("\n\n");
 
+/** Whether a block is a step of the agent's work rather than something it says. */
+export const isWork = (block: Block | undefined): boolean => block?.type === "tool" || block?.type === "thinking";
+
+/** A block and where it comes from. */
+export interface Piece {
+  /** Names the block among all of the transcript; the tool call id for a tool call. */
+  id: string;
+  block: Block;
+  message: Message;
+  /** The last block of its message. */
+  last: boolean;
+}
+
+/** Blocks in the order they show; tool calls in a row, with the thoughts among them, are one part. */
+export function buildParts(messages: readonly Message[], blocksOf: (message: Message) => readonly Block[]): Piece[][] {
+  const parts: Piece[][] = [];
+  let run: Piece[] = [];
+  const end = () => {
+    if (run.some(piece => piece.block.type === "tool")) parts.push(run);
+    else parts.push(...run.map(piece => [piece]));
+    run = [];
+  };
+  for (const message of messages) {
+    const blocks = blocksOf(message);
+    for (const [index, block] of blocks.entries()) {
+      const id = (block.type === "tool" && block.toolCallId) || `${message.key}:${index}`;
+      const piece = { id, block, message, last: index === blocks.length - 1 };
+      if (isWork(block)) run.push(piece);
+      else {
+        end();
+        parts.push([piece]);
+      }
+    }
+  }
+  end();
+  return parts;
+}
+
+/** The newest tool call of recorded messages. */
+export function lastCall(rows: readonly Row[]): string | undefined {
+  for (const row of rows.toReversed())
+    for (const { item } of row.messages.toReversed()) {
+      const id = item?.blocks?.findLast(block => block.type === "tool")?.toolCallId;
+      if (id) return id;
+    }
+  return undefined;
+}
+
 /** Kinds after which the agent starts a new turn. */
 const BOUNDARY = new Set(["user", "continue", "clear", "shell"]);
 
@@ -34,11 +91,26 @@ const isEmpty = (item: Item) =>
   item.kind === "tool_result" ||
   (item.kind === "assistant" && !item.error && item.stopReason !== "aborted" && shownBlocks(item.blocks).length === 0);
 
+/** Whether tool calls of the next message belong to those at the end of the row. */
+const goesOn = ({ item, forks }: Row) =>
+  !!item &&
+  forks.length === 0 &&
+  !item.error &&
+  item.stopReason !== "aborted" &&
+  item.stopReason !== "length" &&
+  isWork(shownBlocks(item.blocks).at(-1));
+
 /**
  * Rows from the last /clear on, or all when that one is `revealed`. A streamed
- * message keeps its row when it is recorded: both have the same time.
+ * message keeps its row when it is recorded: both have the same time. `known` are
+ * the keys of the rows so far: a row that older messages join keeps its key.
  */
-export function buildRows(items: readonly Item[], live: Live | undefined, revealed: string | undefined): Row[] {
+export function buildRows(
+  items: readonly Item[],
+  live: Live | undefined,
+  revealed: string | undefined,
+  known?: ReadonlySet<string>,
+): Row[] {
   let start = items.length - 1;
   while (start > 0 && items[start]!.kind !== "clear") start--;
   if (items[start]?.id === revealed) start = 0;
@@ -49,15 +121,25 @@ export function buildRows(items: readonly Item[], live: Live | undefined, reveal
   let answer: Item | undefined;
   let forks: Item[] = [];
   const add = (key: string, item: Item | undefined) => {
-    const row: Row = { key, item, first: false, last: false, latest: false, forks };
+    const row: Row = { key, item, messages: [], first: false, last: false, latest: false, forks };
     forks = [];
-    keys.add(key);
     rows.push(row);
     return row;
   };
   const assistant = (key: string, item: Item | undefined) => {
-    const row = add(key, item);
-    row.first = !turn;
+    const before = rows.at(-1);
+    const blocks = shownBlocks((item ?? live)?.blocks);
+    let row: Row;
+    if (before && before === turn && forks.length === 0 && goesOn(before) && isWork(blocks[0])) {
+      row = before;
+      row.item = item;
+      if (known?.has(key)) row.key = key;
+    } else {
+      row = add(key, item);
+      row.first = !turn;
+    }
+    keys.add(key);
+    row.messages.push({ key, item });
     if (item && item.blocks?.some(block => block.type === "text")) answer = item;
     turn = row;
   };
@@ -89,6 +171,8 @@ export function buildRows(items: readonly Item[], live: Live | undefined, reveal
 export const sameRow = (a: Row, b: Row): boolean =>
   a === b ||
   (a.item === b.item &&
+    a.messages.length === b.messages.length &&
+    a.messages.every(({ key, item }, index) => key === b.messages[index]!.key && item === b.messages[index]!.item) &&
     a.first === b.first &&
     a.last === b.last &&
     a.latest === b.latest &&
@@ -107,7 +191,8 @@ export function estimateRow(row: Row | undefined, width: number): number {
       return 76 + 21 * Math.min(12, lines(blockText(item)));
     case "assistant": {
       let height = row.last ? 40 : 8;
-      for (const block of item.blocks ?? []) height += block.type === "text" ? 23 * lines(block.text) + 8 : 32;
+      for (const [piece] of buildParts(row.messages, message => shownBlocks(message.item?.blocks)))
+        height += piece!.block.type === "text" ? 23 * lines(piece!.block.text) + 8 : 32;
       return height;
     }
     case "shell":

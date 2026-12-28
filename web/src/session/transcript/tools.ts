@@ -1,3 +1,5 @@
+import type { Block } from "../../protocol.gen";
+
 interface ToolLook {
   icon: string;
   label: string;
@@ -9,8 +11,8 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 const argument = (name: string) => (args: Record<string, unknown>) => text(args[name]);
 
 /** Files named by the section headers of an edit. */
-const editedFiles = (args: Record<string, unknown>) =>
-  text(args.path) || [...text(args.input).matchAll(/^\[(.+?)(?:#[^\]]*)?\]$/gm)].map(match => match[1]).join("、");
+const editedFiles = (args: Record<string, unknown>): string[] =>
+  args.path ? [text(args.path)] : [...text(args.input).matchAll(/^\[(.+?)(?:#[^\]]*)?\]$/gm)].map(match => match[1]!);
 
 const taskNames = (args: Record<string, unknown>) =>
   Array.isArray(args.tasks)
@@ -23,7 +25,7 @@ const taskNames = (args: Record<string, unknown>) =>
 const TOOLS: Record<string, ToolLook> = {
   bash: { icon: "icon-[carbon--terminal]", label: "Bash", main: argument("command") },
   read: { icon: "icon-[carbon--document]", label: "Read", main: argument("path") },
-  edit: { icon: "icon-[carbon--edit]", label: "Edit", main: editedFiles },
+  edit: { icon: "icon-[carbon--edit]", label: "Edit", main: args => editedFiles(args).join("、") },
   write: { icon: "icon-[carbon--document-add]", label: "Write", main: argument("path") },
   grep: {
     icon: "icon-[carbon--search]",
@@ -48,4 +50,50 @@ export function toolLook(name: string): ToolLook {
       main: args => text(Object.entries(args).find(([key, value]) => key !== "i" && typeof value === "string")?.[1]),
     }
   );
+}
+
+/** What tool calls did, like "Edited 2 files and ran 3 commands". */
+export function summarize(blocks: readonly Block[]): string {
+  const edited = new Set<string>();
+  const read = new Set<string>();
+  let commands = 0;
+  let searches = 0;
+  let others = 0;
+  for (const [index, { type, toolName, args }] of blocks.entries()) {
+    if (type !== "tool") continue;
+    // A call whose file is not known yet counts as one more.
+    const unknown = `\0${index}`;
+    switch (toolName) {
+      case "edit":
+      case "write": {
+        const files = args ? editedFiles(args) : [];
+        for (const file of files.length > 0 ? files : [unknown]) edited.add(file);
+        break;
+      }
+      case "read":
+        // Parts of a file are chosen by a suffix, like ":10-20".
+        read.add(text(args?.path).replace(/(?::(?:raw|[-+,\d]+))+$/, "") || unknown);
+        break;
+      case "bash":
+        commands++;
+        break;
+      case "grep":
+      case "glob":
+      case "web_search":
+        searches++;
+        break;
+      default:
+        others++;
+    }
+  }
+  const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  const did: string[] = [];
+  if (edited.size > 0) did.push(`edited ${count(edited.size, "file")}`);
+  if (commands > 0) did.push(`ran ${count(commands, "command")}`);
+  if (read.size > 0) did.push(`read ${count(read.size, "file")}`);
+  if (searches > 0) did.push(`searched ${count(searches, "time")}`);
+  if (others > 0) did.push(`used ${count(others, did.length > 0 ? "other tool" : "tool")}`);
+  const last = did.pop() ?? "";
+  const all = did.length > 1 ? `${did.join(", ")}, and ${last}` : did.length > 0 ? `${did[0]} and ${last}` : last;
+  return all.charAt(0).toUpperCase() + all.slice(1);
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Item, ItemKind } from "../../protocol.gen";
-import { buildRows } from "./rows";
+import type { Block, Item, ItemKind } from "../../protocol.gen";
+import { buildParts, buildRows, lastCall, shownBlocks } from "./rows";
 
 let time = 0;
 const item = (id: string, kind: ItemKind, text = "x"): Item => ({
@@ -63,4 +63,55 @@ test("a fork at an item without a row is shown at the next one, or the last", ()
   const forks = (items: Item[]) => buildRows(items, undefined, undefined).map(row => row.forks.map(fork => fork.id));
   expect(forks([user, item("a", "assistant"), result, item("b", "assistant")])).toEqual([["u"], [], ["r"]]);
   expect(forks([user, item("a", "assistant"), result])).toEqual([["u"], ["r"]]);
+});
+
+const message = (id: string, ...types: Block["type"][]): Item => ({
+  ...item(id, "assistant"),
+  blocks: types.map((type, index) => (type === "tool" ? { type, toolCallId: `${id}${index}` } : { type, text: "x" })),
+});
+const rowsOf = (items: Item[], known?: Set<string>) => buildRows(items, undefined, undefined, known);
+const partsOf = (items: Item[]) =>
+  rowsOf(items).map(row =>
+    buildParts(row.messages, ({ item }) => shownBlocks(item?.blocks)).map(part =>
+      part.map(piece => piece.block.type).join("+"),
+    ),
+  );
+
+test("tool calls of several messages are one part until the agent says something", () => {
+  const items = [
+    message("a", "thinking", "text", "tool"),
+    item("r", "tool_result"),
+    message("b", "thinking", "tool", "tool"),
+    message("c", "tool", "text"),
+    message("d", "tool"),
+  ];
+  expect(partsOf(items)).toEqual([["thinking", "text", "tool+thinking+tool+tool+tool", "text"], ["tool"]]);
+  expect(lastCall(rowsOf(items))).toBe("d0");
+});
+
+test("tool calls stay apart across turns, notes, failures and branches", () => {
+  const calls = (...between: Item[]) => rowsOf([message("a", "tool"), ...between, message("b", "tool")]).length;
+  expect(calls()).toBe(1);
+  expect(calls(item("u", "user"))).toBe(3);
+  expect(calls(item("n", "custom"))).toBe(3);
+  expect(calls({ ...message("x", "tool"), error: "failed" })).toBe(2);
+  expect(calls({ ...item("r", "tool_result"), branches: ["r", "r2"] })).toBe(2);
+});
+
+test("a streamed message joins the tool calls before it, and stays there when it is recorded", () => {
+  const before = message("a", "tool");
+  const next = message("b", "thinking", "tool");
+  const streamed = buildRows([before], { id: "l", time: next.time, blocks: next.blocks! }, undefined);
+  expect(streamed).toHaveLength(1);
+  expect(streamed[0]!.item).toBeUndefined();
+  const recorded = rowsOf([before, next]);
+  expect(recorded.map(row => row.key)).toEqual(streamed.map(row => row.key));
+  expect(recorded[0]!.messages.map(({ key }) => key)).toEqual(streamed[0]!.messages.map(({ key }) => key));
+});
+
+test("a row keeps its key when older messages join it", () => {
+  const older = message("a", "tool");
+  const newer = message("b", "tool");
+  const known = new Set(rowsOf([newer]).map(row => row.key));
+  expect(rowsOf([older, newer], known).map(row => row.key)).toEqual([...known]);
 });

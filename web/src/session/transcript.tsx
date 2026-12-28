@@ -1,6 +1,6 @@
 import { createMemo, createSignal, createStore, flush, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import { createVirtualizer, type VirtualOptions } from "../lib/virtual";
-import type { Item } from "../protocol.gen";
+import type { Block, Item } from "../protocol.gen";
 import type { Session } from "../state/host";
 import { isBusy } from "../state/session-data";
 import { attempt } from "../state/toast";
@@ -11,7 +11,7 @@ import { TranscriptContext, type TranscriptState } from "./transcript/context";
 import { ImageViewer } from "./transcript/images";
 import { Note } from "./transcript/notes";
 import { Elapsed } from "./transcript/parts";
-import { buildRows, estimateRow, type Row, sameRow, shownBlocks } from "./transcript/rows";
+import { buildRows, estimateRow, lastCall, type Row, sameRow, shownBlocks } from "./transcript/rows";
 import { UserMessage } from "./transcript/user-message";
 
 /** Distance from the end within which new content is followed. */
@@ -39,15 +39,20 @@ function SessionTranscript(props: { session: Session }) {
   const [opened, setOpened] = createStore<Record<string, boolean>>({});
   const [full, setFull] = createStore<Record<string, Item>>({});
   const busy = createMemo(() => isBusy(data.state));
-  const hasLive = createMemo(() => shownBlocks(data.live?.blocks).length > 0);
+  // Text added to a block does not change the list.
+  const liveBlocks = createMemo<Block[]>(() => shownBlocks(data.live?.blocks), {
+    equals: (a, b) => a.length === b.length && a.every((block, index) => block === b[index]),
+  });
+  /** How the streamed message starts decides whether it gets a row of its own. */
+  const liveStart = createMemo(() => liveBlocks()[0]?.type);
 
-  const rows = createMemo(() => {
+  const rows = createMemo<Row[]>((before = []) => {
     const { items } = data;
-    const live = hasLive() ? (data.live ?? undefined) : undefined;
+    const live = liveStart() ? (data.live ?? undefined) : undefined;
     const clear = revealed();
     // Items never change once they are here, so only the length of the list is tracked.
     if (items.length === 0 && !live) return [];
-    return untrack(() => buildRows(items, live, clear));
+    return untrack(() => buildRows(items, live, clear, new Set(before.map(row => row.key))));
   });
   const byKey = createMemo(() => new Map(rows().map(row => [row.key, row])));
 
@@ -84,6 +89,12 @@ function SessionTranscript(props: { session: Session }) {
     });
     observer.observe(scroller);
     return () => observer.disconnect();
+  });
+
+  const latestCall = createMemo(() => {
+    const live = liveBlocks().findLast(block => block.type === "tool" && block.toolCallId);
+    const list = rows();
+    return live?.toolCallId ?? untrack(() => lastCall(list));
   });
   const keys = createMemo(() => visible().map(item => String(item.key)));
 
@@ -139,7 +150,14 @@ function SessionTranscript(props: { session: Session }) {
   const state: TranscriptState = {
     session,
     busy,
-    atEnd: () => virtualizer.isAtEnd(),
+    isRead(element) {
+      if (virtualizer.isAtEnd()) return false;
+      const view = scroller.getBoundingClientRect();
+      const { top, bottom } = element.getBoundingClientRect();
+      return bottom > view.top && top < view.bottom;
+    },
+    liveBlocks,
+    latestCall,
     isOpen: (key, initial = false) => opened[key] ?? initial,
     setOpen(key, open, anchor) {
       const change = () => setOpened(draft => void (draft[key] = open));

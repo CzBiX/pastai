@@ -8,6 +8,7 @@
 //	ask: <html>       call the ask tool with the given form
 //	propose: <title>  write local://ship-plan.md, then run propose
 //	call: <tool> <json>  call any tool; the arguments stream in small pieces
+//	steps: <n>        think and call the bash tool, n times in a row
 //	slow: <n>         stream n words, 50 ms apart
 //	think: <text>     stream the text as reasoning, then answer
 //	markdown          stream a sample of every markdown element
@@ -80,17 +81,20 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	last := message{}
+	steps, done := 0, 0
 	for _, m := range req.Messages {
-		if m.Role == "user" || m.Role == "tool" {
+		switch m.Role {
+		case "user":
 			last = m
+			count, _ := strings.CutPrefix(prompt(m), "steps: ")
+			steps, _ = strconv.Atoi(count)
+			done = 0
+		case "tool":
+			last = m
+			done++
 		}
 	}
-	text := last.text()
-	// omp prefixes the first user message with its own reminder block.
-	if i := strings.LastIndex(text, "</system-reminder>"); i >= 0 {
-		text = text[i+len("</system-reminder>"):]
-	}
-	text = strings.TrimSpace(text)
+	text := prompt(last)
 	if os.Getenv("FAKEMODEL_LOG") != "" {
 		fmt.Fprintf(os.Stderr, "fakemodel: %s tools=%d stream=%v %.300q\n", last.Role, len(req.Tools), req.Stream, text)
 	}
@@ -104,6 +108,11 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		}
 	case len(req.Tools) == 0:
 		s.text(Title)
+	case done < steps:
+		if !pieces(r, fmt.Sprintf("Now comes step %d of %d.", done+1, steps), 6, 30*time.Millisecond, s.reasoning) {
+			return
+		}
+		s.tool("bash", map[string]any{"command": fmt.Sprintf("sleep 1; seq %d", 10*(done+1))})
 	case last.Role == "tool" && strings.Contains(text, "ship-plan.md") && !strings.Contains(text, "pprove"):
 		// propose is a command of the bash tool.
 		s.tool("bash", map[string]any{"command": "propose ship"})
@@ -151,6 +160,16 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		s.text("echo: " + text)
 	}
 	s.finish()
+}
+
+// prompt is the text of a message without the reminder block that omp puts
+// before the first user message.
+func prompt(m message) string {
+	text := m.text()
+	if i := strings.LastIndex(text, "</system-reminder>"); i >= 0 {
+		text = text[i+len("</system-reminder>"):]
+	}
+	return strings.TrimSpace(text)
 }
 
 // pause reports false when the client is gone.

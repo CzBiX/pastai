@@ -1,5 +1,5 @@
 import { createContext, type Store } from "solid-js";
-import type { Item } from "../../protocol.gen";
+import type { Block, Item } from "../../protocol.gen";
 import type { Session } from "../../state/host";
 
 /** What the rows of one transcript share; it outlives rows that scroll out of the page. */
@@ -7,7 +7,12 @@ export interface TranscriptState {
   session: Session;
   /** The agent works or waits for an answer. */
   busy: () => boolean;
-  atEnd: () => boolean;
+  /** Whether someone scrolled away from the end and has the element on screen. */
+  isRead: (element: Element) => boolean;
+  /** What there is to show of the message being streamed. */
+  liveBlocks: () => readonly Block[];
+  /** The newest tool call, which is open until someone toggles it or the next one starts. */
+  latestCall: () => string | undefined;
   /** Whether a collapsible part is open; `initial` until someone toggles it. */
   isOpen: (key: string, initial?: boolean) => boolean;
   /** `anchor` keeps its place on screen. */

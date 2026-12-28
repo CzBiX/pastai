@@ -52,10 +52,11 @@ export function ToolCard(props: {
   const intent = () => props.block.intent || (typeof args().i === "string" ? (args().i as string) : "");
   const main = () => look().main(args()).replaceAll(`${data().state.cwd}/`, "").trim();
   const stat = () => (result()?.diff ? diffStat(result()!.diff!) : undefined);
-  const open = () => transcript.isOpen(id());
+  const newest = () => !!id() && id() === transcript.latestCall();
+  const open = () => transcript.isOpen(id(), newest());
   return (
-    <div>
-      <Toggle id={id()} class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2">
+    <div data-call={id()}>
+      <Toggle id={id()} initial={newest()} class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2">
         <span class={["size-4 shrink-0 text-muted", look().icon]} aria-hidden="true" />
         <span class="shrink-0 font-medium">{look().label}</span>
         <span class="flex min-w-0 flex-1 items-baseline gap-2">
@@ -96,7 +97,7 @@ export function ToolCard(props: {
         </span>
       </Toggle>
       <Show when={open()}>
-        <div class="my-1 flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-raised">
+        <div class="my-1 flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-raised empty:hidden">
           <Input
             block={props.block}
             diff={result()?.diff}
