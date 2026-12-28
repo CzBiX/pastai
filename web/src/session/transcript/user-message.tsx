@@ -1,8 +1,8 @@
 import { createSignal, Show, useContext } from "solid-js";
-import type { ForkResult, Item } from "../../protocol.gen";
-import { openSession } from "../../state/app";
-import { attempt } from "../../state/toast";
+import type { Item } from "../../protocol.gen";
+import { isTouch } from "../../state/ui";
 import { IconButton } from "../../ui/button";
+import { rewind } from "../composer/actions";
 import { BranchSwitches } from "./branch-switch";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
@@ -52,25 +52,31 @@ export function UserMessage(props: { row: Row }) {
   );
 }
 
-/** Goes back to before a message, in a new session with the message in its composer. */
+/** Goes back to before a message, which returns to the composer; what followed it stays as a branch. */
 function Restart(props: { item: Item }) {
   const { session, busy } = useContext(TranscriptContext);
-  const [forking, setForking] = createSignal(false);
+  const [rewinding, setRewinding] = createSignal(false);
   const state = () => session.data.state;
-  const fork = async () => {
-    setForking(true);
-    const result = await attempt(session.call<ForkResult>("fork", { entryId: props.item.id }));
-    setForking(false);
-    if (!result) return;
-    openSession(session.host.id, result.sessionId, session);
-    session.host.session(result.sessionId).setDraft(result.text ?? "");
+  const restart = async (button: HTMLElement) => {
+    // The button leaves the page with its message.
+    const composer = button.closest("[data-session]")?.querySelector<HTMLElement>("[data-composer]");
+    setRewinding(true);
+    const done = await rewind(session, props.item.id);
+    setRewinding(false);
+    if (done && !isTouch()) composer?.focus();
   };
   return (
     <IconButton
       icon="icon-[carbon--restart]"
       label="Restart from here"
-      disabled={forking() || busy() || state().status === "starting" || state().heldElsewhere === true}
-      onClick={() => void fork()}
+      disabled={
+        rewinding() ||
+        busy() ||
+        session.sending() !== undefined ||
+        state().status === "starting" ||
+        state().heldElsewhere === true
+      }
+      onClick={event => void restart(event.currentTarget)}
     />
   );
 }

@@ -17,7 +17,7 @@ transfer id, then the data (see BinaryUpload and BinaryDownload).
 /**
  * Version is the protocol version exchanged in the handshake.
  */
-export const Version = 1;
+export const Version = 2;
 /**
  * BinaryUpload is a client chunk of the upload whose id upload.begin returned.
  */
@@ -713,6 +713,9 @@ export interface PromptResult {
 export interface AbortResult {
   restored?: RestoredMessage[];
 }
+/**
+ * RestoredMessage is a message taken back, for the composer.
+ */
 export interface RestoredMessage {
   text: string;
   images?: RestoredImage[];
@@ -826,19 +829,8 @@ export interface RenameParams {
    */
   title: string;
 }
-export interface ForkParams {
-  sessionId: string;
-  /**
-   * EntryID, a user message, goes back to just before it instead of copying the whole session.
-   */
-  entryId?: string;
-}
 export interface ForkResult {
   sessionId: string;
-  /**
-   * Text is the message gone back to, for the composer.
-   */
-  text?: string;
 }
 export interface UploadParams {
   size: number /* int */;

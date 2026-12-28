@@ -615,11 +615,11 @@ func TestForkMovesToNewSession(t *testing.T) {
 	c.waitText(protocol.ItemKindAssistant, "echo: first")
 	c.waitStatus(protocol.SessionStatusIdle)
 	c.prompt(id, "second")
-	second := c.waitText(protocol.ItemKindUser, "second")
+	c.waitText(protocol.ItemKindAssistant, "echo: second")
 	c.waitStatus(protocol.SessionStatusIdle)
 
 	var fork protocol.ForkResult
-	c.must("session.fork", protocol.ForkParams{SessionID: id}, &fork)
+	c.must("session.fork", protocol.SessionParams{SessionID: id}, &fork)
 	if fork.SessionID == "" || fork.SessionID == id {
 		t.Fatalf("fork: %+v", fork)
 	}
@@ -633,16 +633,6 @@ func TestForkMovesToNewSession(t *testing.T) {
 	if snap := c.subscribe(fork.SessionID, nil); !snap.State.Running || len(snap.Page.Items) != 4 {
 		t.Errorf("fork: running=%v items=%d", snap.State.Running, len(snap.Page.Items))
 	}
-
-	// Going back to a message leaves it out and returns its text.
-	var branch protocol.ForkResult
-	c.must("session.fork", protocol.ForkParams{SessionID: id, EntryID: second.ID}, &branch)
-	if branch.Text != "second" {
-		t.Errorf("branch text = %q", branch.Text)
-	}
-	if snap := c.subscribe(branch.SessionID, nil); len(snap.Page.Items) != 2 {
-		t.Errorf("branch has %d items", len(snap.Page.Items))
-	}
 }
 
 // readUntilRunning keeps reading the session while its omp process starts.
@@ -653,6 +643,70 @@ func (c *client) readUntilRunning(id string) {
 			c.t.Fatal("omp did not start")
 		}
 	}
+}
+
+// Going back to a message stays in the session: the message returns to the
+// composer, and what followed it is a branch.
+func TestRewind(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	say := func(text string) protocol.Item {
+		t.Helper()
+		c.prompt(id, text)
+		item := c.waitText(protocol.ItemKindUser, text)
+		c.waitText(protocol.ItemKindAssistant, "echo: "+text)
+		c.waitStatus(protocol.SessionStatusIdle)
+		return item
+	}
+	rewind := func(item protocol.Item, text string, left int) {
+		t.Helper()
+		var message protocol.RestoredMessage
+		c.must("session.rewind", protocol.ItemParams{SessionID: id, ItemID: item.ID}, &message)
+		if message.Text != text {
+			t.Errorf("text = %q, want %q", message.Text, text)
+		}
+		c.wait("reset", func(ev protocol.SessionEvent) bool {
+			if ev.Type == protocol.SessionEventTypeMoved {
+				t.Fatalf("moved to %s", ev.NewSessionID)
+			}
+			return ev.Type == protocol.SessionEventTypeReset && len(ev.Page.Items) == left
+		})
+		if snap := c.subscribe(id, nil); !snap.State.Running || len(snap.Page.Items) != left {
+			t.Errorf("rewound: running=%v items=%d", snap.State.Running, len(snap.Page.Items))
+		}
+	}
+	first, second := say("first"), say("second")
+	rewind(second, "second", 2)
+	again := say("again")
+	items := c.subscribe(id, nil).Page.Items
+	if len(items) != 4 || !slices.Equal(items[2].Branches, []string{second.ID, again.ID}) {
+		t.Fatalf("after going on: %s", mustJSON(t, items))
+	}
+
+	// omp starts for it, and the first message can be taken back too.
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	rewind(first, "first", 0)
+	other := say("other")
+	items = c.subscribe(id, nil).Page.Items
+	if len(items) != 2 || !slices.Equal(items[0].Branches, []string{first.ID, other.ID}) {
+		t.Fatalf("after starting over: %s", mustJSON(t, items))
+	}
+
+	reply := protocol.ItemParams{SessionID: id, ItemID: items[1].ID}
+	if err := c.call("session.rewind", reply, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
+		t.Fatalf("to a reply: %v", err)
+	}
+	c.prompt(id, "slow: 40")
+	c.waitStatus(protocol.SessionStatusWorking)
+	busy := protocol.ItemParams{SessionID: id, ItemID: other.ID}
+	if err := c.call("session.rewind", busy, nil); err == nil || err.Code != protocol.ErrorCodeSessionBusy {
+		t.Fatalf("while busy: %v", err)
+	}
+	c.waitStatus(protocol.SessionStatusIdle)
 }
 
 func TestReopenKeepsBranch(t *testing.T) {
@@ -772,6 +826,11 @@ func TestSwitchBranch(t *testing.T) {
 	c.must("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: "edited01"}, nil)
 	if got := shown(); got != "root edited" {
 		t.Fatalf("switched with a process: %s", got)
+	}
+	var taken protocol.RestoredMessage
+	c.must("session.rewind", protocol.ItemParams{SessionID: id, ItemID: "edited01"}, &taken)
+	if got := shown(); got != "root" || taken.Text != "edited" {
+		t.Fatalf("took back %q: %s", taken.Text, got)
 	}
 	c.must("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: old.ID}, nil)
 	if got := shown(); got != "root old more" {
@@ -924,6 +983,13 @@ func TestImages(t *testing.T) {
 	// Only images can be read by path.
 	if err := c.call("blob.get", protocol.BlobParams{SessionID: id, Path: "../agent/models.yml"}, nil); err == nil {
 		t.Error("read a file that is no image")
+	}
+
+	// A message gone back to keeps its image.
+	var taken protocol.RestoredMessage
+	c.must("session.rewind", protocol.ItemParams{SessionID: id, ItemID: item.ID}, &taken)
+	if len(taken.Images) != 1 || !strings.HasPrefix(taken.Images[0].Mime, "image/") || taken.Images[0].Data == "" {
+		t.Errorf("took back %d images", len(taken.Images))
 	}
 
 	// A queued message taken back by an interruption keeps its image.

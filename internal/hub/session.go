@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -571,7 +572,7 @@ func (s *Session) attach(ctx context.Context, p *proc) error {
 	picked := s.tr.Picked()
 	s.mu.Unlock()
 	if picked != "" {
-		if err := p.navigate(ctx, picked); err != nil {
+		if _, err := p.navigate(ctx, picked); err != nil {
 			p.client.Close()
 			return err
 		}
@@ -690,7 +691,7 @@ var ownCommands = map[string]func(context.Context, *Session, *proc) (protocol.Pr
 		return protocol.PromptResult{Local: true, SessionID: id}, err
 	},
 	"fork": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
-		fork, err := s.Fork(ctx, "")
+		fork, err := s.Fork(ctx)
 		return protocol.PromptResult{Local: true, SessionID: fork.SessionID}, err
 	},
 }
@@ -1024,26 +1025,67 @@ func (s *Session) Rename(ctx context.Context, title string) error {
 	return rpcError(p.generateTitle(ctx, true))
 }
 
-// Fork copies the session, or goes back to before a user message, and moves the
-// process to the new session.
-func (s *Session) Fork(ctx context.Context, entryID string) (protocol.ForkResult, error) {
-	var result protocol.ForkResult
+// Fork copies the session and moves the process to the copy.
+func (s *Session) Fork(ctx context.Context) (protocol.ForkResult, error) {
 	p, err := s.ensure(ctx)
 	if err != nil {
-		return result, err
+		return protocol.ForkResult{}, err
 	}
 	id, err := p.switching(ctx, func() error {
-		if entryID == "" {
-			_, err := p.client.Fork(ctx, omprpc.ForkCommand{})
-			return rpcError(err)
-		}
-		branch, err := p.client.Branch(ctx, omprpc.BranchCommand{EntryID: entryID})
-		result.Text = branch.Text
+		_, err := p.client.Fork(ctx, omprpc.ForkCommand{})
 		return rpcError(err)
 	})
-	result.SessionID = id
-	return result, err
+	return protocol.ForkResult{SessionID: id}, err
 }
+
+// Rewind goes back to before a user message and returns that message. What
+// follows stays in the session as a branch.
+func (s *Session) Rewind(ctx context.Context, itemID string) (protocol.RestoredMessage, error) {
+	var message protocol.RestoredMessage
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return message, err
+	}
+	p.gate.Lock()
+	defer p.gate.Unlock()
+	if p.session != s {
+		return message, errMoved
+	}
+	s.mu.Lock()
+	item := s.tr.Item(itemID)
+	s.mu.Unlock()
+	if item == nil || item.Kind != protocol.ItemKindUser {
+		return message, &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Message not found"}
+	}
+	p.flushDelta()
+	text, err := p.navigate(ctx, itemID)
+	if err != nil {
+		return message, err
+	}
+	s.mu.Lock()
+	s.tr.Unpick()
+	s.mu.Unlock()
+	p.verify(protocol.MoveReasonCommand)
+	if text == nil {
+		return message, badRequest("omp cannot take this message back")
+	}
+	message.Text = *text
+	for _, block := range item.Blocks {
+		if block.Type != protocol.BlockTypeImage {
+			continue
+		}
+		data, mime, err := s.Image(protocol.BlobParams{Ref: block.Ref})
+		if err != nil {
+			s.hub.cfg.Log.Warn("restore image", "session", s.id, "ref", block.Ref, "err", err)
+			continue
+		}
+		message.Images = append(message.Images, protocol.RestoredImage{Mime: mime, Data: base64.StdEncoding.EncodeToString(data)})
+	}
+	return message, nil
+}
+
+// errMoved: the process went on to another session before the command ran.
+var errMoved = &protocol.Error{Code: protocol.ErrorCodeSessionBusy, Message: "The session is busy, try again later"}
 
 // SwitchBranch shows the branch that starts at an item, up to its newest entry.
 // Without a process only the view changes; omp follows when it is started.
@@ -1066,10 +1108,10 @@ func (s *Session) SwitchBranch(ctx context.Context, itemID string) error {
 	p.gate.Lock()
 	defer p.gate.Unlock()
 	if p.session != s {
-		return &protocol.Error{Code: protocol.ErrorCodeSessionBusy, Message: "The session is busy, try again later"}
+		return errMoved
 	}
 	p.flushDelta()
-	if err := p.navigate(ctx, end); err != nil {
+	if _, err := p.navigate(ctx, end); err != nil {
 		return err
 	}
 	s.showBranch(itemID, end)

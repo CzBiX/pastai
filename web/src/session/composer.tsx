@@ -171,6 +171,7 @@ function Editor(props: { session: Session }) {
             <textarea
               ref={el => (input = el)}
               rows="1"
+              data-composer
               aria-label="Message"
               role={completion.open() ? "combobox" : undefined}
               aria-expanded={completion.open() ? "true" : undefined}

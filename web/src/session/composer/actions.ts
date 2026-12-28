@@ -1,21 +1,30 @@
 import { createSignal } from "solid-js";
-import type { AbortResult, DequeueResult, QueueParams, RestoredMessage } from "../../protocol.gen";
+import type { AbortResult, DequeueResult, QueueParams, RestoredImage, RestoredMessage } from "../../protocol.gen";
 import { openSession } from "../../state/app";
-import type { Session } from "../../state/host";
+import type { Attachment, Session } from "../../state/host";
 import { attempt, showToast } from "../../state/toast";
+
+function toAttachment({ mime, data }: RestoredImage): Attachment {
+  const file = new Blob([Uint8Array.fromBase64(data)], { type: mime });
+  return { file, name: "Image", url: URL.createObjectURL(file) };
+}
 
 /** Puts messages omp gave back in front of the draft. */
 function takeBack(session: Session, messages: RestoredMessage[]): void {
-  const images = messages
-    .flatMap(message => message.images ?? [])
-    .map(({ mime, data }) => {
-      const file = new Blob([Uint8Array.fromBase64(data)], { type: mime });
-      return { file, name: "Image", url: URL.createObjectURL(file) };
-    });
   session.prepend(
     messages.map(message => message.text),
-    images,
+    messages.flatMap(message => message.images ?? []).map(toAttachment),
   );
+}
+
+/** Goes back to before a user message, which replaces the draft as in omp; false when that failed. */
+export async function rewind(session: Session, itemId: string): Promise<boolean> {
+  const message = await attempt(session.call<RestoredMessage>("rewind", { itemId }));
+  if (!message) return false;
+  for (const { url } of session.attachments()) URL.revokeObjectURL(url);
+  session.setDraft(message.text);
+  session.setAttachments((message.images ?? []).map(toAttachment));
+  return true;
 }
 
 /** Sends the draft and follows it when it opened another session. */

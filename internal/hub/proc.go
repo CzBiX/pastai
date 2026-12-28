@@ -149,16 +149,17 @@ func (p *proc) getEntries(ctx context.Context, since string) ([]json.RawMessage,
 	return result.Entries, result.LeafID, err
 }
 
-// navigate moves omp to the branch that ends at an entry.
-func (p *proc) navigate(ctx context.Context, end string) error {
+// navigate moves omp to the branch that ends at an entry. A user message is
+// left out, and its text returned.
+func (p *proc) navigate(ctx context.Context, end string) (*string, error) {
 	result, err := p.client.NavigateTree(ctx, omprpc.NavigateTreeCommand{EntryID: end})
 	if err != nil {
-		return rpcError(err)
+		return nil, rpcError(err)
 	}
 	if result.Cancelled {
-		return &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "An omp extension prevented switching branches"}
+		return nil, &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "An omp extension prevented switching branches"}
 	}
-	return nil
+	return result.EditorText, nil
 }
 
 // bind connects the process to p.session: state and transcript come from it now.

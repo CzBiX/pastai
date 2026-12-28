@@ -277,6 +277,9 @@ func (t *Transcript) Select(leaf string) Change {
 	return t.rebuild()
 }
 
+// Unpick drops the picked branch: the next change shows where omp continues.
+func (t *Transcript) Unpick() { t.leaf = t.tail }
+
 // rebuild walks the active branch and compares it with the items shown so far.
 func (t *Transcript) rebuild() Change {
 	var branch []*entry

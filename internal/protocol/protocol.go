@@ -12,7 +12,7 @@ package protocol
 import "encoding/json"
 
 // Version is the protocol version exchanged in the handshake.
-const Version = 1
+const Version = 2
 
 const (
 	// BinaryUpload is a client chunk of the upload whose id upload.begin returned.
@@ -610,6 +610,7 @@ type AbortResult struct {
 	Restored []RestoredMessage `json:"restored,omitempty"`
 }
 
+// RestoredMessage is a message taken back, for the composer.
 type RestoredMessage struct {
 	Text   string          `json:"text"`
 	Images []RestoredImage `json:"images,omitempty"`
@@ -720,16 +721,8 @@ type RenameParams struct {
 	Title string `json:"title"`
 }
 
-type ForkParams struct {
-	SessionID string `json:"sessionId"`
-	// EntryID, a user message, goes back to just before it instead of copying the whole session.
-	EntryID string `json:"entryId,omitempty"`
-}
-
 type ForkResult struct {
 	SessionID string `json:"sessionId"`
-	// Text is the message gone back to, for the composer.
-	Text string `json:"text,omitempty"`
 }
 
 // Attachments.

@@ -33,7 +33,7 @@ export function SessionView(props: { session: Session }) {
   );
   const state = () => props.session.data.state;
   return (
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div data-session class="flex min-h-0 min-w-0 flex-1 flex-col">
       <Show
         when={props.session.data.cursor}
         fallback={
