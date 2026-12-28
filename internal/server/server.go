@@ -94,7 +94,8 @@ func (s *Server) serveWeb(w http.ResponseWriter, r *http.Request) {
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "no-referrer")
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-	if name == "" {
+	// Addresses of sessions: the page reads them itself (web/src/state/route.ts).
+	if name == "" || strings.HasPrefix(name, "h/") {
 		name = "index.html"
 	}
 	if info, err := fs.Stat(s.cfg.Web, name); err != nil || info.IsDir() {

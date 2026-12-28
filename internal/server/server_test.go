@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -290,6 +291,20 @@ func (c *client) prompt(id, text string) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestSessionAddressServesPage(t *testing.T) {
+	handler := server.New(server.Config{Web: fstest.MapFS{"index.html": {Data: []byte("app")}}}).Handler()
+	for path, want := range map[string]int{
+		"/": http.StatusOK, "/h/host/session/id": http.StatusOK,
+		"/assets/gone.js": http.StatusNotFound, "/other": http.StatusNotFound,
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != want || (want == http.StatusOK && w.Body.String() != "app") {
+			t.Errorf("GET %s: %d %q", path, w.Code, w.Body)
+		}
+	}
+}
 
 func TestPairing(t *testing.T) {
 	h := newHost(t, "")

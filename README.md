@@ -11,6 +11,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Suggested next messages and word completion in the composer, following your omp settings
 - Automatic recovery after a disconnect, without losing messages
 - Desktop and phone layouts, installable as a PWA
+- Every session has its own address, with browser back and forward between sessions
 - Per-device pairing, revocable at any time
 
 Terminal, files and git, Web Push and multi-host support are not implemented yet; see [docs/plan.md](docs/plan.md) (in Chinese).

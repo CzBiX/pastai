@@ -4,6 +4,7 @@ import type { Host } from "../state/host";
 import { isMobile } from "../state/ui";
 import { Button } from "../ui/button";
 import { ContextMenu } from "../ui/menu";
+import { createAddress } from "./address";
 import { ConnectionBanner } from "./connection-banner";
 import { closeDialog } from "./dialog-state";
 import { Dialogs } from "./dialogs";
@@ -19,6 +20,7 @@ import { changeSidebar, MAX_WIDTH, MIN_WIDTH, setDrawerOpen, sidebar } from "./s
 /** The page around the sessions. It works with one daemon for now. */
 export function Shell() {
   createPageMeta();
+  createAddress();
   const status = () => hosts()[0]?.connection.status();
   // A paired browser has no use for a pair link; keeping it would undo a later revocation.
   createEffect(status, value => {
