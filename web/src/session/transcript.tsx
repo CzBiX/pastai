@@ -202,7 +202,7 @@ function SessionTranscript(props: { session: Session }) {
             onClick={() => virtualizer.scrollToEnd()}
           >
             <span class="icon-[carbon--arrow-down] size-4" aria-hidden="true" />
-            Jump to bottom
+            Jump to latest
           </button>
         </Show>
         <ImageViewer url={zoomed()} onClose={() => setZoomed(undefined)} />
