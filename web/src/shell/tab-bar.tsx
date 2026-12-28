@@ -1,0 +1,219 @@
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal, flush, For, Show } from "solid-js";
+import { changeLayout, closeSession, findHost, layout, moveSession, splitSession } from "../state/app";
+import type { Pane, Tab } from "../state/layout";
+import { IconButton } from "../ui/button";
+import { Menu, type MenuItem } from "../ui/menu";
+import { copyPathAction, sessionActions } from "./session-actions";
+import { StatusIcon } from "./status-icon";
+import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
+import { tabInfo, tabKey } from "./tab-info";
+
+interface TabBarProps {
+  pane: Pane;
+  index: number;
+  onNew: () => void;
+  /** Before the tabs, e.g. the button that brings the sidebar back. */
+  leading?: JSX.Element;
+}
+
+export const tabId = (tab: Tab): string => `tab-${tabKey(tab)}`;
+
+/** The tabs of a pane. Arrow keys move the focus, Alt with them the tab; Delete closes it. */
+export function TabBar(props: TabBarProps) {
+  const [dropAt, setDropAt] = createSignal(-1);
+  let list!: HTMLDivElement;
+  const tabs = () => [...list.querySelectorAll<HTMLElement>("[role=tab]")];
+  const activeTab = () => props.pane.tabs[props.pane.active];
+
+  createEffect(
+    () => (activeTab() ? ([tabId(activeTab()!), props.pane.tabs.length] as const) : undefined),
+    active => {
+      if (active)
+        document.getElementById(active[0])?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+  );
+
+  const show = (index: number) =>
+    changeLayout(draft => {
+      draft.panes[props.index]!.active = index;
+      draft.focused = props.index;
+    });
+
+  const onKeyDown = (event: KeyboardEvent, tab: Tab, index: number) => {
+    const count = props.pane.tabs.length;
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step && event.altKey) {
+      const { hostId, sessionId } = tab;
+      const id = tabId(tab);
+      const to = index + step;
+      if (to >= 0 && to < count) moveSession({ hostId, sessionId }, props.pane.id, step > 0 ? to + 1 : to);
+      flush();
+      document.getElementById(id)?.focus();
+    } else if (step) tabs()[(index + step + count) % count]?.focus();
+    else if (event.key === "Home") tabs()[0]?.focus();
+    else if (event.key === "End") tabs().at(-1)?.focus();
+    else if (event.key === "Delete") {
+      closeSession(tab);
+      flush();
+      list.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
+    } else return;
+    event.preventDefault();
+  };
+
+  /** Where the pointer would insert the dragged tab. */
+  const insertion = (x: number) => {
+    const elements = tabs().map(tab => tab.parentElement!.getBoundingClientRect());
+    const index = elements.findIndex(box => x < box.left + box.width / 2);
+    return index < 0 ? elements.length : index;
+  };
+
+  const actions = (tab: Tab): MenuItem[] => {
+    const host = findHost(tab.hostId);
+    const others = props.pane.tabs.filter(other => tabKey(other) !== tabKey(tab));
+    const beside = (offset: number, label: string, icon: string): MenuItem[] => {
+      const target = layout.panes[props.index + offset];
+      return target ? [{ label, icon, onSelect: () => moveSession(tab, target.id, target.tabs.length) }] : [];
+    };
+    return [
+      ...(host ? [...sessionActions(host, tab.sessionId), ...copyPathAction(tab)] : []),
+      {
+        label: "Split right",
+        icon: "icon-[carbon--split-screen]",
+        separated: true,
+        disabled: others.length === 0,
+        onSelect: () => splitSession(tab),
+      },
+      ...beside(-1, "Move to left pane", "icon-[carbon--arrow-left]"),
+      ...beside(1, "Move to right pane", "icon-[carbon--arrow-right]"),
+      { label: "Close", icon: "icon-[carbon--close]", separated: true, onSelect: () => closeSession(tab) },
+      {
+        label: "Close others",
+        icon: "icon-[carbon--close-large]",
+        disabled: others.length === 0,
+        onSelect: () => others.map(({ hostId, sessionId }) => ({ hostId, sessionId })).forEach(closeSession),
+      },
+    ];
+  };
+
+  return (
+    <div class="flex h-10 shrink-0 items-stretch border-b border-line bg-sidebar touch:h-12">
+      {props.leading}
+      <div
+        ref={list}
+        role="tablist"
+        aria-label="Open sessions"
+        class="relative flex min-w-0 flex-1 scrollbar-none overflow-x-auto overscroll-x-contain"
+        onWheel={event => {
+          // A mouse wheel has no horizontal axis.
+          if (event.deltaX === 0) event.currentTarget.scrollLeft += event.deltaY;
+        }}
+        onDragOver={event => {
+          if (!tabOfDrag(event)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setDropAt(insertion(event.clientX));
+        }}
+        onDragLeave={event => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropAt(-1);
+        }}
+        onDrop={event => {
+          const tab = tabOfDrag(event);
+          if (!tab) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setDropAt(-1);
+          endTabDrag();
+          moveSession(tab, props.pane.id, insertion(event.clientX));
+        }}
+      >
+        <For each={props.pane.tabs} keyed={tabKey}>
+          {(tab, index) => {
+            const active = () => props.pane.active === index();
+            const info = () => tabInfo(tab());
+            return (
+              <div
+                role="presentation"
+                draggable="true"
+                class={[
+                  "group relative flex w-48 max-w-48 min-w-36 shrink items-center border-r border-line pr-1 select-none",
+                  active() ? "bg-bg" : "text-muted hover:text-fg",
+                  { "opacity-50": draggedTab() !== undefined && tabKey(draggedTab()!) === tabKey(tab()) },
+                ]}
+                onDragStart={event => startTabDrag(event, tab())}
+                onDragEnd={endTabDrag}
+                onMouseDown={event => event.button === 1 && event.preventDefault()}
+                onAuxClick={event => event.button === 1 && closeSession(tab())}
+              >
+                <Show when={active()}>
+                  <span
+                    class={[
+                      "absolute inset-x-0 top-0 border-t-2",
+                      props.index === layout.focused ? "border-accent-text" : "border-control-strong",
+                    ]}
+                    aria-hidden="true"
+                  />
+                </Show>
+                <button
+                  type="button"
+                  role="tab"
+                  id={tabId(tab())}
+                  aria-selected={active() ? "true" : "false"}
+                  tabindex={active() ? 0 : -1}
+                  title={info().cwd ? `${info().title}\n${info().cwd}` : info().title}
+                  class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-3 text-left"
+                  onClick={() => show(index())}
+                  onKeyDown={event => onKeyDown(event, tab(), index())}
+                >
+                  <Show when={info().status !== "idle"}>
+                    <StatusIcon status={info().status} />
+                  </Show>
+                  <span class="min-w-0 truncate">{info().title}</span>
+                </button>
+                <IconButton
+                  icon="icon-[carbon--close]"
+                  label={`Close ${info().title}`}
+                  tabindex={-1}
+                  class={[
+                    "size-6 touch:size-9",
+                    { "can-hover:opacity-0 can-hover:group-hover:opacity-100": !active() },
+                  ]}
+                  onClick={() => closeSession(tab())}
+                />
+                <Show when={dropAt() === index()}>
+                  <DropMark class="left-0" />
+                </Show>
+                <Show when={dropAt() === index() + 1 && index() === props.pane.tabs.length - 1}>
+                  <DropMark class="right-0" />
+                </Show>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+      <div class="flex items-center px-1">
+        <IconButton icon="icon-[carbon--add]" label="New session" onClick={() => props.onNew()} />
+        <Show when={activeTab()}>
+          {tab => (
+            <Menu
+              label="Session actions"
+              items={actions({ hostId: tab().hostId, sessionId: tab().sessionId })}
+              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
+            >
+              <span class="icon-[carbon--overflow-menu-horizontal] size-4 touch:size-5" aria-hidden="true" />
+            </Menu>
+          )}
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+function DropMark(props: { class: string }) {
+  return (
+    <span
+      class={["pointer-events-none absolute inset-y-1 w-0.5 rounded-full bg-accent-text", props.class]}
+      aria-hidden="true"
+    />
+  );
+}

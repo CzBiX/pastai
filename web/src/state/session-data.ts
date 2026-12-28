@@ -1,0 +1,107 @@
+import type { Cursor, Item, Live, Page, Request, SessionEvent, SessionState, Snapshot, ToolRun } from "../protocol.gen";
+
+/** What the UI shows of one session: a snapshot kept current by events. */
+export interface SessionData {
+  /** Set once a snapshot arrived. */
+  cursor: Cursor | null;
+  items: Item[];
+  hasMore: boolean;
+  state: SessionState;
+  live: Live | null;
+  tools: Record<string, ToolRun>;
+  /** Tool results by tool call id. */
+  results: Record<string, Item>;
+  requests: Request[];
+}
+
+/** Whether a turn is going on, perhaps waiting for the user. */
+export const isBusy = (state: Pick<SessionState, "status">): boolean =>
+  state.status === "working" || state.status === "needs_input";
+
+export function emptySession(): SessionData {
+  return {
+    cursor: null,
+    items: [],
+    hasMore: false,
+    state: { title: "", cwd: "", status: "idle", queue: { steering: [], followUp: [] } },
+    live: null,
+    tools: {},
+    results: {},
+    requests: [],
+  };
+}
+
+function setPage(data: SessionData, page: Page): void {
+  data.items = page.items;
+  data.hasMore = page.hasMore;
+  data.results = {};
+  addResults(data, page.items);
+}
+
+function addResults(data: SessionData, items: Item[]): void {
+  for (const item of items) if (item.toolCallId) data.results[item.toolCallId] = item;
+}
+
+export function applySnapshot(data: SessionData, snapshot: Snapshot): void {
+  data.cursor = snapshot.cursor;
+  setPage(data, snapshot.page);
+  data.state = snapshot.state;
+  data.live = snapshot.live ?? null;
+  data.tools = Object.fromEntries((snapshot.tools ?? []).map(tool => [tool.toolCallId, tool]));
+  data.requests = snapshot.requests ?? [];
+}
+
+export function prependPage(data: SessionData, page: Page): void {
+  data.items = [...page.items, ...data.items];
+  data.hasMore = page.hasMore;
+  addResults(data, page.items);
+}
+
+/** Applies an event; false when events are missing before it, so the session must be subscribed again. */
+export function applyEvent(data: SessionData, event: SessionEvent): boolean {
+  if (!data.cursor || event.seq <= data.cursor.seq) return true;
+  if (event.seq !== data.cursor.seq + 1) return false;
+  data.cursor.seq = event.seq;
+  switch (event.type) {
+    case "items":
+      data.items.push(...event.items!);
+      addResults(data, event.items!);
+      break;
+    case "reset":
+      setPage(data, event.page!);
+      break;
+    case "live":
+      data.live = event.live ?? null;
+      break;
+    case "block": {
+      const blocks = data.live?.blocks;
+      const index = event.index ?? 0;
+      if (!blocks) break;
+      while (blocks.length < index) blocks.push({ type: "text" });
+      blocks[index] = event.block!;
+      break;
+    }
+    case "delta": {
+      const block = data.live?.blocks[event.index ?? 0];
+      if (block) block.text = (block.text ?? "") + (event.text ?? "");
+      break;
+    }
+    case "tool":
+      data.tools[event.tool!.toolCallId] = event.tool!;
+      break;
+    case "tool_end":
+      delete data.tools[event.requestId!];
+      break;
+    case "state":
+      data.state = event.state!;
+      if (event.state!.status !== "working" && event.state!.status !== "needs_input") data.tools = {};
+      break;
+    case "request":
+      data.requests.push(event.request!);
+      break;
+    case "request_done":
+      data.requests = data.requests.filter(request => request.id !== event.requestId);
+      break;
+  }
+  return true;
+}

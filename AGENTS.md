@@ -1,0 +1,150 @@
+# Repository Guidelines
+
+## Project Overview
+
+pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon runs omp sessions; a SolidJS 2 PWA drives them from desktop and phone browsers. It ships as one binary with the web app embedded.
+
+- omp only, no multi-agent abstraction. Feature behavior, names and defaults follow omp; UI follows paseo.
+- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Only phase 1 is built. Terminal, files/git, "open in TUI", Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
+
+## Architecture & Data Flow
+
+```
+browser ── WebSocket /ws ── server ── hub ── omp --mode rpc-ui (one process per active session)
+                              │        ├──── omp session JSONL (read-only: list, history)
+                              └────────┴──── store (SQLite)
+```
+
+Go dependencies: `cmd/*` → `server` → `hub` → `omp`, `store` → `protocol`. Never import upward.
+
+- **Request**: `Host.request` / `Session.call` (web) → `ClientFrame` → `conn.serve` (`internal/server/methods.go`) → `Hub`/`Session` method → `ServerFrame` with the same id. Requests of one client run concurrently, and keep running after it disconnects (`context.WithoutCancel`).
+- **Event**: omp frame → `proc.handle` → mutate `hub.Session` → `Session.publish` → `ServerFrame{event}` → `applyEvent` (`web/src/state/session-data.ts`) → store → components.
+- **Resync**: each session has a cursor `{epoch, seq}` and an in-memory event ring. A client that reconnects gets the missed events, or a full snapshot. A sequence gap in the browser triggers a new `subscribe`.
+- **Binary frames** carry attachment bytes only: kind byte, big-endian uint32 id, data.
+
+Invariants:
+
+- omp owns session content. Never write its session files and never store history or titles in SQLite.
+- The session id is omp's own. When omp changes id (fork, branch, takeover), the process follows the new session and the old one publishes `moved`.
+- Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it.
+- Existing sessions open with `switch_session`, not `--resume`, which exits when the session's model is gone.
+- The first WebSocket frame must be `auth` or `pair`. No exemption for localhost, no cookies. SQLite holds only credential hashes.
+
+## Key Directories
+
+| Path | Purpose |
+|---|---|
+| `cmd/pastai` | Daemon and CLI: `serve` (default), `pair [--new]`, `version` |
+| `cmd/devhost` | Dev daemon: fake model, throwaway agent directory |
+| `internal/protocol` | Wire types; source of the TypeScript types |
+| `internal/server` | HTTP, WebSocket, auth, uploads, method dispatch |
+| `internal/hub` | omp processes, live session state, session list |
+| `internal/omp` | Reads omp files, directories, shell environment |
+| `internal/store` | SQLite: devices, workspaces, read/archive marks |
+| `internal/fakemodel` | Scripted OpenAI-compatible model for tests and dev |
+| `web/src/lib` | Connection, markdown, `ask` form parser, virtual list |
+| `web/src/state` | Hosts, sessions, layout, outbox, toasts |
+| `web/src/shell` | Page frame: sidebar, tabs, panes, phone layout, pairing |
+| `web/src/session` | `transcript/`, `composer/`, `request/` (approvals, forms, plans) |
+| `web/src/ui` | Shared primitives: `Button`, `Menu`, `Sheet`, `Toasts` |
+
+## Development Commands
+
+```sh
+just build      # generate types, install + build web, then bin/pastai
+just generate   # internal/protocol → web/src/protocol.gen.ts
+just format     # gofmt + oxfmt
+just check      # formatting, go vet, staticcheck, tsc, oxlint
+just test       # go test ./... + vitest run
+just dev        # devhost on 127.0.0.1:7718 + Vite; open the Vite URL with the printed #pair= token
+```
+
+- `just dev` needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). It does not touch your real omp sessions.
+- `go run ./cmd/devhost --approve` asks before every tool call; `--dir <path>` keeps the data.
+- The Go binary serves whatever is in `web/dist`: rebuild the web app before judging UI through it.
+- Daemon settings: `--listen`/`PASTAI_LISTEN` (default `127.0.0.1:7717`), `--public-url`/`PASTAI_PUBLIC_URL`, `--idle-timeout`, `PASTAI_HOME` (default `~/.pastai`).
+
+## Code Conventions & Common Patterns
+
+**General**
+
+- User-facing text, including CLI output and `protocol.Error` messages, is English, as are code, comments and log messages. There is no translation layer. Dates, times and numbers use the browser's locale; relative times (`5m ago`) are English.
+- Comments state intent, invariants or omp/SDK workarounds, not mechanics.
+- `just format` formats Go with `gofmt` and `web/` with `oxfmt` (`web/.oxfmtrc.json`); do not align or wrap by hand. `just check` fails on unformatted code and on any `staticcheck` or `oxlint` finding (`web/oxlint.config.ts`, type-aware, with the official Solid 2 rules of `eslint-plugin-solid`). Fix the code rather than disabling a rule; where a rule is wrong, disable that line with `// oxlint-disable-next-line <rule> -- <reason>`. Functions that run their callback in an event handler or track it go into `customReactiveFunctions`.
+
+**Adding an RPC method**
+
+1. Add params/result types to `internal/protocol/protocol.go`, then `just generate`. Never edit `web/src/protocol.gen.ts`.
+2. Add a `case` in `conn.serve` using `handle(c, frame, func(p Params) (any, error) …)`; a nil result becomes `{}`.
+3. Implement it on `Hub` or `Session`; wrap omp failures with `rpcError`.
+4. Call it with `session.call("name", params)`, which adds the `session.` prefix and `sessionId`, or `host.request("ns.name", params)`.
+
+A new session event also needs a case in `applyEvent`; state it carries belongs in `Snapshot` too, or it is lost on reconnect. Bump `protocol.Version` for incompatible changes.
+
+**Go concurrency (`internal/hub`)**
+
+- Never hold `Session.mu` across an omp call. Do hold it while publishing, so events stay ordered.
+- `proc.gate` serializes omp frames. Run commands that may change the session through `proc.switching`; it verifies where the process went before more frames are handled.
+- `Session.starting` serializes starting and stopping the process.
+- `Subscriber.Send` must not block.
+- After changing state call `publishState` (sends only differences); after changing list data call `hub.touch`.
+
+**Go errors and dependencies**
+
+- Return `*protocol.Error` with an `ErrorCode` when the client should react to it; use `badRequest` for invalid input.
+- Dependencies are passed through `Config` structs (`hub.Config`, `server.Config`), including the `*slog.Logger`. No globals.
+- The SQLite schema is only `CREATE TABLE IF NOT EXISTS`; there are no migrations, so changing an existing table needs one.
+
+**Web: this is Solid 2, not Solid 1**
+
+- `createStore`, `snapshot`, `omit`, `flush` come from `solid-js`; `render` and the `JSX` types from `@solidjs/web`.
+- `createEffect(source, effect)` takes two functions: only the first tracks, and the second may return a cleanup. Use `onSettled(() => cleanup)` for mount/unmount; the code does not use `onCleanup` or `onMount`.
+- Change stores by mutating a draft: `setStore(draft => void (draft.x = 1))`.
+- A signal or store shows a write only after the next flush. Logic that must read its own write keeps a plain field (see `Session` in `web/src/state/host.ts`).
+- `<For keyed={item => item.id}>` and `keyed={false}` pass the item as an accessor: `item()`.
+- `class` accepts arrays and objects. Read `props.x`; do not destructure props.
+
+**Web state and UI**
+
+- `state/app.ts` holds module-level `hosts` and `layout`; `Host` owns the connection and session list; `Session` owns transcript, draft and sending. Keep `session-data.ts` and `layout.ts` free of I/O so they stay testable.
+- `Shell` drives only `hosts()[0]`, but keep `hostId` in tabs and storage keys.
+- Wrap user actions in `attempt(promise)` to turn failures into toasts. `RequestError.code === "disconnected"` means the outcome is **unknown**: never resend automatically.
+- Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Icons are classes: `icon-[carbon--close]`.
+- Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt.
+- Never insert model output as HTML. Markdown goes through `lib/markdown.ts` (DOMPurify allowlist, no remote images); `ask` forms are parsed to data by `lib/form.ts`, whose semantics must match omp's parser.
+- The CSP forbids inline scripts, hence `web/public/theme.js`.
+
+## Important Files
+
+- `cmd/pastai/main.go`: startup, flags, admin socket (`pastai.sock`, also the single-instance lock)
+- `internal/protocol/protocol.go`: the whole wire protocol
+- `internal/server/methods.go`: every RPC method; `conn.go`: handshake, send queues, uploads
+- `internal/hub/session.go`: session state and commands; `proc.go`: omp process and frames; `hub.go`: list and lifecycle
+- `internal/omp/transcript.go`, `entry.go`, `list.go`: omp's JSONL format, conversion and listing
+- `web/src/main.tsx` → `app.tsx` → `shell/shell.tsx`: web entry
+- `web/src/lib/connection.ts`, `web/src/state/host.ts`: transport and session client
+- `web/vite.config.ts`: Vite, PWA, Vitest and the `/ws` proxy (`PASTAI_DAEMON`)
+
+## Runtime/Tooling Preferences
+
+- Go version from `go.mod` (1.27.3). Builds use `CGO_ENABLED=0`: no cgo dependencies.
+- Web packages with **pnpm** only (`web/pnpm-lock.yaml`); not npm, yarn or Bun. Run it in `web/`; there is no root package.
+- `omp` must be on `PATH` at runtime. The Go SDK `omp-rpc` has only pseudo-versions: upgrade it together with omp and rerun the server tests.
+- The daemon supports Linux and macOS, not Windows.
+- tygo runs through `go tool`; no separate install.
+- Tasks live in `justfile`; `just` must be installed. `just --list` shows them.
+- TypeScript is strict, with `noUnusedLocals`, `noUnusedParameters` and `verbatimModuleSyntax` (use `import type`).
+
+## Testing & QA
+
+```sh
+go test ./internal/omp                             # file parsing; no omp needed
+go test ./internal/server -run '^TestApproval$' -v # one end-to-end test
+cd web && pnpm vitest run src/lib/form.test.ts     # one web test file
+```
+
+- **`internal/server/server_test.go`** is the end-to-end suite and also covers `hub` and `store`: real omp process, SQLite and WebSocket; only the model is fake. Without `omp` on `PATH` these tests **skip silently**, so check with `-v`. Start with `newHost(t, config)` and the `client` helpers.
+- **Fake model** (`internal/fakemodel/fakemodel.go`): the prompt picks the reply, e.g. `bash: <cmd>`, `write: <path>`, `ask: <html>`, `propose: <title>`, `call: <tool> <json>`, `slow: <n>`, `think: <text>`, `markdown`, `fail`; anything else is echoed. The same prompts work in `just dev`.
+- **Go tests** use the standard library only. **Web tests** are flat Vitest `test(...)` calls next to the source, in happy-dom, for logic modules; there are no component tests.
+- DOMPurify does not work in happy-dom: check sanitization changes in a real browser. Check UI changes there too, at desktop and phone width.
+- There is no CI and no coverage threshold. Run `just check` and the affected tests before finishing.

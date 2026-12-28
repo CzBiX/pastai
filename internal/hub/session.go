@@ -1,0 +1,938 @@
+package hub
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/can1357/oh-my-pi/sdk/go/omp-rpc"
+
+	"pastai/internal/omp"
+	"pastai/internal/protocol"
+	"pastai/internal/store"
+)
+
+const (
+	pageSize    = 60
+	maxPageSize = 200
+	ringEvents  = 2000
+	ringBytes   = 4 << 20
+	// heldRecheck is how often to look whether another omp let go of a session.
+	heldRecheck  = 10 * time.Second
+	maxPlanBytes = 256 << 10
+	// longCall bounds commands that may run a model, such as /compact.
+	longCall = 15 * time.Minute
+)
+
+type sentEvent struct {
+	seq  int64
+	data json.RawMessage
+}
+
+// Session is one conversation. mu guards everything below it and is never held
+// across an omp call; events are published while holding it, so subscribers see
+// them in order.
+type Session struct {
+	hub *Hub
+	id  string
+
+	// starting serializes starting, stopping and reopening the process.
+	starting sync.Mutex
+
+	mu    sync.Mutex
+	epoch string
+	seq   int64
+	ring  []sentEvent
+	size  int
+	subs  map[Subscriber]bool
+
+	path string
+	tr   *omp.Transcript
+	// loadErr is why the file cannot be shown.
+	loadErr error
+
+	proc *proc
+	// spare is a process that could not open the session because its model is
+	// missing; it lists the models to choose from.
+	spare        *proc
+	modelMissing string
+	booting      bool
+	held         bool
+	heldAt       time.Time
+
+	rpc       rpcState
+	working   bool
+	activity  string
+	live      *protocol.Live
+	liveDone  bool
+	tools     []*protocol.ToolRun
+	requests  []*protocol.Request
+	sentState []byte
+	usedAt    time.Time
+}
+
+// rpcState is the part of get_state shown to users.
+type rpcState struct {
+	SessionID   string `json:"sessionId"`
+	SessionFile string `json:"sessionFile"`
+	SessionName string `json:"sessionName"`
+	Model       *struct {
+		Provider      string `json:"provider"`
+		ID            string `json:"id"`
+		Name          string `json:"name"`
+		ContextWindow int64  `json:"contextWindow"`
+	} `json:"model"`
+	ThinkingLevel           string   `json:"thinkingLevel"`
+	ConfiguredThinkingLevel string   `json:"configuredThinkingLevel"`
+	ThinkingLevels          []string `json:"thinkingLevels"`
+	IsStreaming             bool     `json:"isStreaming"`
+	IsCompacting            bool     `json:"isCompacting"`
+	IsSettled               bool     `json:"isSettled"`
+	ContinueShortcuts       []string `json:"continueShortcuts"`
+	PlanModeEnabled         bool     `json:"planModeEnabled"`
+	QueuedMessages          struct {
+		Steering    []string `json:"steering"`
+		FollowUp    []string `json:"followUp"`
+		LiveSteered int      `json:"liveSteered"`
+	} `json:"queuedMessages"`
+	TodoPhases   []protocol.TodoPhase `json:"todoPhases"`
+	ContextUsage *struct {
+		Tokens        int64 `json:"tokens"`
+		ContextWindow int64 `json:"contextWindow"`
+	} `json:"contextUsage"`
+}
+
+func newUUID() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+func newSession(h *Hub, id, path, cwd string) *Session {
+	return &Session{
+		hub: h, id: id, epoch: store.RandomID(), subs: map[Subscriber]bool{},
+		path: path, tr: omp.NewTranscript(cwd), usedAt: time.Now(),
+	}
+}
+
+func (s *Session) keep() {
+	s.mu.Lock()
+	s.usedAt = time.Now()
+	s.mu.Unlock()
+}
+
+func (s *Session) running() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.proc != nil
+}
+
+func (s *Session) unused() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.proc == nil && s.spare == nil && !s.booting && len(s.subs) == 0 && time.Since(s.usedAt) > forgetAfter
+}
+
+// describe overlays what only the live session knows on its list row. It
+// reports false when the session has nothing to list.
+func (s *Session) describe(sum *protocol.SessionSummary) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state := s.state()
+	if s.proc != nil || s.booting {
+		sum.Status = state.Status
+		if state.Title != "" {
+			sum.Title = state.Title
+		}
+	} else if s.held && sum.Status == protocol.SessionStatusInterrupted {
+		sum.Status = protocol.SessionStatusWorking
+	}
+	if sum.Cwd == "" {
+		sum.Cwd = state.Cwd
+	}
+	if sum.CreatedAt == 0 {
+		sum.CreatedAt = s.usedAt.UnixMilli()
+		sum.ModifiedAt = s.usedAt.UnixMilli()
+	}
+	return s.proc != nil
+}
+
+// state assembles the published state. Callers hold mu.
+func (s *Session) state() protocol.SessionState {
+	meta := s.tr.Meta
+	st := protocol.SessionState{
+		Title: meta.Title, Cwd: meta.Cwd, Running: s.proc != nil, HeldElsewhere: s.held,
+		ModelMissing: s.modelMissing, Model: meta.Model, Thinking: meta.Thinking, Todo: meta.Todo,
+		Queue: protocol.Queue{Steering: []string{}, FollowUp: []string{}}, Activity: s.activity,
+	}
+	if meta.Context > 0 {
+		st.Context = &protocol.ContextUsage{Tokens: meta.Context}
+	}
+	if s.proc != nil {
+		rpc := &s.rpc
+		if rpc.SessionName != "" {
+			st.Title = omp.CleanLine(rpc.SessionName)
+		}
+		if rpc.Model != nil {
+			st.Model = &protocol.ModelRef{Provider: rpc.Model.Provider, ID: rpc.Model.ID, Name: rpc.Model.Name}
+		}
+		st.Thinking = rpc.ConfiguredThinkingLevel
+		if st.Thinking == "" {
+			st.Thinking = rpc.ThinkingLevel
+		}
+		st.ThinkingLevels = rpc.ThinkingLevels
+		st.PlanMode = rpc.PlanModeEnabled
+		st.Todo = rpc.TodoPhases
+		st.Queue.Steering = append(st.Queue.Steering, rpc.QueuedMessages.Steering...)
+		st.Queue.FollowUp = append(st.Queue.FollowUp, rpc.QueuedMessages.FollowUp...)
+		st.Queue.LiveSteered = rpc.QueuedMessages.LiveSteered
+		if rpc.ContextUsage != nil {
+			st.Context = &protocol.ContextUsage{Tokens: rpc.ContextUsage.Tokens, Window: rpc.ContextUsage.ContextWindow}
+		}
+	}
+	switch {
+	case len(s.requests) > 0:
+		st.Status = protocol.SessionStatusNeedsInput
+	case s.booting:
+		st.Status = protocol.SessionStatusStarting
+	case s.working || s.activity != "":
+		st.Status = protocol.SessionStatusWorking
+	default:
+		st.Status = summaryStatus(meta.Status)
+	}
+	return st
+}
+
+// publish sends an event to subscribers and keeps it for reconnects. Callers hold mu.
+func (s *Session) publish(ev protocol.SessionEvent) {
+	s.seq++
+	ev.SessionID, ev.Seq = s.id, s.seq
+	data, err := json.Marshal(ev)
+	if err != nil {
+		s.hub.cfg.Log.Error("encode event", "type", ev.Type, "err", err)
+		return
+	}
+	s.ring = append(s.ring, sentEvent{s.seq, data})
+	s.size += len(data)
+	drop := 0
+	for len(s.ring)-drop > ringEvents || s.size > ringBytes && len(s.ring)-drop > 1 {
+		s.size -= len(s.ring[drop].data)
+		drop++
+	}
+	if drop > 0 {
+		s.ring = slices.Delete(s.ring, 0, drop)
+	}
+	for sub := range s.subs {
+		sub.Send("session", data)
+	}
+}
+
+// publishState sends the state when it changed. Callers hold mu.
+func (s *Session) publishState() {
+	st := s.state()
+	data, _ := json.Marshal(st)
+	if bytes.Equal(data, s.sentState) {
+		return
+	}
+	s.sentState = data
+	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeState, State: &st})
+	s.hub.touch()
+}
+
+func (s *Session) publishChange(change omp.Change) {
+	if change.Reset {
+		page := s.tr.Page("", pageSize)
+		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeReset, Page: &page})
+		return
+	}
+	if len(change.Appended) == 0 {
+		return
+	}
+	items := make([]protocol.Item, len(change.Appended))
+	for i, item := range change.Appended {
+		items[i] = omp.Trim(*item)
+	}
+	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeItems, Items: items})
+}
+
+func (s *Session) notice(level, text string) {
+	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeNotice, Notice: &protocol.Notice{Level: level, Text: text}})
+}
+
+// load reads the session file when no process feeds the transcript. Callers hold mu.
+func (s *Session) load() omp.Change {
+	if s.proc != nil || s.path == "" {
+		return omp.Change{}
+	}
+	change, err := s.tr.Load(s.path)
+	s.loadErr = err
+	return change
+}
+
+// maintain runs periodically; it reports whether the session can be forgotten.
+func (s *Session) maintain(idle time.Duration) bool {
+	s.mu.Lock()
+	p := s.proc
+	if p == nil {
+		if len(s.subs) > 0 {
+			change := s.load()
+			s.publishChange(change)
+			s.publishState()
+			if s.held && time.Since(s.heldAt) > heldRecheck {
+				s.heldAt = time.Now()
+				go s.checkHeld()
+			}
+		}
+		s.mu.Unlock()
+		return s.unused()
+	}
+	expired := p.settled && !s.working && len(s.requests) == 0 && time.Since(p.activeAt) > idle
+	s.mu.Unlock()
+	if expired {
+		s.hub.cfg.Log.Info("stopping idle session", "session", s.id)
+		go s.stop()
+	}
+	return false
+}
+
+// Subscribe registers sub and passes reply the snapshot, or an empty result
+// after which the missed events follow. No event can fall in between.
+func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(protocol.SubscribeResult)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.publishChange(s.load())
+	if s.loadErr != nil {
+		return s.fileError()
+	}
+	s.publishState()
+	s.subs[sub] = true
+	s.usedAt = time.Now()
+	if s.proc == nil && !s.booting && s.path != "" {
+		go s.checkHeld()
+	}
+	if cursor != nil && cursor.Epoch == s.epoch && cursor.Seq <= s.seq &&
+		(cursor.Seq == s.seq || len(s.ring) > 0 && s.ring[0].seq <= cursor.Seq+1) {
+		reply(protocol.SubscribeResult{})
+		for _, ev := range s.ring {
+			if ev.seq > cursor.Seq {
+				sub.Send("session", ev.data)
+			}
+		}
+		return nil
+	}
+	snap := &protocol.Snapshot{
+		Cursor: protocol.Cursor{Epoch: s.epoch, Seq: s.seq},
+		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live,
+	}
+	for _, tool := range s.tools {
+		snap.Tools = append(snap.Tools, *tool)
+	}
+	for _, request := range s.requests {
+		snap.Requests = append(snap.Requests, *request)
+	}
+	reply(protocol.SubscribeResult{Snapshot: snap})
+	return nil
+}
+
+func (s *Session) fileError() error {
+	var unsupported *omp.UnsupportedError
+	switch {
+	case errors.As(s.loadErr, &unsupported):
+		return &protocol.Error{Code: protocol.ErrorCodeVersion, Message: unsupported.Error()}
+	case errors.Is(s.loadErr, fs.ErrNotExist):
+		return &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "The session file no longer exists"}
+	}
+	return s.loadErr
+}
+
+func (s *Session) Unsubscribe(sub Subscriber) {
+	s.mu.Lock()
+	delete(s.subs, sub)
+	s.usedAt = time.Now()
+	s.mu.Unlock()
+}
+
+// checkHeld finds out whether another omp process owns the session.
+func (s *Session) checkHeld() {
+	held, err := s.hub.leases(s.hub.ctx, s.id)
+	if err != nil {
+		s.hub.cfg.Log.Warn("check session lease", "session", s.id, "err", err)
+		return
+	}
+	s.setHeld(held[s.id])
+}
+
+func (s *Session) setHeld(held bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.proc == nil && !s.booting {
+		s.held = held
+		s.publishState()
+	}
+}
+
+func (s *Session) History(before string, limit int) protocol.Page {
+	if limit <= 0 || limit > maxPageSize {
+		limit = pageSize
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tr.Page(before, limit)
+}
+
+func (s *Session) Item(id string) (*protocol.Item, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if item := s.tr.Item(id); item != nil {
+		return item, nil
+	}
+	return nil, &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Message not found"}
+}
+
+// Image returns the bytes of an image block, or of an image file a form shows.
+func (s *Session) Image(p protocol.BlobParams) ([]byte, string, error) {
+	missing := &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Image not found"}
+	var data []byte
+	s.mu.Lock()
+	cwd := s.tr.Meta.Cwd
+	if p.Ref != "" {
+		data = s.tr.Image(p.Ref)
+	}
+	s.mu.Unlock()
+	if data == nil {
+		var err error
+		if p.Ref != "" {
+			data, err = s.hub.cfg.Dirs.ReadBlob(p.Ref)
+		} else {
+			path := strings.TrimPrefix(p.Path, "file://")
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(cwd, path)
+			}
+			info, statErr := os.Stat(path)
+			if statErr != nil || !info.Mode().IsRegular() || info.Size() > protocol.MaxUpload {
+				return nil, "", missing
+			}
+			data, err = os.ReadFile(path)
+		}
+		if err != nil {
+			return nil, "", missing
+		}
+	}
+	mime := http.DetectContentType(data)
+	if !strings.HasPrefix(mime, "image/") {
+		return nil, "", missing
+	}
+	return data, mime, nil
+}
+
+// ensure returns the session's process, starting it when needed.
+func (s *Session) ensure(ctx context.Context) (*proc, error) {
+	s.starting.Lock()
+	defer s.starting.Unlock()
+	s.mu.Lock()
+	if s.proc != nil {
+		p := s.proc
+		s.mu.Unlock()
+		return p, nil
+	}
+	if s.spare != nil {
+		message := s.modelMissing
+		s.mu.Unlock()
+		return nil, &protocol.Error{Code: protocol.ErrorCodeModelUnavailable, Message: message}
+	}
+	s.publishChange(s.load())
+	if s.path != "" && s.loadErr != nil {
+		defer s.mu.Unlock()
+		return nil, s.fileError()
+	}
+	path, cwd := s.path, s.tr.Meta.Cwd
+	s.booting = true
+	s.publishState()
+	s.mu.Unlock()
+
+	p, err := s.boot(ctx, path, cwd)
+	s.mu.Lock()
+	s.booting = false
+	s.publishState()
+	s.mu.Unlock()
+	return p, err
+}
+
+func (s *Session) boot(ctx context.Context, path, cwd string) (*proc, error) {
+	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
+		return nil, badRequest("Session directory not found: " + cwd)
+	}
+	if path == "" {
+		p, err := s.hub.spawn(ctx, cwd, "--session-id", s.id)
+		if err != nil {
+			return nil, err
+		}
+		return p, s.attach(ctx, p)
+	}
+	held, err := s.hub.leases(ctx, s.id)
+	if err != nil {
+		return nil, fmt.Errorf("check whether the session is in use: %w", err)
+	}
+	if held[s.id] {
+		s.mu.Lock()
+		s.held = true
+		s.mu.Unlock()
+		return nil, &protocol.Error{Code: protocol.ErrorCodeSessionInUse, Message: "The session is in use elsewhere"}
+	}
+	p, err := s.hub.spawn(ctx, cwd)
+	if err != nil {
+		return nil, err
+	}
+	// Not --resume: it exits when the session's model is gone, while
+	// switch_session can be repeated with another model.
+	_, err = p.client.SwitchSession(ctx, omprpc.SwitchSessionCommand{SessionPath: &path})
+	if failure := new(omprpc.CommandError); errors.As(err, &failure) && strings.HasPrefix(failure.Message, "Could not restore model") {
+		message := "The session's model is unavailable: " + strings.TrimPrefix(failure.Message, "Could not restore model ")
+		s.mu.Lock()
+		s.spare, s.modelMissing = p, message
+		s.mu.Unlock()
+		return nil, &protocol.Error{Code: protocol.ErrorCodeModelUnavailable, Message: message}
+	}
+	if err != nil {
+		p.client.Close()
+		return nil, rpcError(err)
+	}
+	return p, s.attach(ctx, p)
+}
+
+// attach makes p the session's process and starts handling its frames.
+func (s *Session) attach(ctx context.Context, p *proc) error {
+	p.session = s
+	if err := p.bind(ctx); err != nil {
+		p.client.Close()
+		return rpcError(err)
+	}
+	go p.run()
+	return nil
+}
+
+// stop ends the process and shows the session from its file again.
+func (s *Session) stop() {
+	s.starting.Lock()
+	defer s.starting.Unlock()
+	s.mu.Lock()
+	p, spare := s.proc, s.spare
+	s.spare, s.modelMissing = nil, ""
+	s.mu.Unlock()
+	if spare != nil {
+		spare.client.Close()
+	}
+	if p != nil {
+		p.stopping.Store(true)
+		p.client.Close()
+		<-p.finished
+	}
+}
+
+// detach forgets the process: it ended or moved to another session. Callers hold mu.
+func (s *Session) detach() {
+	s.proc, s.rpc = nil, rpcState{}
+	s.working, s.activity = false, ""
+	s.setLive(nil)
+	s.tools = nil
+	for _, request := range s.requests {
+		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRequestDone, RequestID: request.ID})
+	}
+	s.requests = nil
+	s.publishChange(s.load())
+	s.publishState()
+}
+
+func (s *Session) setLive(live *protocol.Live) {
+	if live == nil && s.live == nil {
+		return
+	}
+	s.live, s.liveDone = live, false
+	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeLive, Live: live})
+}
+
+// Prompt sends a message or slash command.
+func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []omprpc.ImageContent) (protocol.PromptResult, error) {
+	none := protocol.PromptResult{}
+	pr, err := s.ensure(ctx)
+	if err != nil {
+		return none, err
+	}
+	text := strings.TrimSpace(p.Text)
+	s.mu.Lock()
+	resume := len(images) == 0 && slices.Contains(s.rpc.ContinueShortcuts, text)
+	s.mu.Unlock()
+	if resume {
+		return none, s.Resume(ctx)
+	}
+	name, args, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
+	command := strings.HasPrefix(text, "/")
+	if command && args == "" && len(images) == 0 {
+		if run := ownCommands[name]; run != nil {
+			return run(ctx, s, pr)
+		}
+	}
+	if command && slices.Contains(tuiCommands, name) {
+		return none, badRequest("/" + name + " is only available in omp's terminal UI")
+	}
+	behavior := omprpc.StreamingBehaviorSteer
+	if p.FollowUp {
+		behavior = omprpc.StreamingBehaviorFollowUp
+	}
+	params := omprpc.PromptCommand{Message: p.Text, Images: images, StreamingBehavior: &behavior}
+	pr.busy()
+	send := func() (protocol.PromptResult, error) {
+		data, err := pr.client.Call(ctx, "prompt", params, longCall)
+		if err != nil {
+			return none, rpcError(err)
+		}
+		var ack omprpc.PromptAck
+		_ = json.Unmarshal(data, &ack)
+		return protocol.PromptResult{Local: ack.AgentInvoked != nil && !*ack.AgentInvoked}, nil
+	}
+	if command && slices.Contains(switchingCommands, name) {
+		var result protocol.PromptResult
+		_, err := pr.switching(ctx, func() (err error) {
+			result, err = send()
+			return err
+		})
+		return result, err
+	}
+	result, err := send()
+	if err == nil && result.Local {
+		pr.resync()
+	}
+	return result, err
+}
+
+// ownCommands are omp commands that RPC mode only offers as requests of their own.
+var ownCommands = map[string]func(context.Context, *Session, *proc) (protocol.PromptResult, error){
+	"clear": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
+		_, err := p.client.ClearContext(ctx)
+		p.resync()
+		return protocol.PromptResult{Local: true}, rpcError(err)
+	},
+	"new": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
+		id, err := s.hub.Create(ctx, s.cwd())
+		return protocol.PromptResult{Local: true, SessionID: id}, err
+	},
+	"fork": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
+		fork, err := s.Fork(ctx, "")
+		return protocol.PromptResult{Local: true, SessionID: fork.SessionID}, err
+	},
+}
+
+var ownCommandHelp = []protocol.SlashCommand{
+	{Name: "new", Description: "Start a new session in this directory"},
+	{Name: "clear", Description: "Clear the context, keeping the transcript"},
+	{Name: "fork", Description: "Copy this session into a new one"},
+}
+
+// tuiCommands exist only in omp's terminal UI; in RPC mode omp would pass them
+// to the model as text.
+var tuiCommands = []string{
+	"agents", "branch", "btw", "cleanse", "exit", "extensions", "hotkeys", "login", "logout", "omfg", "pause",
+	"precise", "quit", "resume", "schedule", "secrets", "settings", "setup", "skills", "tan", "tree", "vibe",
+}
+
+// switchingCommands may move the process to another session.
+var switchingCommands = []string{"handoff", "move", "cd", "wt", "worktree"}
+
+func (s *Session) Resume(ctx context.Context) error {
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return err
+	}
+	p.busy()
+	return rpcError(p.client.Resume(ctx))
+}
+
+func (s *Session) current() (*proc, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.proc == nil {
+		return nil, badRequest("The session is not running")
+	}
+	return s.proc, nil
+}
+
+// Abort stops the turn and takes queued messages back, as Esc does in the TUI.
+func (s *Session) Abort(ctx context.Context) (protocol.AbortResult, error) {
+	var result protocol.AbortResult
+	p, err := s.current()
+	if err != nil {
+		return result, err
+	}
+	restored, err := p.client.AbortAndRestoreQueue(ctx)
+	if err != nil {
+		return result, rpcError(err)
+	}
+	for _, message := range slices.Concat(restored.Steering, restored.FollowUp) {
+		result.Restored = append(result.Restored, protocol.RestoredMessage{Text: message.Text, Images: restoredImages(message.Images)})
+	}
+	return result, nil
+}
+
+// Answer answers a request; only the first answer counts.
+func (s *Session) Answer(p protocol.AnswerParams) error {
+	var response omprpc.RpcInboundVariant
+	switch {
+	case p.Cancelled:
+		response = omprpc.CancelUiResponse{ID: p.RequestID}
+	case p.Value != nil:
+		response = omprpc.ValueUiResponse{ID: p.RequestID, Value: *p.Value}
+	case p.Confirmed != nil:
+		response = omprpc.ConfirmUiResponse{ID: p.RequestID, Confirmed: *p.Confirmed}
+	case p.Data != nil:
+		response = omprpc.DataUiResponse{ID: p.RequestID, Data: p.Data}
+	default:
+		return badRequest("The answer is missing")
+	}
+	s.mu.Lock()
+	at := slices.IndexFunc(s.requests, func(r *protocol.Request) bool { return r.ID == p.RequestID })
+	if at < 0 || s.proc == nil {
+		s.mu.Unlock()
+		return &protocol.Error{Code: protocol.ErrorCodeAlreadyHandled, Message: "This request was already handled"}
+	}
+	client := s.proc.client
+	s.proc.activeAt = time.Now()
+	s.removeRequest(at)
+	s.mu.Unlock()
+	return client.Send(response)
+}
+
+// removeRequest withdraws a request everywhere. Callers hold mu.
+func (s *Session) removeRequest(at int) {
+	id := s.requests[at].ID
+	s.requests = slices.Delete(s.requests, at, at+1)
+	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRequestDone, RequestID: id})
+	s.publishState()
+}
+
+func (s *Session) RemoveQueued(ctx context.Context, p protocol.QueueParams) (protocol.DequeueResult, error) {
+	pr, err := s.current()
+	if err != nil {
+		return protocol.DequeueResult{}, err
+	}
+	result, err := pr.client.RemoveQueuedMessage(ctx, omprpc.RemoveQueuedMessageCommand{
+		Message: p.Message, Queue: omprpc.QueuedMessageQueue(p.Queue),
+	})
+	if err != nil {
+		return protocol.DequeueResult{}, rpcError(err)
+	}
+	if !result.Removed {
+		return protocol.DequeueResult{}, &protocol.Error{Code: protocol.ErrorCodeAlreadyHandled, Message: "This message was already sent"}
+	}
+	return protocol.DequeueResult{Images: restoredImages(result.Images), ImagesDropped: result.ImagesDropped != nil}, nil
+}
+
+func restoredImages(images []omprpc.ImageContent) []protocol.RestoredImage {
+	var restored []protocol.RestoredImage
+	for _, image := range images {
+		restored = append(restored, protocol.RestoredImage{Mime: image.MimeType, Data: image.Data})
+	}
+	return restored
+}
+
+// PromoteQueued turns a follow-up into a steering message.
+func (s *Session) PromoteQueued(ctx context.Context, p protocol.QueueParams) error {
+	pr, err := s.current()
+	if err != nil {
+		return err
+	}
+	result, err := pr.client.PromoteQueuedMessage(ctx, omprpc.PromoteQueuedMessageCommand{Message: p.Message})
+	if err != nil {
+		return rpcError(err)
+	}
+	if !result.Promoted {
+		return &protocol.Error{Code: protocol.ErrorCodeAlreadyHandled, Message: "This message was already sent"}
+	}
+	return nil
+}
+
+// Models searches omp's model picker.
+func (s *Session) Models(ctx context.Context, query string) (protocol.ModelsResult, error) {
+	result := protocol.ModelsResult{Rows: []protocol.ModelRow{}}
+	client, err := s.modelClient(ctx)
+	if err != nil {
+		return result, err
+	}
+	params := map[string]any{"limit": 100}
+	if query != "" {
+		params["query"] = query
+	}
+	data, err := client.Call(ctx, "get_model_picker", params, 0)
+	if err != nil {
+		return result, rpcError(err)
+	}
+	var picker struct {
+		Rows []struct {
+			protocol.ModelRow
+			Roles []struct {
+				Label string `json:"label"`
+			} `json:"roles"`
+		} `json:"rows"`
+		Recent int `json:"recent"`
+		Total  int `json:"total"`
+	}
+	if err := json.Unmarshal(data, &picker); err != nil {
+		return result, err
+	}
+	for _, row := range picker.Rows {
+		out := row.ModelRow
+		for _, role := range row.Roles {
+			out.Roles = append(out.Roles, role.Label)
+		}
+		result.Rows = append(result.Rows, out)
+	}
+	result.Recent, result.Total = picker.Recent, picker.Total
+	return result, nil
+}
+
+func (s *Session) modelClient(ctx context.Context) (*omprpc.Client, error) {
+	p, err := s.ensure(ctx)
+	if err == nil {
+		return p.client, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.spare != nil {
+		return s.spare.client, nil
+	}
+	return nil, err
+}
+
+// SetModel changes the model, or opens a session whose own model is gone.
+func (s *Session) SetModel(ctx context.Context, m protocol.SetModelParams) error {
+	if opened, err := s.reopen(ctx, m); opened || err != nil {
+		return err
+	}
+	p, err := s.ensure(ctx)
+	if err != nil {
+		// The session turned out to need this very model to open.
+		if opened, reopenErr := s.reopen(ctx, m); opened || reopenErr != nil {
+			return reopenErr
+		}
+		return err
+	}
+	params := omprpc.SetModelCommand{Provider: m.Provider, ModelID: m.ModelID}
+	if m.Role != "" {
+		params.Role = &m.Role
+	}
+	if _, err := p.client.Call(ctx, "set_model", params, 0); err != nil {
+		return rpcError(err)
+	}
+	p.resync()
+	return nil
+}
+
+// reopen hands the waiting spare process the session with a replacement model.
+func (s *Session) reopen(ctx context.Context, m protocol.SetModelParams) (bool, error) {
+	s.starting.Lock()
+	defer s.starting.Unlock()
+	s.mu.Lock()
+	p, path := s.spare, s.path
+	s.mu.Unlock()
+	if p == nil {
+		return false, nil
+	}
+	if _, err := p.client.SwitchSession(ctx, omprpc.SwitchSessionCommand{
+		SessionPath: &path, Provider: &m.Provider, ModelID: &m.ModelID,
+	}); err != nil {
+		return false, rpcError(err)
+	}
+	s.mu.Lock()
+	s.spare, s.modelMissing = nil, ""
+	s.mu.Unlock()
+	return true, s.attach(ctx, p)
+}
+
+func (s *Session) SetThinking(ctx context.Context, level string) error {
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return err
+	}
+	if err := p.client.SetThinkingLevel(ctx, omprpc.SetThinkingLevelCommand{Level: omprpc.ConfiguredThinkingLevel(level)}); err != nil {
+		return rpcError(err)
+	}
+	p.resync()
+	return nil
+}
+
+func (s *Session) Commands(ctx context.Context) (protocol.CommandsResult, error) {
+	result := protocol.CommandsResult{Commands: slices.Clone(ownCommandHelp)}
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return result, err
+	}
+	data, err := p.client.Call(ctx, "get_available_commands", nil, 0)
+	if err != nil {
+		return result, rpcError(err)
+	}
+	var list struct {
+		Commands []struct {
+			protocol.SlashCommand
+			Input struct {
+				Hint string `json:"hint"`
+			} `json:"input"`
+		} `json:"commands"`
+	}
+	if err := json.Unmarshal(data, &list); err != nil {
+		return result, err
+	}
+	for _, command := range list.Commands {
+		command.SlashCommand.Hint = command.Input.Hint
+		result.Commands = append(result.Commands, command.SlashCommand)
+	}
+	return result, nil
+}
+
+// Rename sets the title, or has omp generate one when it is empty.
+func (s *Session) Rename(ctx context.Context, title string) error {
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return err
+	}
+	if title = strings.TrimSpace(title); title != "" {
+		if err := p.client.SetSessionName(ctx, omprpc.SetSessionNameCommand{Name: title}); err != nil {
+			return rpcError(err)
+		}
+		p.resync()
+		return nil
+	}
+	return rpcError(p.generateTitle(ctx, true))
+}
+
+// Fork copies the session, or goes back to before a user message, and moves the
+// process to the new session.
+func (s *Session) Fork(ctx context.Context, entryID string) (protocol.ForkResult, error) {
+	var result protocol.ForkResult
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return result, err
+	}
+	id, err := p.switching(ctx, func() error {
+		if entryID == "" {
+			_, err := p.client.Fork(ctx, omprpc.ForkCommand{})
+			return rpcError(err)
+		}
+		branch, err := p.client.Branch(ctx, omprpc.BranchCommand{EntryID: entryID})
+		result.Text = branch.Text
+		return rpcError(err)
+	})
+	result.SessionID = id
+	return result, err
+}

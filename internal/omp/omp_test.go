@@ -1,0 +1,150 @@
+package omp
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"pastai/internal/protocol"
+)
+
+const sessionHead = `{"type":"title","v":1,"title":"T","updatedAt":"","pad":""}
+{"type":"session","version":3,"id":"s1","timestamp":"2026-12-28T00:00:00Z","cwd":"/w"}
+`
+
+func kinds(t *Transcript) string {
+	var out []string
+	for _, item := range t.Items() {
+		out = append(out, string(item.Kind)+":"+item.ID)
+	}
+	return strings.Join(out, " ")
+}
+
+func appendTo(t *testing.T, path, text string) {
+	t.Helper()
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := file.WriteString(text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func user(id, parent, text string) string {
+	return `{"type":"message","id":"` + id + `","parentId":"` + parent + `","message":{"role":"user","content":"` + text + `","timestamp":1}}` + "\n"
+}
+
+func TestTranscriptFollowsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	appendTo(t, path, sessionHead+user("a", "", "one")+
+		`{"type":"compaction","id":"c","parentId":"a","summary":"sum","tokensBefore":10,"tokensAfter":2}`+"\n"+
+		user("b", "c", "two"))
+	tr := NewTranscript("")
+	load := func() Change {
+		t.Helper()
+		change, err := tr.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return change
+	}
+	load()
+	if got := kinds(tr); got != "user:a compaction:c user:b" {
+		t.Fatalf("items: %s", got)
+	}
+
+	// Half a line is not an entry yet.
+	line := user("d", "b", "three")
+	appendTo(t, path, line[:20])
+	if change := load(); change.Reset || len(change.Appended) != 0 {
+		t.Fatalf("partial line: %+v", change)
+	}
+	appendTo(t, path, line[20:])
+	if change := load(); change.Reset || len(change.Appended) != 1 || change.Appended[0].ID != "d" {
+		t.Fatalf("completed line: %+v", change)
+	}
+
+	// An entry on another branch replaces what follows its parent.
+	appendTo(t, path, user("e", "a", "other"))
+	if change := load(); !change.Reset || kinds(tr) != "user:a user:e" {
+		t.Fatalf("branch switch: %+v %s", change, kinds(tr))
+	}
+	// A late entry of the old branch does not move the leaf.
+	appendTo(t, path, `{"type":"model_usage","id":"u","parentId":"d","activeLeafId":"e"}`+"\n")
+	if load(); kinds(tr) != "user:a user:e" {
+		t.Fatalf("off-branch entry: %s", kinds(tr))
+	}
+
+	if err := os.WriteFile(path, []byte(sessionHead+user("x", "", "rewritten")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if change := load(); !change.Reset || kinds(tr) != "user:x" {
+		t.Fatalf("rewritten file: %+v %s", change, kinds(tr))
+	}
+}
+
+func TestNewerFormatIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "sessions", "p")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(project, "s.jsonl")
+	appendTo(t, path, strings.Replace(sessionHead, `"version":3`, `"version":4`, 1))
+	var unsupported *UnsupportedError
+	if _, err := NewTranscript("").Load(path); !errors.As(err, &unsupported) {
+		t.Fatalf("Load: %v", err)
+	}
+	list, err := NewLister(Dirs{Sessions: filepath.Join(dir, "sessions")}).List()
+	if err != nil || len(list) != 1 || list[0].Version != 4 {
+		t.Fatalf("List: %v %v", list, err)
+	}
+}
+
+func TestFold(t *testing.T) {
+	// Newest first, as List returns them.
+	list := []*Info{
+		{ID: "continued", Path: "5", Title: "a", parent: "root", continuation: "root"},
+		{ID: "fork", Path: "4", Title: "a", parent: "root", forkTrigger: "fork"},
+		{ID: "pinned", Path: "3", Title: "a", parent: "1", forkTrigger: "rewind"},
+		{ID: "retry", Path: "2", Title: "b", parent: "1", forkTrigger: "retry"},
+		{ID: "root", Path: "1", Title: "a"},
+		{ID: "renamed", Path: "0", Title: "c", parent: "root"},
+	}
+	var got []string
+	hidden := 0
+	for _, row := range Fold(list, map[string]bool{"pinned": true}) {
+		got = append(got, row.ID)
+		hidden += row.Hidden
+	}
+	if strings.Join(got, " ") != "continued fork pinned renamed" || hidden != 2 {
+		t.Fatalf("rows %v, hidden %d", got, hidden)
+	}
+}
+
+func TestLongTextIsCut(t *testing.T) {
+	long := strings.Repeat("界", maxText)
+	item := protocol.Item{Kind: protocol.ItemKindToolResult, Blocks: []protocol.Block{{Text: long}}}
+	cut := Trim(item)
+	if len(cut.Blocks[0].Text) > maxText || !strings.HasPrefix(long, cut.Blocks[0].Text) || cut.Blocks[0].Truncated != maxText {
+		t.Errorf("cut to %d bytes, truncated %d", len(cut.Blocks[0].Text), cut.Blocks[0].Truncated)
+	}
+	if item.Blocks[0].Text != long {
+		t.Error("the stored item was changed")
+	}
+
+	args := `{"command":"` + strings.Repeat("x", 2*maxArg) + `","timeout":10}`
+	call := protocol.Item{Kind: protocol.ItemKindAssistant, Blocks: []protocol.Block{ToolBlock("1", "bash", "", json.RawMessage(args))}}
+	block := Trim(call).Blocks[0]
+	if len(block.Args) > maxArg+100 || block.Truncated != len(args) || !strings.Contains(string(block.Args), `"timeout":10`) {
+		t.Errorf("arguments cut to %d bytes, truncated %d", len(block.Args), block.Truncated)
+	}
+	if string(call.Blocks[0].Args) != args {
+		t.Error("the stored arguments were changed")
+	}
+}

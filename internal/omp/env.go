@@ -1,0 +1,64 @@
+package omp
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// ShellEnv is the environment of the user's login shell. A daemon started by
+// launchd or systemd lacks what the shell's files set, such as PATH and API
+// keys. It falls back to the daemon's own environment, with an error saying why.
+func ShellEnv(ctx context.Context) ([]string, error) {
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	// The marks separate the variables from what shell files print.
+	const mark = "__pastai_env__"
+	cmd := exec.CommandContext(ctx, shell, "-l", "-i", "-c", "printf "+mark+"; env -0; printf "+mark)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	parts := bytes.Split(out, []byte(mark))
+	if len(parts) != 3 {
+		return os.Environ(), err
+	}
+	var env []string
+	for variable := range strings.SplitSeq(string(parts[1]), "\x00") {
+		name, _, ok := strings.Cut(variable, "=")
+		switch {
+		case !ok, name == "_", name == "PWD", name == "OLDPWD", name == "SHLVL":
+			continue
+		}
+		env = append(env, variable)
+	}
+	return env, nil
+}
+
+// Getenv looks a variable up in an environment list.
+func Getenv(env []string) func(string) string {
+	return func(name string) string {
+		for i := len(env) - 1; i >= 0; i-- {
+			if value, ok := strings.CutPrefix(env[i], name+"="); ok {
+				return value
+			}
+		}
+		return ""
+	}
+}
+
+// Find locates the omp executable in an environment's PATH.
+func Find(env []string) (string, error) {
+	for dir := range strings.SplitSeq(Getenv(env)("PATH"), string(os.PathListSeparator)) {
+		path := dir + "/omp"
+		if info, err := os.Stat(path); dir != "" && err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return path, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}

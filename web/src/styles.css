@@ -1,0 +1,103 @@
+@import "tailwindcss";
+@plugin "@iconify/tailwind4";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Pointer that can hover: hide-until-hover controls must stay visible without it. */
+@custom-variant can-hover (@media (hover: hover));
+@custom-variant touch (@media (pointer: coarse));
+
+@theme {
+  --breakpoint-sm: 600px;
+
+  --color-bg: light-dark(#ffffff, #181b1a);
+  --color-raised: light-dark(#fafafa, #1e2120);
+  --color-control: light-dark(#f4f4f5, #272a29);
+  --color-control-strong: light-dark(#e4e4e7, #434645);
+  --color-sidebar: light-dark(#f4f4f5, #141716);
+  --color-line: light-dark(#e4e4e7, #2b2f2d);
+  --color-fg: light-dark(#1a1a1e, #fafafa);
+  --color-muted: light-dark(#66666e, #a1a5a4);
+  --color-accent: #20744a;
+  --color-accent-fg: #ffffff;
+  --color-accent-text: light-dark(#20744a, #7ccba0);
+  --color-danger: light-dark(#c02626, #f38a8a);
+  --color-warning: light-dark(#96580a, #e7b25c);
+  --color-info: light-dark(#1d63c4, #83b4f8);
+  --color-added: light-dark(#dcf5e6, #17362a);
+  --color-removed: light-dark(#fde6e6, #432223);
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 15px;
+  --text-base--line-height: 23px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  --container-chat: 820px;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    accent-color: var(--color-accent);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #app {
+    height: 100%;
+    overscroll-behavior: none;
+  }
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+  button:not(:disabled),
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent-text);
+    outline-offset: -1px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-control-strong) transparent;
+  }
+
+  /* iOS zooms into inputs whose text is smaller than 16px. */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}

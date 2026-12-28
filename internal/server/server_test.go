@@ -1,0 +1,740 @@
+package server_test
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"log/slog"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"pastai/internal/fakemodel"
+	"pastai/internal/hub"
+	"pastai/internal/omp"
+	"pastai/internal/protocol"
+	"pastai/internal/server"
+	"pastai/internal/store"
+)
+
+// host is a daemon with its own data and omp agent directory.
+type host struct {
+	t        *testing.T
+	agentDir string
+	cwd      string
+	data     string
+	model    *httptest.Server
+
+	hub *hub.Hub
+	api *server.Server
+	web *httptest.Server
+	db  *store.Store
+}
+
+func newHost(t *testing.T, config string) *host {
+	t.Helper()
+	if _, err := exec.LookPath("omp"); err != nil {
+		t.Skip("omp is not installed")
+	}
+	// Session directories are named after resolved paths.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &host{t: t, agentDir: filepath.Join(root, "agent"), cwd: filepath.Join(root, "project"), data: root}
+	if err := os.Mkdir(h.cwd, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.model = httptest.NewServer(fakemodel.Handler())
+	t.Cleanup(h.model.Close)
+	if err := fakemodel.WriteAgentDir(h.agentDir, h.model.URL, config); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+	t.Cleanup(func() { h.stop() })
+	return h
+}
+
+func (h *host) start() {
+	h.t.Helper()
+	path, _ := exec.LookPath("omp")
+	db, err := store.Open(filepath.Join(h.data, "pastai.db"))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(h.t.Output(), nil))
+	env := append(os.Environ(), "PI_CODING_AGENT_DIR="+h.agentDir)
+	h.db = db
+	h.hub = hub.New(hub.Config{
+		Omp: path, Env: env, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, IdleTimeout: time.Hour, Log: log,
+	})
+	h.api = server.New(server.Config{Hub: h.hub, Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log})
+	h.web = httptest.NewServer(h.api.Handler())
+}
+
+func (h *host) stop() {
+	if h.hub == nil {
+		return
+	}
+	h.api.Close()
+	h.hub.Close()
+	h.web.Close()
+	h.db.Close()
+	h.hub = nil
+}
+
+type client struct {
+	t          *testing.T
+	ws         *websocket.Conn
+	nextID     int64
+	events     []protocol.SessionEvent
+	binary     []byte
+	credential string
+	deviceID   string
+}
+
+type answer struct {
+	ID     int64           `json:"id"`
+	Result json.RawMessage `json:"result"`
+	Error  *protocol.Error `json:"error"`
+	Event  string          `json:"event"`
+	Data   json.RawMessage `json:"data"`
+}
+
+func (h *host) dial() *client {
+	h.t.Helper()
+	ws, _, err := websocket.Dial(h.t.Context(), "ws"+strings.TrimPrefix(h.web.URL, "http")+"/ws", nil)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	ws.SetReadLimit(-1)
+	h.t.Cleanup(func() { ws.CloseNow() })
+	return &client{t: h.t, ws: ws}
+}
+
+func (h *host) pair() *client {
+	h.t.Helper()
+	c := h.dial()
+	var hello protocol.Hello
+	c.must("pair", protocol.PairParams{ProtocolVersion: protocol.Version, Token: h.api.PairToken(), DeviceName: "test"}, &hello)
+	c.credential, c.deviceID = hello.Credential, hello.DeviceID
+	return c
+}
+
+func (h *host) auth(credential string) (*client, *protocol.Error) {
+	h.t.Helper()
+	c := h.dial()
+	c.credential = credential
+	return c, c.call("auth", protocol.AuthParams{ProtocolVersion: protocol.Version, Credential: credential}, nil)
+}
+
+// read handles one frame: events are kept, an answer is returned.
+func (c *client) read() (answer, error) {
+	ctx, cancel := context.WithTimeout(c.t.Context(), 20*time.Second)
+	defer cancel()
+	kind, data, err := c.ws.Read(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	if kind == websocket.MessageBinary {
+		c.binary = append(c.binary, data[5:]...)
+		return answer{}, nil
+	}
+	var a answer
+	if err := json.Unmarshal(data, &a); err != nil {
+		c.t.Fatal(err)
+	}
+	if a.Event == "session" {
+		var ev protocol.SessionEvent
+		if err := json.Unmarshal(a.Data, &ev); err != nil {
+			c.t.Fatal(err)
+		}
+		c.events = append(c.events, ev)
+	}
+	return a, nil
+}
+
+func (c *client) call(method string, params, out any) *protocol.Error {
+	c.t.Helper()
+	c.nextID++
+	raw, _ := json.Marshal(params)
+	data, _ := json.Marshal(protocol.ClientFrame{ID: c.nextID, Method: method, Params: raw})
+	if err := c.ws.Write(c.t.Context(), websocket.MessageText, data); err != nil {
+		c.t.Fatalf("%s: %v", method, err)
+	}
+	for {
+		a, err := c.read()
+		if err != nil {
+			c.t.Fatalf("%s: %v", method, err)
+		}
+		if a.ID != c.nextID {
+			continue
+		}
+		if a.Error != nil {
+			return a.Error
+		}
+		if out != nil {
+			if err := json.Unmarshal(a.Result, out); err != nil {
+				c.t.Fatal(err)
+			}
+		}
+		return nil
+	}
+}
+
+func (c *client) must(method string, params, out any) {
+	c.t.Helper()
+	if err := c.call(method, params, out); err != nil {
+		c.t.Fatalf("%s: %s: %s", method, err.Code, err.Message)
+	}
+}
+
+// wait returns the first event since the last wait that matches.
+func (c *client) wait(what string, match func(protocol.SessionEvent) bool) protocol.SessionEvent {
+	c.t.Helper()
+	for i := 0; ; i++ {
+		for i >= len(c.events) {
+			if _, err := c.read(); err != nil {
+				c.t.Fatalf("waiting for %s: %v", what, err)
+			}
+		}
+		if ev := c.events[i]; match(ev) {
+			c.events = c.events[i+1:]
+			return ev
+		}
+	}
+}
+
+func (c *client) waitText(kind protocol.ItemKind, text string) protocol.Item {
+	c.t.Helper()
+	var found protocol.Item
+	c.wait(string(kind)+" "+text, func(ev protocol.SessionEvent) bool {
+		items := ev.Items
+		if ev.Page != nil {
+			items = ev.Page.Items
+		}
+		for _, item := range items {
+			if item.Kind == kind && strings.Contains(itemText(item), text) {
+				found = item
+				return true
+			}
+		}
+		return false
+	})
+	return found
+}
+
+func (c *client) waitStatus(status protocol.SessionStatus) protocol.SessionState {
+	c.t.Helper()
+	ev := c.wait("status "+string(status), func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeState && ev.State.Status == status
+	})
+	return *ev.State
+}
+
+func (c *client) waitRequest() protocol.Request {
+	c.t.Helper()
+	return *c.wait("request", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeRequest }).Request
+}
+
+func itemText(item protocol.Item) string {
+	var parts []string
+	for _, block := range item.Blocks {
+		parts = append(parts, block.Text, string(block.Args))
+	}
+	return strings.Join(parts, "\n")
+}
+
+func (c *client) subscribe(id string, cursor *protocol.Cursor) *protocol.Snapshot {
+	c.t.Helper()
+	var result protocol.SubscribeResult
+	c.must("session.subscribe", protocol.SubscribeParams{SessionID: id, Cursor: cursor}, &result)
+	return result.Snapshot
+}
+
+func (c *client) create(cwd string) string {
+	c.t.Helper()
+	var created protocol.SessionParams
+	c.must("session.create", protocol.CreateParams{Cwd: cwd}, &created)
+	if snap := c.subscribe(created.SessionID, nil); snap == nil || !snap.State.Running {
+		c.t.Fatalf("snapshot of a new session: %+v", snap)
+	}
+	return created.SessionID
+}
+
+func (c *client) prompt(id, text string) {
+	c.t.Helper()
+	c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: text}, nil)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestPairing(t *testing.T) {
+	h := newHost(t, "")
+
+	if err := h.dial().call("sessions.watch", struct{}{}, nil); err == nil || err.Code != protocol.ErrorCodeUnauthorized {
+		t.Fatalf("unauthenticated request: %v", err)
+	}
+	if err := h.dial().call("pair", protocol.PairParams{ProtocolVersion: protocol.Version, Token: "wrong"}, nil); err == nil {
+		t.Fatal("paired with a wrong token")
+	}
+	first := h.pair()
+	second := h.pair()
+
+	// A restart invalidates the token but not the devices.
+	token := h.api.PairToken()
+	h.stop()
+	h.start()
+	if h.api.PairToken() == token {
+		t.Fatal("pairing token survived a restart")
+	}
+	again, err := h.auth(first.credential)
+	if err != nil {
+		t.Fatalf("auth after restart: %v", err)
+	}
+	victim, err := h.auth(second.credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var devices []protocol.Device
+	again.must("devices.list", nil, &devices)
+	if len(devices) != 2 || !devices[0].Current || !devices[1].Online {
+		t.Fatalf("devices: %+v", devices)
+	}
+	again.must("devices.revoke", protocol.DeviceParams{DeviceID: second.deviceID}, nil)
+	for {
+		if _, err := victim.read(); err != nil {
+			if code := websocket.CloseStatus(err); code != 4001 {
+				t.Fatalf("revoked device: %v", err)
+			}
+			break
+		}
+	}
+	if _, err := h.auth(second.credential); err == nil {
+		t.Fatal("revoked credential still works")
+	}
+}
+
+func TestConversation(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+
+	c.prompt(id, "slow: 20")
+	c.wait("streamed text", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeDelta })
+	item := c.waitText(protocol.ItemKindAssistant, "word19")
+	if item.Model != "one" {
+		t.Errorf("model = %q", item.Model)
+	}
+	// omp titles nothing in RPC mode; the daemon asks for it.
+	c.wait("title", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeState && ev.State.Title == fakemodel.Title
+	})
+
+	// Queue a follow-up while the agent works, then take it back.
+	c.prompt(id, "slow: 100")
+	c.waitStatus(protocol.SessionStatusWorking)
+	c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: "later", FollowUp: true}, nil)
+	c.wait("queue", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeState && len(ev.State.Queue.FollowUp) == 1
+	})
+	var aborted protocol.AbortResult
+	c.must("session.abort", protocol.SessionParams{SessionID: id}, &aborted)
+	if len(aborted.Restored) != 1 || aborted.Restored[0].Text != "later" {
+		t.Errorf("restored = %+v", aborted.Restored)
+	}
+	c.waitStatus(protocol.SessionStatusAborted)
+
+	// A tool call and its result.
+	c.prompt(id, "bash: echo hel''lo")
+	call := c.waitText(protocol.ItemKindAssistant, "echo hel''lo")
+	result := c.waitText(protocol.ItemKindToolResult, "hello")
+	if call.Blocks[0].ToolCallID != result.ToolCallID {
+		t.Errorf("result %q does not answer call %q", result.ToolCallID, call.Blocks[0].ToolCallID)
+	}
+	c.waitText(protocol.ItemKindAssistant, "tool said: hello")
+	c.waitStatus(protocol.SessionStatusIdle)
+
+	// The same history comes from the file, without starting omp.
+	live := c.subscribe(id, nil).Page.Items
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	snap := c.subscribe(id, nil)
+	if snap.State.Running {
+		t.Error("viewing history started omp")
+	}
+	if got, want := mustJSON(t, snap.Page.Items), mustJSON(t, live); got != want {
+		t.Errorf("history from file differs\nfile: %s\nlive: %s", got, want)
+	}
+	if snap.State.Title != fakemodel.Title || snap.State.Model == nil || snap.State.Model.ID != "one" {
+		t.Errorf("state from file: %+v", snap.State)
+	}
+
+	// Going on resumes the same session.
+	c.prompt(id, "again")
+	c.waitText(protocol.ItemKindAssistant, "echo: again")
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestReconnect(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "slow: 30")
+	last := c.wait("streamed text", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeDelta })
+	snap := c.subscribe(id, nil)
+	cursor := protocol.Cursor{Epoch: snap.Cursor.Epoch, Seq: last.Seq}
+	c.ws.CloseNow()
+
+	time.Sleep(300 * time.Millisecond)
+	c, _ = h.auth(c.credential)
+	if snap := c.subscribe(id, &cursor); snap != nil {
+		t.Fatal("got a snapshot although the events were kept")
+	}
+	// Every event exactly once, in order.
+	next := cursor.Seq + 1
+	c.wait("end of reply", func(ev protocol.SessionEvent) bool {
+		if ev.Seq != next {
+			t.Fatalf("event %d, want %d", ev.Seq, next)
+		}
+		next++
+		return ev.Type == protocol.SessionEventTypeItems && strings.Contains(itemText(ev.Items[len(ev.Items)-1]), "word29")
+	})
+	if c.subscribe(id, &protocol.Cursor{Epoch: "gone", Seq: 1}) == nil {
+		t.Fatal("no snapshot for a cursor of another epoch")
+	}
+}
+
+func TestApproval(t *testing.T) {
+	h := newHost(t, "tools:\n  approvalMode: always-ask\n")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "bash: echo ran > out.txt")
+	request := c.waitRequest()
+	if !request.Approval || request.Options[0].Label != "Approve" {
+		t.Fatalf("request: %+v", request)
+	}
+	c.waitStatus(protocol.SessionStatusNeedsInput)
+	c.ws.CloseNow()
+
+	// The request outlives the connection, and only the first answer counts.
+	one, _ := h.auth(c.credential)
+	two := h.pair()
+	for _, c := range []*client{one, two} {
+		if snap := c.subscribe(id, nil); len(snap.Requests) != 1 || snap.Requests[0].ID != request.ID {
+			t.Fatalf("requests after reconnect: %+v", snap.Requests)
+		}
+	}
+	reply := protocol.AnswerParams{SessionID: id, RequestID: request.ID, Value: ptr("Approve")}
+	one.must("session.answer", reply, nil)
+	if err := two.call("session.answer", reply, nil); err == nil || err.Code != protocol.ErrorCodeAlreadyHandled {
+		t.Fatalf("second answer: %v", err)
+	}
+	two.wait("request withdrawn", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeRequestDone && ev.RequestID == request.ID
+	})
+	two.waitStatus(protocol.SessionStatusIdle)
+	if data, _ := os.ReadFile(filepath.Join(h.cwd, "out.txt")); string(data) != "ran\n" {
+		t.Errorf("approved command wrote %q", data)
+	}
+}
+
+func TestAskAndPlan(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, `ask: <form><label><input type="radio" name="db" value="a"> A</label><label><input type="radio" name="db" value="b"> B</label></form>`)
+	request := c.waitRequest()
+	if request.Kind != protocol.RequestKindForm || !strings.Contains(request.HTML, `name="db"`) {
+		t.Fatalf("request: %+v", request)
+	}
+	c.must("session.answer", protocol.AnswerParams{
+		SessionID: id, RequestID: request.ID, Data: map[string]json.RawMessage{"db": json.RawMessage(`"b"`)},
+	}, nil)
+	c.waitText(protocol.ItemKindToolResult, `"db":`)
+	c.waitStatus(protocol.SessionStatusIdle)
+
+	var result protocol.PromptResult
+	c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: "/plan on"}, &result)
+	if !result.Local || !c.subscribe(id, nil).State.PlanMode {
+		t.Fatal("plan mode did not turn on")
+	}
+	c.prompt(id, "propose: Ship it")
+	request = c.waitRequest()
+	if !request.Approval || !strings.HasPrefix(request.Plan, "# Ship it") {
+		t.Fatalf("plan approval: %+v", request)
+	}
+	c.must("session.answer", protocol.AnswerParams{SessionID: id, RequestID: request.ID, Value: &request.Options[0].Label}, nil)
+	c.wait("plan mode off", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeState && !ev.State.PlanMode
+	})
+}
+
+func TestForkMovesToNewSession(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "first")
+	c.waitText(protocol.ItemKindAssistant, "echo: first")
+	c.waitStatus(protocol.SessionStatusIdle)
+	c.prompt(id, "second")
+	second := c.waitText(protocol.ItemKindUser, "second")
+	c.waitStatus(protocol.SessionStatusIdle)
+
+	var fork protocol.ForkResult
+	c.must("session.fork", protocol.ForkParams{SessionID: id}, &fork)
+	if fork.SessionID == "" || fork.SessionID == id {
+		t.Fatalf("fork: %+v", fork)
+	}
+	moved := c.wait("move", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeMoved })
+	if moved.NewSessionID != fork.SessionID || moved.Reason != protocol.MoveReasonCommand {
+		t.Errorf("moved: %+v", moved)
+	}
+	if snap := c.subscribe(id, nil); snap.State.Running || len(snap.Page.Items) != 4 {
+		t.Errorf("original after fork: running=%v items=%d", snap.State.Running, len(snap.Page.Items))
+	}
+	if snap := c.subscribe(fork.SessionID, nil); !snap.State.Running || len(snap.Page.Items) != 4 {
+		t.Errorf("fork: running=%v items=%d", snap.State.Running, len(snap.Page.Items))
+	}
+
+	// Going back to a message leaves it out and returns its text.
+	var branch protocol.ForkResult
+	c.must("session.fork", protocol.ForkParams{SessionID: id, EntryID: second.ID}, &branch)
+	if branch.Text != "second" {
+		t.Errorf("branch text = %q", branch.Text)
+	}
+	if snap := c.subscribe(branch.SessionID, nil); len(snap.Page.Items) != 2 {
+		t.Errorf("branch has %d items", len(snap.Page.Items))
+	}
+}
+
+func TestInterruptedSessionContinues(t *testing.T) {
+	h := newHost(t, "tools:\n  approvalMode: always-ask\n")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "bash: echo one")
+	c.waitRequest()
+	h.stop()
+	h.start()
+
+	c, _ = h.auth(c.credential)
+	if snap := c.subscribe(id, nil); snap.State.Status != protocol.SessionStatusInterrupted || len(snap.Requests) != 0 {
+		t.Fatalf("after the daemon stopped: %+v", snap.State)
+	}
+	c.must("session.resume", protocol.SessionParams{SessionID: id}, nil)
+	c.wait("continuation", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeItems && ev.Items[0].Kind == protocol.ItemKindContinue
+	})
+	c.waitStatus(protocol.SessionStatusIdle)
+}
+
+func TestMissingModel(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "hello")
+	c.waitText(protocol.ItemKindAssistant, "echo: hello")
+	c.waitStatus(protocol.SessionStatusIdle)
+	h.stop()
+
+	files, _ := filepath.Glob(filepath.Join(h.agentDir, "sessions", "*", "*"+id+".jsonl"))
+	if len(files) != 1 {
+		t.Fatalf("session files: %v", files)
+	}
+	data, _ := os.ReadFile(files[0])
+	text := strings.NewReplacer(`"fake/one"`, `"gone/one"`, `"provider":"fake"`, `"provider":"gone"`).Replace(string(data))
+	if err := os.WriteFile(files[0], []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	prompt := protocol.PromptParams{SessionID: id, Text: "more"}
+	if err := c.call("session.prompt", prompt, nil); err == nil || err.Code != protocol.ErrorCodeModelUnavailable {
+		t.Fatalf("prompt with a missing model: %v", err)
+	}
+	var models protocol.ModelsResult
+	c.must("session.models", protocol.ModelsParams{SessionID: id}, &models)
+	if len(models.Rows) == 0 {
+		t.Fatal("no models to choose from")
+	}
+	c.must("session.setModel", protocol.SetModelParams{SessionID: id, Provider: "fake", ModelID: "two"}, nil)
+	c.must("session.prompt", prompt, nil)
+	if item := c.waitText(protocol.ItemKindAssistant, "echo: more"); item.Model != "two" {
+		t.Errorf("model = %q", item.Model)
+	}
+}
+
+func TestSessionInUseElsewhere(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "hello")
+	c.waitText(protocol.ItemKindAssistant, "echo: hello")
+	c.waitStatus(protocol.SessionStatusIdle)
+	credential := c.credential
+	h.stop()
+
+	other := exec.Command("omp", "--mode", "rpc-ui", "--session-id", id)
+	other.Dir, other.Env = h.cwd, append(os.Environ(), "PI_CODING_AGENT_DIR="+h.agentDir)
+	stdin, _ := other.StdinPipe()
+	stdout, _ := other.StdoutPipe()
+	if err := other.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer other.Wait()
+	defer stdin.Close()
+	if _, err := stdout.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = stdout.Read(make([]byte, 1<<20)) }()
+
+	h.start()
+	c, _ = h.auth(credential)
+	if snap := c.subscribe(id, nil); len(snap.Page.Items) != 2 {
+		t.Fatalf("history while in use: %d items", len(snap.Page.Items))
+	}
+	if err := c.call("session.prompt", protocol.PromptParams{SessionID: id, Text: "x"}, nil); err == nil || err.Code != protocol.ErrorCodeSessionInUse {
+		t.Fatalf("prompt while in use: %v", err)
+	}
+}
+
+func TestImages(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	png, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+	send := func(text string, followUp bool) {
+		t.Helper()
+		var up protocol.UploadResult
+		c.must("upload.begin", protocol.UploadParams{Size: len(png), Mime: "image/png"}, &up)
+		frame := binary.BigEndian.AppendUint32([]byte{protocol.BinaryUpload}, up.UploadID)
+		if err := c.ws.Write(t.Context(), websocket.MessageBinary, append(frame, png...)); err != nil {
+			t.Fatal(err)
+		}
+		c.must("upload.finish", protocol.UploadFinishParams(up), nil)
+		c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: text, Uploads: []uint32{up.UploadID}, FollowUp: followUp}, nil)
+	}
+	send("look", false)
+	item := c.waitText(protocol.ItemKindUser, "look")
+	c.waitText(protocol.ItemKindAssistant, "echo: look")
+	c.waitStatus(protocol.SessionStatusIdle)
+	at := -1
+	for i, block := range item.Blocks {
+		if block.Type == protocol.BlockTypeImage {
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatalf("no image in %+v", item)
+	}
+	var blob protocol.BlobResult
+	c.must("blob.get", protocol.BlobParams{SessionID: id, Ref: item.Blocks[at].Ref}, &blob)
+	for len(c.binary) < blob.Size {
+		if _, err := c.read(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.HasPrefix(blob.Mime, "image/") {
+		t.Errorf("mime = %q", blob.Mime)
+	}
+	// Only images can be read by path.
+	if err := c.call("blob.get", protocol.BlobParams{SessionID: id, Path: "../agent/models.yml"}, nil); err == nil {
+		t.Error("read a file that is no image")
+	}
+
+	// A queued message taken back by an interruption keeps its image.
+	c.prompt(id, "slow: 100")
+	c.waitStatus(protocol.SessionStatusWorking)
+	// omp accepts a message before it is in the queue.
+	queue := func() {
+		t.Helper()
+		send("later", true)
+		c.wait("queue", func(ev protocol.SessionEvent) bool {
+			return ev.Type == protocol.SessionEventTypeState && len(ev.State.Queue.FollowUp) == 1
+		})
+	}
+	queue()
+	var dequeued protocol.DequeueResult
+	c.must("session.queue.remove", protocol.QueueParams{SessionID: id, Message: "later", Queue: "followUp"}, &dequeued)
+	if len(dequeued.Images) != 1 || dequeued.Images[0].Data == "" {
+		t.Errorf("dequeued %d images", len(dequeued.Images))
+	}
+	queue()
+	var aborted protocol.AbortResult
+	c.must("session.abort", protocol.SessionParams{SessionID: id}, &aborted)
+	if len(aborted.Restored) != 1 || len(aborted.Restored[0].Images) != 1 || aborted.Restored[0].Images[0].Data == "" {
+		t.Errorf("restored %d messages without their image", len(aborted.Restored))
+	}
+}
+
+func TestClearAndList(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "before")
+	c.waitText(protocol.ItemKindAssistant, "echo: before")
+	c.waitStatus(protocol.SessionStatusIdle)
+	c.prompt(id, "/clear")
+	c.prompt(id, "after")
+	c.waitText(protocol.ItemKindAssistant, "echo: after")
+	c.waitStatus(protocol.SessionStatusIdle)
+
+	page := c.subscribe(id, nil).Page
+	if page.Items[0].Kind != protocol.ItemKindClear || !page.HasMore {
+		t.Fatalf("page after /clear starts with %q, more=%v", page.Items[0].Kind, page.HasMore)
+	}
+	var older protocol.Page
+	c.must("session.history", protocol.HistoryParams{SessionID: id, Before: page.Items[0].ID}, &older)
+	if len(older.Items) != 2 || older.HasMore {
+		t.Fatalf("older page: %+v", older)
+	}
+
+	var list protocol.SessionList
+	c.must("sessions.watch", nil, &list)
+	// omp may shorten the directory, as /private/var to /var on macOS.
+	if len(list.Sessions) != 1 || list.Sessions[0].ID != id || !strings.HasSuffix(h.cwd, list.Sessions[0].Cwd) || !list.Sessions[0].Unread {
+		t.Fatalf("list: %+v", list)
+	}
+	update := func(p protocol.SessionUpdateParams, done func(protocol.SessionSummary) bool) {
+		t.Helper()
+		p.SessionID = id
+		c.must("sessions.update", p, nil)
+		for {
+			a, err := c.read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Event != "sessions" {
+				continue
+			}
+			var change protocol.SessionListChange
+			_ = json.Unmarshal(a.Data, &change)
+			if len(change.Upserts) == 1 && done(change.Upserts[0]) {
+				return
+			}
+		}
+	}
+	update(protocol.SessionUpdateParams{Read: ptr(true), Archived: ptr(true)}, func(s protocol.SessionSummary) bool { return s.Archived && !s.Unread })
+	update(protocol.SessionUpdateParams{Read: ptr(false)}, func(s protocol.SessionSummary) bool { return s.Unread })
+	update(protocol.SessionUpdateParams{Read: ptr(true)}, func(s protocol.SessionSummary) bool { return !s.Unread })
+}

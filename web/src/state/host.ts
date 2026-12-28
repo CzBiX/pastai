@@ -1,0 +1,371 @@
+import { createSignal, createStore, type Store } from "solid-js";
+import { Connection, RequestError } from "../lib/connection";
+import type {
+  Page,
+  PromptResult,
+  SessionEvent,
+  SessionList,
+  SessionListChange,
+  SessionParams,
+  SessionSummary,
+  Snapshot,
+  SubscribeResult,
+  Workspace,
+} from "../protocol.gen";
+import { hasArrived, holdUnsent, loadUnsent, storeUnsent, type Unsent, whenAbandoned } from "./outbox";
+import { applyEvent, applySnapshot, emptySession, prependPage, type SessionData } from "./session-data";
+import { showToast } from "./toast";
+
+/** A paired daemon as stored in this browser. */
+export interface HostRecord {
+  id: string;
+  name: string;
+  url: string;
+  credential: string;
+}
+
+export interface HostList {
+  /** False until the first list arrived. */
+  loaded: boolean;
+  workspaces: Workspace[];
+  sessions: Record<string, SessionSummary>;
+}
+
+/** One daemon: its connection, session list and the sessions open here. */
+export class Host {
+  readonly id: string;
+  readonly record: HostRecord;
+  readonly connection: Connection;
+  readonly list: Store<HostList>;
+  readonly #setList: (change: (list: HostList) => void) => void;
+  readonly #sessions = new Map<string, Session>();
+  /** Released while sending: dropped once that ended, unless opened again. */
+  readonly #released = new Set<string>();
+  readonly #onMoved: (from: Session, event: SessionEvent) => void;
+
+  constructor(record: HostRecord, onMoved: (from: Session, event: SessionEvent) => void) {
+    this.id = record.id;
+    this.record = record;
+    this.#onMoved = onMoved;
+    const [list, setList] = createStore<HostList>({ loaded: false, workspaces: [], sessions: {} });
+    this.list = list;
+    this.#setList = change =>
+      setList(draft => {
+        change(draft);
+      });
+    this.connection = new Connection(
+      record.url,
+      record.credential,
+      () => this.#online(),
+      (event, data) => this.#event(event, data),
+    );
+  }
+
+  request<T>(method: string, params?: object): Promise<T> {
+    return this.connection.request<T>(method, params);
+  }
+
+  /** The live state of a session. It stays subscribed until `release`. */
+  session(id: string): Session {
+    this.#released.delete(id);
+    let session = this.#sessions.get(id);
+    if (!session) {
+      session = new Session(this, id);
+      this.#sessions.set(id, session);
+      if (this.connection.status() === "online") void session.subscribe();
+    }
+    return session;
+  }
+
+  release(id: string): void {
+    const session = this.#sessions.get(id);
+    if (!session) return;
+    if (session.inFlight) {
+      this.#released.add(id);
+      void session.inFlight.then(() => {
+        if (this.#released.has(id)) this.release(id);
+      });
+      return;
+    }
+    this.#released.delete(id);
+    this.#sessions.delete(id);
+    session.dispose();
+    this.request("session.unsubscribe", { sessionId: id }).catch(() => {});
+  }
+
+  /** Starts a new session in a directory and returns its id. */
+  async create(cwd: string): Promise<string> {
+    return (await this.request<SessionParams>("session.create", { cwd })).sessionId;
+  }
+
+  close(): void {
+    this.connection.close();
+    for (const session of this.#sessions.values()) session.dispose();
+    this.#sessions.clear();
+  }
+
+  #online(): void {
+    this.request<SessionList>("sessions.watch").then(
+      ({ workspaces, sessions }) =>
+        this.#setList(list => {
+          list.loaded = true;
+          list.workspaces = workspaces;
+          list.sessions = Object.fromEntries(sessions.map(session => [session.id, session]));
+        }),
+      () => {},
+    );
+    for (const session of this.#sessions.values()) void session.subscribe();
+  }
+
+  #event(event: string, data: unknown): void {
+    if (event === "sessions") {
+      const change = data as SessionListChange;
+      this.#setList(list => {
+        if (change.workspaces) list.workspaces = change.workspaces;
+        for (const session of change.upserts ?? []) list.sessions[session.id] = session;
+        for (const id of change.removed ?? []) delete list.sessions[id];
+      });
+    } else if (event === "session") {
+      const change = data as SessionEvent;
+      const session = this.#sessions.get(change.sessionId);
+      if (session?.apply(change) && change.type === "moved") this.#onMoved(session, change);
+    }
+  }
+}
+
+/** An image chosen for the next message; uploaded when the message is sent. */
+export interface Attachment {
+  file: Blob;
+  name: string;
+  /** Object URL for the preview. */
+  url: string;
+}
+
+/** A message being sent: how many of its images are uploaded. */
+export interface Sending {
+  uploaded: number;
+  images: number;
+}
+
+const draftKey = (hostId: string, sessionId: string) => `pastai.draft.${hostId}.${sessionId}`;
+const unsentKey = (hostId: string, sessionId: string) => `pastai.unsent.${hostId}.${sessionId}`;
+
+export class Session {
+  readonly host: Host;
+  readonly id: string;
+  readonly data: Store<SessionData>;
+  /** Why the session could not be opened. */
+  readonly error: () => RequestError | undefined;
+  readonly draft: () => string;
+  readonly attachments: () => Attachment[];
+  readonly setAttachments: (attachments: Attachment[]) => void;
+  /** Set while a message is on its way; the next one has to wait, so they arrive in order. */
+  readonly sending: () => Sending | undefined;
+  readonly loadingMore: () => boolean;
+  readonly #setData: (change: (data: SessionData) => void) => void;
+  readonly #setError: (error: RequestError | undefined) => void;
+  readonly #setDraft: (draft: string) => void;
+  readonly #setSending: (sending: Sending | undefined) => void;
+  readonly #setLoadingMore: (loading: boolean) => void;
+  /** Plain copies: a signal shows a write only after the next flush. */
+  #cursorLost = false;
+  #isLoadingMore = false;
+  #subscribing = 0;
+  #disposed = false;
+  #checkedUnsent = false;
+  /** The send going on; never rejects. */
+  inFlight: Promise<unknown> | undefined;
+  readonly #images = new Map<string, Promise<string>>();
+
+  constructor(host: Host, id: string) {
+    this.host = host;
+    this.id = id;
+    const [data, setData] = createStore<SessionData>(emptySession());
+    this.data = data;
+    this.#setData = change =>
+      setData(draft => {
+        change(draft);
+      });
+    const [error, setError] = createSignal<RequestError>();
+    this.error = error;
+    this.#setError = value => setError(() => value);
+    const [draft, setDraft] = createSignal(localStorage.getItem(draftKey(host.id, id)) ?? "");
+    this.draft = draft;
+    this.#setDraft = value => setDraft(value);
+    const [attachments, setAttachments] = createSignal<Attachment[]>([]);
+    this.attachments = attachments;
+    this.setAttachments = value => setAttachments(value);
+    const [sending, setSending] = createSignal<Sending>();
+    this.sending = sending;
+    this.#setSending = value => setSending(value);
+    const [loadingMore, setLoadingMore] = createSignal(false);
+    this.loadingMore = loadingMore;
+    this.#setLoadingMore = value => setLoadingMore(value);
+  }
+
+  /** Calls `session.<method>` of this session. */
+  call<T = void>(method: string, params: object = {}): Promise<T> {
+    return this.host.request<T>(`session.${method}`, { sessionId: this.id, ...params });
+  }
+
+  /** Text of the composer; survives a reload. */
+  setDraft(text: string): void {
+    const key = draftKey(this.host.id, this.id);
+    if (text) localStorage.setItem(key, text);
+    else localStorage.removeItem(key);
+    this.#setDraft(text);
+  }
+
+  /** Puts text and images in front of the draft, which may have grown meanwhile. */
+  prepend(texts: string[], attachments: Attachment[] = []): void {
+    this.setDraft([...texts, this.draft()].filter(text => text.trim()).join("\n\n"));
+    if (attachments.length > 0) this.setAttachments([...attachments, ...this.attachments()]);
+  }
+
+  /** Sends the draft and its images; what fails comes back. Resolves to the session a command opened. */
+  async send(followUp: boolean): Promise<string | undefined> {
+    if (this.inFlight) return undefined;
+    const sending = this.#send(followUp);
+    this.inFlight = sending;
+    holdUnsent(unsentKey(this.host.id, this.id), sending);
+    const sessionId = await sending;
+    this.inFlight = undefined;
+    return sessionId;
+  }
+
+  async #send(followUp: boolean): Promise<string | undefined> {
+    const key = unsentKey(this.host.id, this.id);
+    const text = this.draft();
+    const attachments = this.attachments();
+    const unsent: Unsent = { text, images: attachments.length, after: this.data.items.at(-1)?.id, prompted: false };
+    storeUnsent(key, unsent);
+    this.setDraft("");
+    this.setAttachments([]);
+    const uploads: number[] = [];
+    try {
+      this.#setSending({ uploaded: 0, images: attachments.length });
+      for (const { file } of attachments) {
+        uploads.push(await this.host.connection.upload(file));
+        this.#setSending({ uploaded: uploads.length, images: attachments.length });
+      }
+      unsent.prompted = true;
+      storeUnsent(key, unsent);
+      const { sessionId } = await this.call<PromptResult>("prompt", { text, uploads, followUp });
+      for (const { url } of attachments) URL.revokeObjectURL(url);
+      return sessionId;
+    } catch (error) {
+      this.prepend([text], attachments);
+      const code = error instanceof RequestError ? error.code : undefined;
+      if (code === "disconnected") {
+        showToast(
+          "warning",
+          unsent.prompted
+            ? "Connection lost; the message may or may not have been sent. Check the conversation before sending it again."
+            : "Image upload interrupted; the message was not sent.",
+        );
+      } else {
+        for (const uploadId of uploads) this.host.request("upload.drop", { uploadId }).catch(() => {});
+        // An unavailable model has its own banner.
+        if (code !== "model_unavailable") showToast("error", (error as Error).message);
+      }
+      return undefined;
+    } finally {
+      localStorage.removeItem(key);
+      this.#setSending(undefined);
+    }
+  }
+
+  /** Brings back a message whose page was closed before the daemon confirmed it. */
+  #recoverUnsent(snapshot: Snapshot): void {
+    if (this.#checkedUnsent) return;
+    this.#checkedUnsent = true;
+    const key = unsentKey(this.host.id, this.id);
+    if (localStorage.getItem(key) === null) return;
+    whenAbandoned(key, () => {
+      const unsent = loadUnsent(key);
+      if (!unsent || this.inFlight) return;
+      if (!hasArrived(unsent, snapshot)) {
+        this.prepend([unsent.text]);
+        const outcome = unsent.prompted
+          ? "Your last message may or may not have been sent, so it is back in the input box. Check the conversation before sending it again."
+          : "Your last message was not sent. It is back in the input box.";
+        showToast("warning", unsent.images > 0 ? `${outcome} Add its images again.` : outcome);
+      }
+      localStorage.removeItem(key);
+    });
+  }
+
+  async subscribe(): Promise<void> {
+    const attempt = ++this.#subscribing;
+    const { cursor } = this.data;
+    try {
+      const { snapshot } = await this.call<SubscribeResult>("subscribe", {
+        cursor: cursor && !this.#cursorLost ? { epoch: cursor.epoch, seq: cursor.seq } : undefined,
+      });
+      if (attempt !== this.#subscribing || this.#disposed) return;
+      this.#setError(undefined);
+      if (snapshot) {
+        this.#cursorLost = false;
+        this.#recoverUnsent(snapshot);
+        this.#setData(data => applySnapshot(data, snapshot));
+      }
+    } catch (error) {
+      if (attempt !== this.#subscribing || this.#disposed) return;
+      if (error instanceof RequestError && error.code !== "disconnected") this.#setError(error);
+    }
+  }
+
+  /** Applies an event; false when it was dropped because a new snapshot is on its way. */
+  apply(event: SessionEvent): boolean {
+    if (this.#cursorLost) return false;
+    if (event.type === "notice" && event.notice) showToast(event.notice.level, event.notice.text, event.notice.url);
+    if (event.type === "editor_text") this.setDraft(event.text ?? "");
+    this.#setData(data => {
+      if (!applyEvent(data, event)) this.#cursorLost = true;
+    });
+    if (this.#cursorLost) void this.subscribe();
+    return true;
+  }
+
+  /** Loads the page before the oldest item. */
+  async loadMore(): Promise<void> {
+    const before = this.data.items[0]?.id;
+    if (this.#isLoadingMore || !this.data.hasMore || !before) return;
+    this.#isLoadingMore = true;
+    this.#setLoadingMore(true);
+    try {
+      const page = await this.call<Page>("history", { before });
+      this.#setData(data => {
+        if (data.items[0]?.id === before) prependPage(data, page);
+      });
+    } catch (error) {
+      if (!(error instanceof RequestError && error.code === "disconnected"))
+        showToast("error", (error as Error).message);
+    } finally {
+      this.#isLoadingMore = false;
+      this.#setLoadingMore(false);
+    }
+  }
+
+  /** Object URL of an image block (`ref`) or of an image file a form shows (`path`). */
+  image(source: { ref: string } | { path: string }): Promise<string> {
+    const key = "ref" in source ? `ref:${source.ref}` : `path:${source.path}`;
+    let url = this.#images.get(key);
+    if (!url) {
+      url = this.host.connection.blob({ sessionId: this.id, ...source }).then(blob => URL.createObjectURL(blob));
+      this.#images.set(key, url);
+      url.catch(() => this.#images.delete(key));
+    }
+    return url;
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    for (const image of this.#images.values())
+      image.then(
+        url => URL.revokeObjectURL(url),
+        () => {},
+      );
+    for (const attachment of this.attachments()) URL.revokeObjectURL(attachment.url);
+  }
+}

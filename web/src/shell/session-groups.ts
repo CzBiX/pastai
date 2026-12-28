@@ -1,0 +1,76 @@
+import { snapshot, untrack } from "solid-js";
+import type { SessionSummary, Workspace } from "../protocol.gen";
+import type { Host } from "../state/host";
+
+/** The sessions as plain objects. A change replaces the whole summary, so tracking its fields would only cost. */
+export function listSessions(host: Host): SessionSummary[] {
+  const sessions = Object.values(host.list.sessions);
+  return untrack(() => sessions.map(session => snapshot(session)));
+}
+
+export interface WorkspaceSessions {
+  path: string;
+  added: boolean;
+  /** Unordered: sorted only where shown. */
+  sessions: SessionSummary[];
+}
+
+export interface SessionGroups {
+  /** Waits for the user, or ended since they last looked. */
+  pending: SessionSummary[];
+  working: SessionSummary[];
+  /** The other sessions by directory. */
+  workspaces: WorkspaceSessions[];
+}
+
+export interface SessionFilter {
+  query: string;
+  archived: boolean;
+}
+
+export function groupSessions(
+  workspaces: readonly Workspace[],
+  sessions: readonly SessionSummary[],
+  filter: SessionFilter,
+): SessionGroups {
+  const terms = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (text: string) => {
+    const lower = text.toLowerCase();
+    return terms.every(term => lower.includes(term));
+  };
+  const pending: SessionSummary[] = [];
+  const working: SessionSummary[] = [];
+  const groups = new Map<string, WorkspaceSessions>();
+  for (const { path, added } of workspaces) groups.set(path, { path, added: added === true, sessions: [] });
+  /** Directories to show although their sessions are all listed above. */
+  const used = new Set<string>();
+
+  for (const session of sessions) {
+    if (session.archived && !filter.archived) continue;
+    if (terms.length > 0 && !matches(`${session.title}\n${session.preview}\n${session.cwd}`)) continue;
+    const { cwd, status } = session;
+    if (status === "working" || status === "starting") working.push(session);
+    else if (status === "needs_input" || session.unread) pending.push(session);
+    else {
+      const group = groups.get(cwd);
+      if (group) group.sessions.push(session);
+      else groups.set(cwd, { path: cwd, added: false, sessions: [session] });
+      continue;
+    }
+    if (terms.length === 0) used.add(cwd);
+  }
+  return {
+    pending,
+    working,
+    workspaces: [...groups.values()].filter(
+      group => group.sessions.length > 0 || used.has(group.path) || (group.added && matches(group.path)),
+    ),
+  };
+}
+
+/** Pinned first, then newest. */
+export function sortSessions(sessions: readonly SessionSummary[]): SessionSummary[] {
+  return sessions.toSorted(
+    (a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.modifiedAt - a.modifiedAt,
+  );
+}

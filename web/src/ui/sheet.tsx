@@ -1,0 +1,73 @@
+import { Dialog } from "@kobalte/core/dialog";
+import { Drawer } from "@kobalte/core/drawer";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
+import { isMobile } from "../state/ui";
+import { IconButton } from "./button";
+
+interface SheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  /** Extra classes of the panel, e.g. a width. */
+  class?: string;
+  children: JSX.Element;
+}
+
+const OVERLAY = "fixed inset-0 z-40 bg-black/50";
+
+/** A modal: a centered dialog on a PC, a bottom sheet that can be dragged away on a phone. */
+export function Sheet(props: SheetProps) {
+  return (
+    <Show
+      when={isMobile()}
+      fallback={
+        <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+          <Dialog.Portal>
+            <Dialog.Overlay class={OVERLAY} />
+            <div class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-6">
+              <Dialog.Content
+                class={[
+                  "pointer-events-auto flex max-h-full w-[480px] max-w-full flex-col rounded-xl border border-line bg-raised shadow-xl outline-none",
+                  props.class,
+                ]}
+              >
+                <header class="flex items-center gap-2 px-4 pt-3 pb-2">
+                  <Dialog.Title class="min-w-0 flex-1 truncate text-base font-medium">{props.title}</Dialog.Title>
+                  <IconButton icon="icon-[carbon--close]" label="Close" onClick={() => props.onOpenChange(false)} />
+                </header>
+                <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{props.children}</div>
+              </Dialog.Content>
+            </div>
+          </Dialog.Portal>
+        </Dialog>
+      }
+    >
+      <Drawer open={props.open} onOpenChange={props.onOpenChange} side="bottom">
+        <Drawer.Portal>
+          <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} />
+          <Drawer.Content class="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-xl bg-raised pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200">
+            <div class="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-control-strong" />
+            <Drawer.Title class="shrink-0 truncate px-4 py-2 text-base font-medium">{props.title}</Drawer.Title>
+            <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{props.children}</div>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer>
+    </Show>
+  );
+}
+
+/** A panel sliding in from the left of a phone's screen. */
+export function SideDrawer(props: Omit<SheetProps, "class">) {
+  return (
+    <Drawer open={props.open} onOpenChange={props.onOpenChange} side="left">
+      <Drawer.Portal>
+        <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} />
+        <Drawer.Content class="fixed inset-y-0 left-0 z-50 flex w-[min(320px,85vw)] flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200">
+          <Drawer.Title class="sr-only">{props.title}</Drawer.Title>
+          {props.children}
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer>
+  );
+}

@@ -1,0 +1,238 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+
+	"pastai/internal/protocol"
+)
+
+// serve answers one request. Requests that change a session keep running when
+// the client disconnects: the prompt was sent.
+func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
+	h := c.server.cfg.Hub
+	ctx = context.WithoutCancel(ctx)
+	switch frame.Method {
+	case "ping":
+		c.reply(frame.ID, struct{}{})
+	case "devices.list":
+		handle(c, frame, func(struct{}) (any, error) { return c.server.devices(c.device.ID) })
+	case "devices.revoke":
+		handle(c, frame, func(p protocol.DeviceParams) (any, error) { return nil, c.server.revoke(p.DeviceID) })
+	case "sessions.watch":
+		h.Watch(c, func(list protocol.SessionList) { c.reply(frame.ID, list) })
+	case "sessions.update":
+		handle(c, frame, func(p protocol.SessionUpdateParams) (any, error) { return nil, h.Update(p) })
+	case "workspaces.add":
+		handle(c, frame, func(p protocol.WorkspaceParams) (any, error) { return nil, h.AddWorkspace(p.Path) })
+	case "workspaces.remove":
+		handle(c, frame, func(p protocol.WorkspaceParams) (any, error) { return nil, h.RemoveWorkspace(p.Path) })
+	case "dirs.list":
+		handle(c, frame, func(p protocol.DirListParams) (any, error) {
+			return protocol.DirListResult{Dirs: h.ListDirs(p.Prefix)}, nil
+		})
+	case "session.create":
+		handle(c, frame, func(p protocol.CreateParams) (any, error) {
+			id, err := h.Create(ctx, p.Cwd)
+			return protocol.SessionParams{SessionID: id}, err
+		})
+	case "session.subscribe":
+		p, ok := decode[protocol.SubscribeParams](c, frame)
+		if !ok {
+			return
+		}
+		s, err := h.Session(p.SessionID)
+		if err == nil {
+			err = s.Subscribe(c, p.Cursor, func(result protocol.SubscribeResult) { c.reply(frame.ID, result) })
+		}
+		if err != nil {
+			c.fail(frame.ID, err)
+		}
+	case "session.unsubscribe":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err == nil {
+				s.Unsubscribe(c)
+			}
+			return nil, nil
+		})
+	case "session.history":
+		handle(c, frame, func(p protocol.HistoryParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.History(p.Before, p.Limit), nil
+		})
+	case "session.item":
+		handle(c, frame, func(p protocol.ItemParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.Item(p.ItemID)
+		})
+	case "session.prompt":
+		handle(c, frame, func(p protocol.PromptParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			images, err := c.images(p.Uploads)
+			if err != nil {
+				return nil, err
+			}
+			result, err := s.Prompt(ctx, p, images)
+			if err == nil {
+				c.dropUploads(p.Uploads)
+			}
+			return result, err
+		})
+	case "session.resume":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.Resume(ctx)
+		})
+	case "session.abort":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.Abort(ctx)
+		})
+	case "session.answer":
+		handle(c, frame, func(p protocol.AnswerParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.Answer(p)
+		})
+	case "session.queue.remove":
+		handle(c, frame, func(p protocol.QueueParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.RemoveQueued(ctx, p)
+		})
+	case "session.queue.promote":
+		handle(c, frame, func(p protocol.QueueParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.PromoteQueued(ctx, p)
+		})
+	case "session.models":
+		handle(c, frame, func(p protocol.ModelsParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.Models(ctx, p.Query)
+		})
+	case "session.setModel":
+		handle(c, frame, func(p protocol.SetModelParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.SetModel(ctx, p)
+		})
+	case "session.setThinking":
+		handle(c, frame, func(p protocol.SetThinkingParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.SetThinking(ctx, p.Level)
+		})
+	case "session.commands":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.Commands(ctx)
+		})
+	case "session.rename":
+		handle(c, frame, func(p protocol.RenameParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.Rename(ctx, p.Title)
+		})
+	case "session.fork":
+		handle(c, frame, func(p protocol.ForkParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.Fork(ctx, p.EntryID)
+		})
+	case "upload.begin":
+		handle(c, frame, func(p protocol.UploadParams) (any, error) { return c.beginUpload(p) })
+	case "upload.finish":
+		handle(c, frame, func(p protocol.UploadFinishParams) (any, error) { return nil, c.finishUpload(p.UploadID) })
+	case "upload.drop":
+		handle(c, frame, func(p protocol.UploadFinishParams) (any, error) {
+			c.dropUploads([]uint32{p.UploadID})
+			return nil, nil
+		})
+	case "blob.get":
+		p, ok := decode[protocol.BlobParams](c, frame)
+		if !ok {
+			return
+		}
+		s, err := h.Session(p.SessionID)
+		if err != nil {
+			c.fail(frame.ID, err)
+			return
+		}
+		data, mime, err := s.Image(p)
+		if err != nil {
+			c.fail(frame.ID, err)
+			return
+		}
+		c.reply(frame.ID, protocol.BlobResult{Size: len(data), Mime: mime})
+		c.mu.Lock()
+		c.bulk = append(c.bulk, download{id: uint32(frame.ID), data: data})
+		c.mu.Unlock()
+		c.signal()
+	default:
+		c.fail(frame.ID, &protocol.Error{Code: protocol.ErrorCodeBadRequest, Message: "Unknown method: " + frame.Method})
+	}
+}
+
+func decode[P any](c *conn, frame protocol.ClientFrame) (P, bool) {
+	var params P
+	if len(frame.Params) > 0 {
+		if err := json.Unmarshal(frame.Params, &params); err != nil {
+			c.fail(frame.ID, &protocol.Error{Code: protocol.ErrorCodeBadRequest, Message: "Invalid parameters: " + err.Error()})
+			return params, false
+		}
+	}
+	return params, true
+}
+
+func handle[P any](c *conn, frame protocol.ClientFrame, method func(P) (any, error)) {
+	params, ok := decode[P](c, frame)
+	if !ok {
+		return
+	}
+	result, err := method(params)
+	if err != nil {
+		c.fail(frame.ID, err)
+		return
+	}
+	if result == nil {
+		result = struct{}{}
+	}
+	c.reply(frame.ID, result)
+}

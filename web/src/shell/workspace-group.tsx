@@ -1,0 +1,86 @@
+import { createMemo, createSignal, Show } from "solid-js";
+import type { Host } from "../state/host";
+import { attempt } from "../state/toast";
+import { IconButton } from "../ui/button";
+import { Menu } from "../ui/menu";
+import { Spinner } from "../ui/spinner";
+import { sortSessions, type WorkspaceSessions } from "./session-groups";
+import { SessionList } from "./session-row";
+import { changeSidebar, sidebar, startSession } from "./sidebar-state";
+import { baseName, parentPath, shortPath } from "./text";
+
+/** A workspace and its sessions. While searching it is always unfolded. */
+export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; searching: boolean }) {
+  const [starting, setStarting] = createSignal(false);
+  const key = () => `${props.host.id}:${props.group.path}`;
+  const open = () => props.searching || !sidebar.folded[key()];
+  const sessions = createMemo(() => (open() ? sortSessions(props.group.sessions) : []));
+  const start = async () => {
+    setStarting(true);
+    await attempt(startSession(props.host, props.group.path));
+    setStarting(false);
+  };
+  return (
+    <section class="mt-3" aria-label={baseName(props.group.path)}>
+      <div class="flex items-center">
+        <button
+          type="button"
+          class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-control touch:h-11"
+          aria-expanded={open() ? "true" : "false"}
+          title={props.group.path}
+          onClick={() =>
+            changeSidebar(state => {
+              if (state.folded[key()]) delete state.folded[key()];
+              else state.folded[key()] = true;
+            })
+          }
+        >
+          <span
+            class={[
+              "icon-[carbon--chevron-right] size-4 shrink-0 text-muted transition-transform",
+              { "rotate-90": open() },
+            ]}
+            aria-hidden="true"
+          />
+          <span class="max-w-[70%] shrink-0 truncate font-medium">{baseName(props.group.path)}</span>
+          <span class="min-w-0 truncate text-xs text-muted">
+            {shortPath(parentPath(props.group.path), props.host.connection.hello()?.homeDir)}
+          </span>
+        </button>
+        <Show when={props.group.added}>
+          <Menu
+            label="Workspace actions"
+            class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
+            items={[
+              {
+                label: "Remove workspace",
+                description: "Keeps the directory and its sessions",
+                icon: "icon-[carbon--subtract-alt]",
+                onSelect: () => void attempt(props.host.request("workspaces.remove", { path: props.group.path })),
+              },
+            ]}
+          >
+            <span class="icon-[carbon--overflow-menu-horizontal] size-4" aria-hidden="true" />
+          </Menu>
+        </Show>
+        <Show when={props.group.path}>
+          <Show
+            when={!starting()}
+            fallback={
+              <span class="flex size-7 items-center justify-center touch:size-11">
+                <Spinner />
+              </span>
+            }
+          >
+            <IconButton
+              icon="icon-[carbon--add]"
+              label={`New session in ${baseName(props.group.path)}`}
+              onClick={() => void start()}
+            />
+          </Show>
+        </Show>
+      </div>
+      <SessionList host={props.host} sessions={sessions()} first={props.searching ? 20 : 5} />
+    </section>
+  );
+}

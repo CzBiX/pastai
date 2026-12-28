@@ -1,0 +1,637 @@
+// Package protocol defines the WebSocket protocol between the daemon and its
+// clients. web/src/protocol.gen.ts is generated from it (`just generate`).
+//
+// Text frames carry JSON: a client sends ClientFrame, the server answers with a
+// ServerFrame of the same id and pushes ServerFrames with an event name. The
+// first client frame must be "auth" or "pair".
+//
+// Binary frames carry attachment bytes: one kind byte, a big-endian uint32
+// transfer id, then the data (see BinaryUpload and BinaryDownload).
+package protocol
+
+import "encoding/json"
+
+// Version is the protocol version exchanged in the handshake.
+const Version = 1
+
+const (
+	// BinaryUpload is a client chunk of the upload whose id upload.begin returned.
+	BinaryUpload = 1
+	// BinaryDownload is a server chunk of the blob.get request with that id.
+	BinaryDownload = 2
+	// ChunkSize is the largest payload of one binary frame.
+	ChunkSize = 64 * 1024
+	// MaxUpload bounds one uploaded attachment.
+	MaxUpload = 20 * 1024 * 1024
+)
+
+type ClientFrame struct {
+	ID     int64           `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params,omitempty" tstype:"unknown"`
+}
+
+type ServerFrame struct {
+	ID     int64  `json:"id,omitempty"`
+	Result any    `json:"result,omitempty" tstype:"unknown"`
+	Error  *Error `json:"error,omitempty"`
+	Event  string `json:"event,omitempty"`
+	Data   any    `json:"data,omitempty" tstype:"unknown"`
+}
+
+// ErrorCode is the machine-readable reason of a failed request.
+type ErrorCode string
+
+const (
+	ErrorCodeUnauthorized     ErrorCode = "unauthorized"
+	ErrorCodeVersion          ErrorCode = "unsupported_version"
+	ErrorCodeBadRequest       ErrorCode = "bad_request"
+	ErrorCodeNotFound         ErrorCode = "not_found"
+	ErrorCodeInternal         ErrorCode = "internal"
+	ErrorCodeSessionInUse     ErrorCode = "session_in_use"
+	ErrorCodeSessionBusy      ErrorCode = "session_busy"
+	ErrorCodeModelUnavailable ErrorCode = "model_unavailable"
+	ErrorCodeAlreadyHandled   ErrorCode = "already_handled"
+)
+
+type Error struct {
+	Code    ErrorCode `json:"code"`
+	Message string    `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// Handshake.
+
+type AuthParams struct {
+	ProtocolVersion int    `json:"protocolVersion"`
+	Credential      string `json:"credential"`
+}
+
+type PairParams struct {
+	ProtocolVersion int    `json:"protocolVersion"`
+	Token           string `json:"token"`
+	DeviceName      string `json:"deviceName"`
+}
+
+// Hello answers auth and pair.
+type Hello struct {
+	ProtocolVersion int      `json:"protocolVersion"`
+	Capabilities    []string `json:"capabilities"`
+	DaemonVersion   string   `json:"daemonVersion"`
+	HostID          string   `json:"hostId"`
+	HostName        string   `json:"hostName"`
+	HomeDir         string   `json:"homeDir"`
+	DeviceID        string   `json:"deviceId"`
+	// Credential is set once, in the answer to pair.
+	Credential string `json:"credential,omitempty"`
+}
+
+type Device struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	CreatedAt  int64  `json:"createdAt"`
+	LastSeenAt int64  `json:"lastSeenAt"`
+	Current    bool   `json:"current"`
+	Online     bool   `json:"online"`
+}
+
+type DeviceParams struct {
+	DeviceID string `json:"deviceId"`
+}
+
+// Session list.
+
+// SessionStatus is what a session is doing, or how its last turn ended.
+type SessionStatus string
+
+const (
+	SessionStatusIdle SessionStatus = "idle"
+	// SessionStatusStarting: the omp process is being started.
+	SessionStatusStarting SessionStatus = "starting"
+	SessionStatusWorking  SessionStatus = "working"
+	// SessionStatusNeedsInput: an approval, form or other question waits for an answer.
+	SessionStatusNeedsInput SessionStatus = "needs_input"
+	// SessionStatusInterrupted: the last turn was cut off and can be continued.
+	SessionStatusInterrupted SessionStatus = "interrupted"
+	// SessionStatusAborted: the user stopped the last turn.
+	SessionStatusAborted SessionStatus = "aborted"
+	SessionStatusError   SessionStatus = "error"
+)
+
+type SessionSummary struct {
+	ID    string `json:"id"`
+	Cwd   string `json:"cwd"`
+	Title string `json:"title"`
+	// Preview is the start of the first message, shown while there is no title.
+	Preview    string        `json:"preview"`
+	CreatedAt  int64         `json:"createdAt"`
+	ModifiedAt int64         `json:"modifiedAt"`
+	Status     SessionStatus `json:"status"`
+	Pinned     bool          `json:"pinned,omitempty"`
+	Unread     bool          `json:"unread,omitempty"`
+	Archived   bool          `json:"archived,omitempty"`
+	// Folded counts older copies of the same conversation this row stands for.
+	Folded int `json:"folded,omitempty"`
+	// Unsupported: the file has a session version this daemon cannot read.
+	Unsupported bool `json:"unsupported,omitempty"`
+}
+
+type Workspace struct {
+	Path string `json:"path"`
+	// Added: the user added it; otherwise it exists because sessions ran there.
+	Added bool `json:"added,omitempty"`
+}
+
+type SessionList struct {
+	Workspaces []Workspace      `json:"workspaces"`
+	Sessions   []SessionSummary `json:"sessions"`
+}
+
+// SessionListChange is the data of the "sessions" event.
+type SessionListChange struct {
+	// Workspaces is the whole new list, absent when unchanged.
+	Workspaces []Workspace      `json:"workspaces,omitzero"`
+	Upserts    []SessionSummary `json:"upserts,omitempty"`
+	Removed    []string         `json:"removed,omitempty"`
+}
+
+type SessionUpdateParams struct {
+	SessionID string `json:"sessionId"`
+	Read      *bool  `json:"read,omitempty"`
+	Archived  *bool  `json:"archived,omitempty"`
+}
+
+type WorkspaceParams struct {
+	Path string `json:"path"`
+}
+
+type DirListParams struct {
+	// Prefix is a path being typed; "~" expands to the home directory.
+	Prefix string `json:"prefix"`
+}
+
+type DirListResult struct {
+	Dirs []string `json:"dirs"`
+}
+
+// Transcript.
+
+type ItemKind string
+
+const (
+	ItemKindUser      ItemKind = "user"
+	ItemKindAssistant ItemKind = "assistant"
+	// ItemKindToolResult answers the tool block with the same toolCallId.
+	ItemKindToolResult ItemKind = "tool_result"
+	// ItemKindShell is a command the user ran themselves.
+	ItemKindShell ItemKind = "shell"
+	// ItemKindFiles lists files attached with @mentions.
+	ItemKindFiles ItemKind = "files"
+	// ItemKindCustom is a visible message added by omp or an extension.
+	ItemKindCustom ItemKind = "custom"
+	// ItemKindContinue marks where an interrupted turn was continued.
+	ItemKindContinue      ItemKind = "continue"
+	ItemKindCompaction    ItemKind = "compaction"
+	ItemKindBranchSummary ItemKind = "branch_summary"
+	// ItemKindClear marks a /clear; earlier items are collapsed.
+	ItemKindClear ItemKind = "clear"
+)
+
+// Item is one transcript entry as the UI shows it.
+type Item struct {
+	// ID is the omp entry id.
+	ID     string   `json:"id"`
+	Kind   ItemKind `json:"kind"`
+	Time   int64    `json:"time"`
+	Blocks []Block  `json:"blocks,omitempty"`
+
+	// Assistant messages.
+	Model      string `json:"model,omitempty"`
+	StopReason string `json:"stopReason,omitempty"`
+	Error      string `json:"error,omitempty"`
+
+	// Tool results.
+	ToolCallID string `json:"toolCallId,omitempty"`
+	ToolName   string `json:"toolName,omitempty"`
+	IsError    bool   `json:"isError,omitempty"`
+	// Diff is omp's line-numbered diff of an edit.
+	Diff string `json:"diff,omitempty"`
+	// DiffTruncated: session.item returns the rest of Diff.
+	DiffTruncated bool `json:"diffTruncated,omitempty"`
+
+	// Label is the command of a shell item or the custom type of a custom one.
+	Label    string `json:"label,omitempty"`
+	ExitCode *int   `json:"exitCode,omitempty"`
+	// TokensBefore and TokensAfter describe a compaction.
+	TokensBefore int64 `json:"tokensBefore,omitempty"`
+	TokensAfter  int64 `json:"tokensAfter,omitempty"`
+}
+
+type BlockType string
+
+const (
+	BlockTypeText     BlockType = "text"
+	BlockTypeThinking BlockType = "thinking"
+	BlockTypeImage    BlockType = "image"
+	BlockTypeTool     BlockType = "tool"
+)
+
+type Block struct {
+	Type BlockType `json:"type"`
+	Text string    `json:"text,omitempty"`
+	// Truncated is the full length of Text or Args when it was cut; session.item returns the rest.
+	Truncated int `json:"truncated,omitempty"`
+
+	// Images: Ref is passed to blob.get.
+	Ref  string `json:"ref,omitempty"`
+	Mime string `json:"mime,omitempty"`
+
+	// Tool calls. Args is the arguments object; while the call
+	// is still streaming it is absent and Text holds the partial JSON.
+	ToolCallID string          `json:"toolCallId,omitempty"`
+	ToolName   string          `json:"toolName,omitempty"`
+	Intent     string          `json:"intent,omitempty"`
+	Args       json.RawMessage `json:"args,omitempty" tstype:"{ [key: string]: unknown }"`
+}
+
+// Live is the assistant message being streamed.
+type Live struct {
+	ID     string  `json:"id"`
+	Time   int64   `json:"time"`
+	Blocks []Block `json:"blocks"`
+}
+
+// ToolRun is a tool call being executed.
+type ToolRun struct {
+	ToolCallID string `json:"toolCallId"`
+	ToolName   string `json:"toolName"`
+	StartedAt  int64  `json:"startedAt"`
+	// Text is the end of the output so far.
+	Text string `json:"text,omitempty"`
+}
+
+type RequestKind string
+
+const (
+	RequestKindSelect  RequestKind = "select"
+	RequestKindConfirm RequestKind = "confirm"
+	RequestKindInput   RequestKind = "input"
+	RequestKindEditor  RequestKind = "editor"
+	RequestKindForm    RequestKind = "form"
+)
+
+type RequestOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+	Checked     bool   `json:"checked,omitempty"`
+	// Marked options are choices; unmarked ones after them are actions.
+	Marked bool `json:"marked,omitempty"`
+}
+
+// Request is a question omp waits on.
+type Request struct {
+	ID    string      `json:"id"`
+	Kind  RequestKind `json:"kind"`
+	Title string      `json:"title,omitempty"`
+	// Approval: the select asks for a permission.
+	Approval   bool            `json:"approval,omitempty"`
+	ToolCallID string          `json:"toolCallId,omitempty"`
+	Options    []RequestOption `json:"options,omitempty"`
+	Marker     string          `json:"marker,omitempty" tstype:"'radio' | 'checkbox'"`
+	Initial    int             `json:"initial,omitempty"`
+	// Plan is the text of the plan a plan approval asks about.
+	Plan        string `json:"plan,omitempty"`
+	Message     string `json:"message,omitempty"`
+	Placeholder string `json:"placeholder,omitempty"`
+	Prefill     string `json:"prefill,omitempty"`
+	Secret      bool   `json:"secret,omitempty"`
+	HTML        string `json:"html,omitempty"`
+	// ExpiresAt is when omp stops waiting, 0 when it waits forever.
+	ExpiresAt int64 `json:"expiresAt,omitempty"`
+}
+
+type ModelRef struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+}
+
+type Queue struct {
+	Steering []string `json:"steering"`
+	FollowUp []string `json:"followUp"`
+	// LiveSteered counts leading Steering entries the agent already took.
+	LiveSteered int `json:"liveSteered,omitempty"`
+}
+
+type TodoTask struct {
+	Content string `json:"content"`
+	Status  string `json:"status" tstype:"'pending' | 'in_progress' | 'completed' | 'abandoned'"`
+}
+
+type TodoPhase struct {
+	Name  string     `json:"name"`
+	Tasks []TodoTask `json:"tasks"`
+}
+
+type ContextUsage struct {
+	Tokens int64 `json:"tokens"`
+	// Window is 0 when unknown.
+	Window int64 `json:"window,omitempty"`
+}
+
+type SessionState struct {
+	Title  string        `json:"title"`
+	Cwd    string        `json:"cwd"`
+	Status SessionStatus `json:"status"`
+	// Running: the session has an omp process.
+	Running bool `json:"running,omitempty"`
+	// HeldElsewhere: another omp process owns the session, so it is read-only here.
+	HeldElsewhere bool `json:"heldElsewhere,omitempty"`
+	// ModelMissing: the session's model is unavailable; pick another to open it.
+	ModelMissing   string        `json:"modelMissing,omitempty"`
+	Model          *ModelRef     `json:"model,omitempty"`
+	Thinking       string        `json:"thinking,omitempty"`
+	ThinkingLevels []string      `json:"thinkingLevels,omitempty"`
+	PlanMode       bool          `json:"planMode,omitempty"`
+	Queue          Queue         `json:"queue"`
+	Todo           []TodoPhase   `json:"todo,omitempty"`
+	Context        *ContextUsage `json:"context,omitempty"`
+	// Activity names a wait other than the model: a compaction or a retry.
+	Activity string `json:"activity,omitempty"`
+}
+
+// Cursor is a position in a session's event stream. Epoch changes when the
+// daemon restarts or drops the session from memory.
+type Cursor struct {
+	Epoch string `json:"epoch"`
+	Seq   int64  `json:"seq"`
+}
+
+// Page is a run of transcript items, oldest first.
+type Page struct {
+	Items   []Item `json:"items"`
+	HasMore bool   `json:"hasMore"`
+}
+
+// Snapshot is everything a client needs to show a session; events after its
+// cursor continue from it without a gap.
+type Snapshot struct {
+	Cursor   Cursor       `json:"cursor"`
+	Page     Page         `json:"page"`
+	State    SessionState `json:"state"`
+	Live     *Live        `json:"live,omitempty"`
+	Tools    []ToolRun    `json:"tools,omitempty"`
+	Requests []Request    `json:"requests,omitempty"`
+}
+
+type SubscribeParams struct {
+	SessionID string `json:"sessionId"`
+	// Cursor resumes after the last event the client applied.
+	Cursor *Cursor `json:"cursor,omitempty"`
+}
+
+type SubscribeResult struct {
+	// Snapshot is absent when the missed events follow instead.
+	Snapshot *Snapshot `json:"snapshot,omitempty"`
+}
+
+type SessionEventType string
+
+const (
+	// SessionEventTypeItems appends items to the transcript.
+	SessionEventTypeItems SessionEventType = "items"
+	// SessionEventTypeReset replaces the transcript with page.
+	SessionEventTypeReset SessionEventType = "reset"
+	// SessionEventTypeLive starts, replaces or (live absent) ends the streamed message.
+	SessionEventTypeLive SessionEventType = "live"
+	// SessionEventTypeBlock sets one block of the streamed message.
+	SessionEventTypeBlock SessionEventType = "block"
+	// SessionEventTypeDelta appends text to one block of the streamed message.
+	SessionEventTypeDelta   SessionEventType = "delta"
+	SessionEventTypeTool    SessionEventType = "tool"
+	SessionEventTypeToolEnd SessionEventType = "tool_end"
+	SessionEventTypeState   SessionEventType = "state"
+	SessionEventTypeRequest SessionEventType = "request"
+	// SessionEventTypeRequestDone withdraws a request: it was answered or omp gave up on it.
+	SessionEventTypeRequestDone SessionEventType = "request_done"
+	SessionEventTypeNotice      SessionEventType = "notice"
+	// SessionEventTypeEditorText puts text into the composer.
+	SessionEventTypeEditorText SessionEventType = "editor_text"
+	// SessionEventTypeMoved: the conversation continues in another session.
+	SessionEventTypeMoved SessionEventType = "moved"
+)
+
+// SessionEvent is the data of the "session" event.
+type SessionEvent struct {
+	SessionID string           `json:"sessionId"`
+	Seq       int64            `json:"seq"`
+	Type      SessionEventType `json:"type"`
+
+	Items     []Item        `json:"items,omitempty"`
+	Page      *Page         `json:"page,omitempty"`
+	Live      *Live         `json:"live,omitempty"`
+	Index     int           `json:"index,omitempty"`
+	Block     *Block        `json:"block,omitempty"`
+	Text      string        `json:"text,omitempty"`
+	Tool      *ToolRun      `json:"tool,omitempty"`
+	State     *SessionState `json:"state,omitempty"`
+	Request   *Request      `json:"request,omitempty"`
+	RequestID string        `json:"requestId,omitempty"`
+	Notice    *Notice       `json:"notice,omitempty"`
+	// NewSessionID is where a moved conversation went.
+	NewSessionID string     `json:"newSessionId,omitempty"`
+	Reason       MoveReason `json:"reason,omitempty"`
+}
+
+type MoveReason string
+
+const (
+	// MoveReasonCommand: a fork, branch or slash command switched sessions.
+	MoveReasonCommand MoveReason = "command"
+	// MoveReasonTakenOver: another omp process owns the original session.
+	MoveReasonTakenOver MoveReason = "taken_over"
+)
+
+type Notice struct {
+	Level string `json:"level" tstype:"'info' | 'warning' | 'error'"`
+	Text  string `json:"text"`
+	URL   string `json:"url,omitempty"`
+}
+
+// Session commands.
+
+type SessionParams struct {
+	SessionID string `json:"sessionId"`
+}
+
+type CreateParams struct {
+	Cwd string `json:"cwd"`
+}
+
+type HistoryParams struct {
+	SessionID string `json:"sessionId"`
+	// Before is the id of the oldest item the client has.
+	Before string `json:"before"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+type ItemParams struct {
+	SessionID string `json:"sessionId"`
+	ItemID    string `json:"itemId"`
+}
+
+type PromptParams struct {
+	SessionID string `json:"sessionId"`
+	Text      string `json:"text"`
+	// Uploads are ids returned by upload.begin, in order.
+	Uploads []uint32 `json:"uploads,omitempty"`
+	// FollowUp queues the message until the agent finishes instead of steering it.
+	FollowUp bool `json:"followUp,omitempty"`
+}
+
+type PromptResult struct {
+	// Local: a slash command completed without starting a turn.
+	Local bool `json:"local,omitempty"`
+	// SessionID is the session to go on in, when the command opened another one.
+	SessionID string `json:"sessionId,omitempty"`
+}
+
+// AbortResult holds queued messages taken back by the interruption.
+type AbortResult struct {
+	Restored []RestoredMessage `json:"restored,omitempty"`
+}
+
+type RestoredMessage struct {
+	Text   string          `json:"text"`
+	Images []RestoredImage `json:"images,omitempty"`
+}
+
+// DequeueResult holds the images of a message taken out of the queue.
+type DequeueResult struct {
+	Images []RestoredImage `json:"images,omitempty"`
+	// ImagesDropped: its images were too large to return.
+	ImagesDropped bool `json:"imagesDropped,omitempty"`
+}
+
+type RestoredImage struct {
+	Mime string `json:"mime"`
+	// Data is base64.
+	Data string `json:"data"`
+}
+
+// AnswerParams answers a Request; exactly one answer field is set.
+type AnswerParams struct {
+	SessionID string  `json:"sessionId"`
+	RequestID string  `json:"requestId"`
+	Value     *string `json:"value,omitempty"`
+	Confirmed *bool   `json:"confirmed,omitempty"`
+	// Data is the submitted form.
+	Data      map[string]json.RawMessage `json:"data,omitempty" tstype:"{ [key: string]: unknown }"`
+	Cancelled bool                       `json:"cancelled,omitempty"`
+}
+
+type QueueParams struct {
+	SessionID string `json:"sessionId"`
+	Message   string `json:"message"`
+	Queue     string `json:"queue" tstype:"'steering' | 'followUp'"`
+}
+
+type ModelsParams struct {
+	SessionID string `json:"sessionId"`
+	Query     string `json:"query,omitempty"`
+}
+
+type ModelRow struct {
+	Provider string   `json:"provider"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Role     string   `json:"role,omitempty"`
+	Roles    []string `json:"roles,omitempty"`
+	Current  bool     `json:"current,omitempty"`
+	// OverContext: the conversation does not fit the model's window.
+	OverContext bool `json:"overContext,omitempty"`
+}
+
+type ModelsResult struct {
+	Rows []ModelRow `json:"rows"`
+	// Recent counts leading rows of the recently used block.
+	Recent int `json:"recent"`
+	Total  int `json:"total"`
+}
+
+type SetModelParams struct {
+	SessionID string `json:"sessionId"`
+	Provider  string `json:"provider"`
+	ModelID   string `json:"modelId"`
+	Role      string `json:"role,omitempty"`
+}
+
+type SetThinkingParams struct {
+	SessionID string `json:"sessionId"`
+	Level     string `json:"level"`
+}
+
+type SlashCommand struct {
+	Name        string            `json:"name"`
+	Aliases     []string          `json:"aliases,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Hint        string            `json:"hint,omitempty"`
+	Subcommands []SlashSubcommand `json:"subcommands,omitempty"`
+}
+
+type SlashSubcommand struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+type CommandsResult struct {
+	Commands []SlashCommand `json:"commands"`
+}
+
+type RenameParams struct {
+	SessionID string `json:"sessionId"`
+	// Title is the new title; empty asks omp to generate one.
+	Title string `json:"title"`
+}
+
+type ForkParams struct {
+	SessionID string `json:"sessionId"`
+	// EntryID, a user message, goes back to just before it instead of copying the whole session.
+	EntryID string `json:"entryId,omitempty"`
+}
+
+type ForkResult struct {
+	SessionID string `json:"sessionId"`
+	// Text is the message gone back to, for the composer.
+	Text string `json:"text,omitempty"`
+}
+
+// Attachments.
+
+type UploadParams struct {
+	Size int    `json:"size"`
+	Mime string `json:"mime"`
+}
+
+type UploadResult struct {
+	UploadID uint32 `json:"uploadId"`
+}
+
+type UploadFinishParams struct {
+	UploadID uint32 `json:"uploadId"`
+}
+
+// BlobParams names an image: the ref of an image block, or a path (relative to
+// the session's directory) that a form shows.
+type BlobParams struct {
+	SessionID string `json:"sessionId"`
+	Ref       string `json:"ref,omitempty"`
+	Path      string `json:"path,omitempty"`
+}
+
+// BlobResult is followed by Size bytes in binary frames with the request's id.
+type BlobResult struct {
+	Size int    `json:"size"`
+	Mime string `json:"mime"`
+}

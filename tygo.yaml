@@ -1,0 +1,5 @@
+packages:
+  - path: pastai/internal/protocol
+    output_path: web/src/protocol.gen.ts
+    exclude_files: []
+    enum_style: union

@@ -1,0 +1,306 @@
+// Package fakemodel is a scripted OpenAI-compatible chat server, so tests can
+// drive a real omp process without a provider.
+//
+// The reply is chosen by the text of the last user message:
+//
+//	bash: <command>   call the bash tool
+//	write: <path>     call the write tool
+//	ask: <html>       call the ask tool with the given form
+//	propose: <title>  write local://ship-plan.md, then run propose
+//	call: <tool> <json>  call any tool; the arguments stream in small pieces
+//	slow: <n>         stream n words, 50 ms apart
+//	think: <text>     stream the text as reasoning, then answer
+//	markdown          stream a sample of every markdown element
+//	fail              answer with HTTP 400
+//	anything else     "echo: <text>"
+//
+// After a tool result it answers "tool said: <result>".
+package fakemodel
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type message struct {
+	Role    string          `json:"role"`
+	Content json.RawMessage `json:"content"`
+}
+
+type request struct {
+	Messages []message         `json:"messages"`
+	Tools    []json.RawMessage `json:"tools"`
+	Stream   bool              `json:"stream"`
+}
+
+func (m message) text() string {
+	var s string
+	if json.Unmarshal(m.Content, &s) == nil {
+		return s
+	}
+	var parts []struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(m.Content, &parts)
+	var out []string
+	for _, p := range parts {
+		if p.Text != "" {
+			out = append(out, p.Text)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// Title is what the server answers to requests that offer no tools (omp's
+// title generation).
+const Title = "Fake generated title"
+
+// Handler serves /v1/chat/completions.
+func Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/chat/completions", serve)
+	return mux
+}
+
+func serve(w http.ResponseWriter, r *http.Request) {
+	var req request
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	last := message{}
+	for _, m := range req.Messages {
+		if m.Role == "user" || m.Role == "tool" {
+			last = m
+		}
+	}
+	text := last.text()
+	// omp prefixes the first user message with its own reminder block.
+	if i := strings.LastIndex(text, "</system-reminder>"); i >= 0 {
+		text = text[i+len("</system-reminder>"):]
+	}
+	text = strings.TrimSpace(text)
+	if os.Getenv("FAKEMODEL_LOG") != "" {
+		fmt.Fprintf(os.Stderr, "fakemodel: %s tools=%d stream=%v %.300q\n", last.Role, len(req.Tools), req.Stream, text)
+	}
+	s := &stream{w: w, on: req.Stream}
+	switch {
+	case len(req.Tools) == 0:
+		s.text(Title)
+	case last.Role == "tool" && strings.Contains(text, "ship-plan.md") && !strings.Contains(text, "pprove"):
+		// propose is a command of the bash tool.
+		s.tool("bash", map[string]any{"command": "propose ship"})
+	case last.Role == "tool":
+		s.text("tool said: " + clip(text, 200))
+	case strings.HasPrefix(text, "bash: "):
+		s.tool("bash", map[string]any{"command": strings.TrimPrefix(text, "bash: ")})
+	case strings.HasPrefix(text, "write: "):
+		s.tool("write", map[string]any{"path": strings.TrimPrefix(text, "write: "), "content": "hello\n"})
+	case strings.HasPrefix(text, "propose: "):
+		s.tool("write", map[string]any{"path": "local://ship-plan.md", "content": "# " + strings.TrimPrefix(text, "propose: ") + "\n\n1. Do it\n"})
+	case strings.HasPrefix(text, "ask: "):
+		s.tool("ask", map[string]any{"html": strings.TrimPrefix(text, "ask: ")})
+	case strings.HasPrefix(text, "call: "):
+		name, args, _ := strings.Cut(strings.TrimPrefix(text, "call: "), " ")
+		if !json.Valid([]byte(args)) {
+			http.Error(w, `{"error":{"message":"call: arguments are not JSON"}}`, http.StatusBadRequest)
+			return
+		}
+		s.toolCall(name, args)
+		if s.on && !pieces(r, args, 12, 20*time.Millisecond, s.arguments) {
+			return
+		}
+	case strings.HasPrefix(text, "slow: "):
+		n, _ := strconv.Atoi(strings.TrimPrefix(text, "slow: "))
+		for i := range n {
+			s.text(fmt.Sprintf("word%d ", i))
+			if !pause(r, 50*time.Millisecond) {
+				return
+			}
+		}
+	case strings.HasPrefix(text, "think: "):
+		if !pieces(r, strings.TrimPrefix(text, "think: "), 6, 30*time.Millisecond, s.reasoning) {
+			return
+		}
+		s.text("thought about it")
+	case text == "markdown":
+		if !pieces(r, sample, 8, 15*time.Millisecond, s.text) {
+			return
+		}
+	case text == "fail":
+		http.Error(w, `{"error":{"message":"scripted failure"}}`, http.StatusBadRequest)
+		return
+	default:
+		s.text("echo: " + text)
+	}
+	s.finish()
+}
+
+// pause reports false when the client is gone.
+func pause(r *http.Request, d time.Duration) bool {
+	select {
+	case <-time.After(d):
+		return true
+	case <-r.Context().Done():
+		return false
+	}
+}
+
+// pieces sends text n runes at a time.
+func pieces(r *http.Request, text string, n int, every time.Duration, send func(string)) bool {
+	for runes := []rune(text); len(runes) > 0; {
+		n = min(n, len(runes))
+		send(string(runes[:n]))
+		runes = runes[n:]
+		if !pause(r, every) {
+			return false
+		}
+	}
+	return true
+}
+
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+type stream struct {
+	w      http.ResponseWriter
+	on     bool
+	opened bool
+	all    strings.Builder
+	calls  []any
+}
+
+func (s *stream) send(delta map[string]any, finish any) {
+	if !s.on {
+		return
+	}
+	if !s.opened {
+		s.opened = true
+		s.w.Header().Set("Content-Type", "text/event-stream")
+	}
+	data, _ := json.Marshal(map[string]any{
+		"id": "fake", "object": "chat.completion.chunk", "model": "fake",
+		"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}},
+	})
+	fmt.Fprintf(s.w, "data: %s\n\n", data)
+	_ = http.NewResponseController(s.w).Flush()
+}
+
+func (s *stream) text(t string) {
+	s.all.WriteString(t)
+	s.send(map[string]any{"role": "assistant", "content": t}, nil)
+}
+
+func (s *stream) reasoning(t string) {
+	s.send(map[string]any{"role": "assistant", "reasoning_content": t}, nil)
+}
+
+func (s *stream) tool(name string, args map[string]any) {
+	data, _ := json.Marshal(args)
+	s.toolCall(name, string(data))
+	s.arguments(string(data))
+}
+
+// toolCall starts a call; when streaming, its arguments follow.
+func (s *stream) toolCall(name, args string) {
+	call := func(args string) map[string]any {
+		return map[string]any{
+			"index": 0, "id": fmt.Sprintf("call_%d", time.Now().UnixNano()), "type": "function",
+			"function": map[string]any{"name": name, "arguments": args},
+		}
+	}
+	s.calls = append(s.calls, call(args))
+	s.send(map[string]any{"role": "assistant", "tool_calls": []any{call("")}}, nil)
+}
+
+func (s *stream) arguments(part string) {
+	s.send(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": part}}}}, nil)
+}
+
+func (s *stream) finish() {
+	reason := "stop"
+	if len(s.calls) > 0 {
+		reason = "tool_calls"
+	}
+	usage := map[string]any{"prompt_tokens": 1000, "completion_tokens": 20, "total_tokens": 1020}
+	if s.on {
+		s.send(map[string]any{}, reason)
+		data, _ := json.Marshal(map[string]any{"id": "fake", "object": "chat.completion.chunk", "model": "fake", "choices": []any{}, "usage": usage})
+		fmt.Fprintf(s.w, "data: %s\n\ndata: [DONE]\n\n", data)
+		return
+	}
+	msg := map[string]any{"role": "assistant", "content": s.all.String()}
+	if len(s.calls) > 0 {
+		msg["tool_calls"] = s.calls
+	}
+	s.w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(s.w).Encode(map[string]any{
+		"id": "fake", "object": "chat.completion", "model": "fake", "usage": usage,
+		"choices": []any{map[string]any{"index": 0, "message": msg, "finish_reason": reason}},
+	})
+}
+
+const sample = `# Heading one
+
+A paragraph with **bold**, *italic*, ~~struck~~, ` + "`inline code`" + ` and a [link](https://example.com).
+A second line, and a path: [plan](docs/plan.md).
+
+## Lists
+
+1. First
+2. Second
+   - nested ` + "`item`" + `
+   - another
+
+- [x] done
+- [ ] open
+
+> A quote with
+> two lines.
+
+### Code
+
+` + "```go" + `
+func main() {
+	fmt.Println("a line that is long enough to need scrolling on a phone, and then some more of it", 42)
+}
+` + "```" + `
+
+| Tool | Purpose | Notes |
+|:-----|:-------:|------:|
+| bash | runs commands | the output is cut when long |
+| read | reads files, folders and URLs | ` + "`path:10-20`" + ` |
+| edit | changes files | shows a diff |
+
+---
+
+中文段落：列表、表格和代码块都应当清楚易读。
+`
+
+// WriteAgentDir creates an omp agent directory whose only provider is the
+// server at baseURL. extraConfig is appended to config.yml.
+func WriteAgentDir(dir, baseURL, extraConfig string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	model := func(id string) string {
+		return "    - id: " + id + "\n      name: " + id + "\n      input: [text, image]\n      contextWindow: 100000\n      maxTokens: 4096\n" +
+			"      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }\n"
+	}
+	models := "providers:\n  fake:\n    baseUrl: " + baseURL + "/v1\n    apiKey: fake\n    api: openai-completions\n    models:\n" + model("one") + model("two")
+	config := "modelRoles:\n  default: fake/one\n  smol: fake/one\n  tiny: fake/one\n" + extraConfig
+	if err := os.WriteFile(filepath.Join(dir, "models.yml"), []byte(models), 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "config.yml"), []byte(config), 0o600)
+}

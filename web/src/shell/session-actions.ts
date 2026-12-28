@@ -1,0 +1,88 @@
+import type { ForkResult } from "../protocol.gen";
+import { isShown, openSession } from "../state/app";
+import type { Host } from "../state/host";
+import type { Tab } from "../state/layout";
+import { isBusy } from "../state/session-data";
+import { attempt, showToast } from "../state/toast";
+import type { MenuItem } from "../ui/menu";
+import { setDialog } from "./dialog-state";
+import { setDrawerOpen } from "./sidebar-state";
+import { tabInfo } from "./tab-info";
+
+/** Lets the menu give the focus back first, so that the dialog can return it there too. */
+const afterMenu = (open: () => void) => setTimeout(open, 50);
+
+/** What can be done with a session, for its menus. */
+export function sessionActions(host: Host, sessionId: string): MenuItem[] {
+  const summary = host.list.sessions[sessionId];
+  const tab = { hostId: host.id, sessionId };
+  const info = tabInfo(tab);
+  const busy = isBusy(info) || info.status === "starting";
+  const update = (change: { archived?: boolean; read?: boolean }) =>
+    void attempt(host.request("sessions.update", { sessionId, ...change }));
+  const archive: MenuItem = {
+    label: summary?.archived ? "Unarchive" : "Archive",
+    icon: "icon-[carbon--archive]",
+    onSelect: () => update({ archived: !summary?.archived }),
+  };
+  if (summary?.unsupported) return [archive];
+  return [
+    {
+      label: "Rename",
+      icon: "icon-[carbon--edit]",
+      onSelect: () => afterMenu(() => setDialog({ kind: "rename", host, sessionId })),
+    },
+    {
+      label: "Regenerate title",
+      icon: "icon-[carbon--renew]",
+      onSelect: async () => {
+        await attempt(
+          host.request("session.rename", { sessionId, title: "" }).then(() => showToast("info", "Generating title…")),
+        );
+      },
+    },
+    {
+      label: "Fork session",
+      icon: "icon-[carbon--fork]",
+      description: busy ? "Available when the session is idle" : undefined,
+      disabled: busy,
+      onSelect: async () => {
+        showToast("info", "Forking session…");
+        const fork = await attempt(host.request<ForkResult>("session.fork", { sessionId }));
+        if (!fork) return;
+        openSession(host.id, fork.sessionId);
+        setDrawerOpen(false);
+      },
+    },
+    ...(summary?.unread
+      ? [{ label: "Mark as read", icon: "icon-[carbon--email]", onSelect: () => update({ read: true }) }]
+      : []),
+    ...(summary && !summary.unread
+      ? [
+          {
+            label: "Mark as unread",
+            icon: "icon-[carbon--email-new]",
+            // On screen it would be read again at once.
+            description: isShown(tab) ? "The session is on screen" : undefined,
+            disabled: isShown(tab),
+            onSelect: () => update({ read: false }),
+          },
+        ]
+      : []),
+    ...(summary ? [archive] : []),
+  ];
+}
+
+/** Shows where the session of a tab works, and copies it. */
+export function copyPathAction(tab: Tab): MenuItem[] {
+  const { cwd } = tabInfo(tab);
+  if (!cwd) return [];
+  return [
+    {
+      label: "Copy directory path",
+      description: cwd,
+      icon: "icon-[carbon--folder]",
+      onSelect: () => void attempt(navigator.clipboard.writeText(cwd).then(() => showToast("info", "Copied"))),
+    },
+  ];
+}

@@ -1,0 +1,193 @@
+// Package server exposes the hub over one HTTP port: the embedded web app and a
+// WebSocket that carries everything else.
+package server
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+	"sync"
+
+	"github.com/coder/websocket"
+
+	"pastai/internal/hub"
+	"pastai/internal/protocol"
+	"pastai/internal/store"
+)
+
+type Config struct {
+	Hub     *hub.Hub
+	Store   *store.Store
+	Web     fs.FS
+	Version string
+	Log     *slog.Logger
+}
+
+type Server struct {
+	cfg      Config
+	hostName string
+	homeDir  string
+
+	mu    sync.Mutex
+	token string
+	conns map[*conn]bool
+}
+
+func New(cfg Config) *Server {
+	s := &Server{cfg: cfg, token: store.RandomSecret(), conns: map[*conn]bool{}}
+	s.hostName, _ = os.Hostname()
+	s.hostName = strings.TrimSuffix(s.hostName, ".local")
+	s.homeDir, _ = os.UserHomeDir()
+	return s
+}
+
+// PairToken is the current pairing token.
+func (s *Server) PairToken() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.token
+}
+
+// RotateToken invalidates the pairing token and returns a new one.
+func (s *Server) RotateToken() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.token = store.RandomSecret()
+	return s.token
+}
+
+func (s *Server) tokenValid(token string) bool {
+	return subtle.ConstantTimeCompare([]byte(token), []byte(s.PairToken())) == 1
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ws", s.serveWS)
+	mux.HandleFunc("GET /", s.serveWeb)
+	return mux
+}
+
+// AdminHandler serves the local control socket, which only the user can open.
+func (s *Server) AdminHandler() http.Handler {
+	mux := http.NewServeMux()
+	reply := func(w http.ResponseWriter, token string) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"token": token})
+	}
+	mux.HandleFunc("GET /token", func(w http.ResponseWriter, r *http.Request) { reply(w, s.PairToken()) })
+	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) { reply(w, s.RotateToken()) })
+	return mux
+}
+
+// The page connects to other hosts and shows images from anywhere, but only
+// runs its own scripts.
+const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; " +
+	"connect-src *; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+func (s *Server) serveWeb(w http.ResponseWriter, r *http.Request) {
+	header := w.Header()
+	header.Set("Content-Security-Policy", csp)
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Referrer-Policy", "no-referrer")
+	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if name == "" {
+		name = "index.html"
+	}
+	if info, err := fs.Stat(s.cfg.Web, name); err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	if strings.HasSuffix(name, ".webmanifest") {
+		header.Set("Content-Type", "application/manifest+json")
+	}
+	if strings.HasPrefix(name, "assets/") {
+		header.Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		header.Set("Cache-Control", "no-cache")
+	}
+	if name == "index.html" {
+		// ServeFileFS would redirect index.html to "./".
+		data, err := fs.ReadFile(s.cfg.Web, name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		header.Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(data)
+		return
+	}
+	http.ServeFileFS(w, r, s.cfg.Web, name)
+}
+
+func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
+	// Any origin may connect: a page of another host's daemon has to. Access
+	// depends on the device credential in the first message, never on cookies.
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		InsecureSkipVerify: true, CompressionMode: websocket.CompressionContextTakeover, CompressionThreshold: 512,
+	})
+	if err != nil {
+		return
+	}
+	newConn(s, ws).run(r.Context())
+}
+
+func (s *Server) register(c *conn) {
+	s.mu.Lock()
+	s.conns[c] = true
+	s.mu.Unlock()
+}
+
+func (s *Server) unregister(c *conn) {
+	s.mu.Lock()
+	delete(s.conns, c)
+	s.mu.Unlock()
+}
+
+func (s *Server) devices(current string) ([]protocol.Device, error) {
+	stored, err := s.cfg.Store.Devices()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	online := map[string]bool{}
+	for c := range s.conns {
+		online[c.device.ID] = true
+	}
+	devices := make([]protocol.Device, len(stored))
+	for i, d := range stored {
+		devices[i] = protocol.Device{
+			ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt, LastSeenAt: d.LastSeenAt,
+			Current: d.ID == current, Online: online[d.ID],
+		}
+	}
+	return devices, nil
+}
+
+// revoke unpairs a device and disconnects it at once.
+func (s *Server) revoke(id string) error {
+	if err := s.cfg.Store.RemoveDevice(id); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.conns {
+		if c.device.ID == id {
+			c.close(closeRevoked, "device revoked")
+		}
+	}
+	return nil
+}
+
+// Close disconnects every client.
+func (s *Server) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.conns {
+		c.close(websocket.StatusGoingAway, "daemon stopping")
+	}
+}

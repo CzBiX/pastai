@@ -1,0 +1,113 @@
+/** The tabs of the page: panes side by side, each with its own tabs. */
+export interface Tab {
+  hostId: string;
+  sessionId: string;
+}
+
+export interface Pane {
+  id: string;
+  tabs: Tab[];
+  /** Index of the shown tab. */
+  active: number;
+  /** Share of the width, relative to the other panes. */
+  size: number;
+}
+
+export interface Layout {
+  /** At least one; only the last one left may have no tabs. */
+  panes: Pane[];
+  /** Index of the pane that takes new tabs; a phone shows only this one. */
+  focused: number;
+}
+
+export const emptyLayout = (): Layout => ({ panes: [{ id: "1", tabs: [], active: 0, size: 1 }], focused: 0 });
+
+const isTab = (tab: Tab, other: Tab) => tab.hostId === other.hostId && tab.sessionId === other.sessionId;
+
+export function findTab(layout: Layout, tab: Tab): { pane: number; index: number } | undefined {
+  for (const [pane, { tabs }] of layout.panes.entries()) {
+    const index = tabs.findIndex(other => isTab(other, tab));
+    if (index >= 0) return { pane, index };
+  }
+  return undefined;
+}
+
+function newPaneId(layout: Layout): string {
+  return String(Math.max(...layout.panes.map(pane => Number(pane.id))) + 1);
+}
+
+/** Shows a tab, opening it when needed: next to `after`, else at the end of the focused pane. */
+export function openTab(layout: Layout, tab: Tab, options: { after?: Tab; background?: boolean } = {}): void {
+  const existing = findTab(layout, tab);
+  const beside = options.after && findTab(layout, options.after);
+  let { pane, index } = existing ?? { pane: beside?.pane ?? layout.focused, index: -1 };
+  const target = layout.panes[pane]!;
+  if (!existing) {
+    index = beside ? beside.index + 1 : target.tabs.length;
+    target.tabs.splice(index, 0, { ...tab });
+    if (index <= target.active && target.tabs.length > 1) target.active++;
+  }
+  if (options.background) return;
+  target.active = index;
+  layout.focused = pane;
+}
+
+function removePane(layout: Layout, pane: number): void {
+  if (layout.panes.length === 1) return;
+  layout.panes.splice(pane, 1);
+  if (layout.focused > pane || layout.focused >= layout.panes.length) layout.focused--;
+}
+
+export function closeTab(layout: Layout, tab: Tab): void {
+  const found = findTab(layout, tab);
+  if (!found) return;
+  const pane = layout.panes[found.pane]!;
+  pane.tabs.splice(found.index, 1);
+  if (pane.active > found.index || pane.active >= pane.tabs.length) pane.active = Math.max(0, pane.active - 1);
+  if (pane.tabs.length === 0) removePane(layout, found.pane);
+}
+
+/** Moves a tab to a position of another (or the same) pane. */
+export function moveTab(layout: Layout, tab: Tab, toPane: string, index: number): void {
+  const found = findTab(layout, tab);
+  const to = layout.panes.findIndex(pane => pane.id === toPane);
+  if (!found || to < 0) return;
+  const from = layout.panes[found.pane]!;
+  const target = layout.panes[to]!;
+  const [moved] = from.tabs.splice(found.index, 1);
+  if (from !== target && (from.active > found.index || from.active >= from.tabs.length))
+    from.active = Math.max(0, from.active - 1);
+  const at = Math.min(index > found.index && found.pane === to ? index - 1 : index, target.tabs.length);
+  target.tabs.splice(at, 0, moved!);
+  target.active = at;
+  layout.focused = to;
+  if (from.tabs.length === 0) removePane(layout, found.pane);
+}
+
+/** Moves a tab into a new pane to the right of its pane. */
+export function splitTab(layout: Layout, tab: Tab): void {
+  const found = findTab(layout, tab);
+  if (!found || layout.panes[found.pane]!.tabs.length < 2) return;
+  const from = layout.panes[found.pane]!;
+  from.size /= 2;
+  const id = newPaneId(layout);
+  layout.panes.splice(found.pane + 1, 0, { id, tabs: [], active: 0, size: from.size });
+  moveTab(layout, tab, id, 0);
+}
+
+/** Reads a stored layout; undefined when it is not one. */
+export function parseLayout(json: string | null): Layout | undefined {
+  if (!json) return undefined;
+  try {
+    const layout = JSON.parse(json) as Layout;
+    const valid =
+      layout.panes.length > 0 &&
+      layout.panes[layout.focused] !== undefined &&
+      layout.panes.every(
+        pane => Number(pane.id) > 0 && pane.size > 0 && pane.tabs.every(tab => tab.hostId && tab.sessionId),
+      );
+    return valid ? layout : undefined;
+  } catch {
+    return undefined;
+  }
+}

@@ -1,0 +1,37 @@
+version := env("VERSION", `git describe --tags --always --dirty 2>/dev/null || echo dev`)
+
+# Directories with Go code, so that gofmt stays out of web/node_modules.
+go_sources := "cmd internal web/embed.go"
+
+# Build bin/pastai with the web app embedded.
+build: web
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version={{ version }}" -o bin/pastai ./cmd/pastai
+
+# Install web dependencies and build the web app.
+web: generate
+    cd web && pnpm install --frozen-lockfile && pnpm build
+
+# Generate the TypeScript types of internal/protocol.
+generate:
+    go tool tygo generate
+
+# Format Go and web code.
+format:
+    gofmt -w {{ go_sources }}
+    cd web && pnpm format
+
+# Check formatting, types and lint rules.
+check:
+    @files=$(gofmt -l {{ go_sources }}) && test -z "$files" || { echo "not gofmt-formatted, run just format: $files"; exit 1; }
+    go vet ./...
+    go tool staticcheck ./...
+    cd web && pnpm check
+
+# Run all Go and web tests.
+test:
+    go test ./...
+    cd web && pnpm test
+
+# Run the web app with hot reload on a daemon with a scripted fake model.
+dev:
+    go run ./cmd/devhost --listen 127.0.0.1:7718 & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:7718 pnpm dev
