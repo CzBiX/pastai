@@ -225,11 +225,11 @@ func (h *Hub) refresh() {
 	for _, file := range files {
 		paths[file.ID] = file.Path
 	}
-	finish := func(sum protocol.SessionSummary) {
+	finish := func(sum protocol.SessionSummary, lastMessage time.Time) {
 		mark := marks[sum.ID]
 		sum.Archived = mark.Archived
 		sum.Pinned = pins[sum.ID]
-		sum.Unread = (mark.ReadAt == store.Unread || sum.ModifiedAt > max(mark.ReadAt, since)) &&
+		sum.Unread = (mark.ReadAt == store.Unread || lastMessage.UnixMilli() > max(mark.ReadAt, since)) &&
 			sum.Status != protocol.SessionStatusWorking && sum.Status != protocol.SessionStatusStarting
 		next[sum.ID] = sum
 	}
@@ -245,7 +245,7 @@ func (h *Hub) refresh() {
 			// Not cut off: another omp is in the middle of the turn.
 			sum.Status = protocol.SessionStatusWorking
 		}
-		finish(sum)
+		finish(sum, row.LastMessage)
 	}
 	// Running sessions omp has not written yet.
 	for id, s := range live {
@@ -254,7 +254,7 @@ func (h *Hub) refresh() {
 		}
 		sum := protocol.SessionSummary{ID: id}
 		if s.describe(&sum) {
-			finish(sum)
+			finish(sum, time.Time{})
 		}
 	}
 

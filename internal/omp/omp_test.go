@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"pastai/internal/protocol"
 )
@@ -146,5 +147,36 @@ func TestLongTextIsCut(t *testing.T) {
 	}
 	if string(call.Blocks[0].Args) != args {
 		t.Error("the stored arguments were changed")
+	}
+}
+
+func TestLastMessageTime(t *testing.T) {
+	message := func(at, text string) string {
+		return `{"type":"message","timestamp":"` + at + `","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"` + text + `"}]}}` + "\n"
+	}
+	const (
+		at   = "2026-12-28T01:00:00.123Z"
+		exit = `{"type":"custom","customType":"session_exit","timestamp":"2026-12-29T00:00:00Z"}` + "\n"
+	)
+	for name, test := range map[string]struct{ body, want string }{
+		"bookkeeping after it":   {message(at, "hi") + exit, at},
+		"longer than the suffix": {message("2026-12-28T00:30:00Z", "old") + message(at, strings.Repeat("x", 5*suffixBytes)) + exit, at},
+		"far from the end":       {message(at, "hi") + strings.Repeat(exit, 2*suffixBytes/len(exit)), at},
+		"no message in the file": {exit, ""},
+		"no message, long file":  {strings.Repeat(exit, 2*suffixBytes/len(exit)), ""},
+	} {
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "p"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		appendTo(t, filepath.Join(dir, "p", "s.jsonl"), sessionHead+test.body)
+		list, err := NewLister(Dirs{Sessions: dir}).List()
+		if err != nil || len(list) != 1 {
+			t.Fatalf("%s: %v %v", name, list, err)
+		}
+		want, _ := time.Parse(time.RFC3339, test.want)
+		if !list[0].LastMessage.Equal(want) {
+			t.Errorf("%s: %v, want %v", name, list[0].LastMessage, want)
+		}
 	}
 }

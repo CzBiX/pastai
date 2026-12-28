@@ -45,7 +45,10 @@ type Info struct {
 	Preview  string
 	Created  time.Time
 	Modified time.Time
-	Status   Status
+	// LastMessage is when the last message was written, zero without one. Modified
+	// is no substitute: omp also writes when it opens, closes or warms up a session.
+	LastMessage time.Time
+	Status      Status
 
 	parent       string
 	forkTrigger  string
@@ -191,11 +194,23 @@ func scanFile(path string, stat os.FileInfo) *Info {
 		return info
 	}
 
-	tail := make([]byte, min(stat.Size(), suffixBytes))
-	if _, err := file.ReadAt(tail, stat.Size()-int64(len(tail))); err != nil && err != io.EOF {
-		return info
+	// Usually the last message is near the end; read further back when it is
+	// longer than the suffix or much follows it.
+	for size := int64(suffixBytes); ; size *= 4 {
+		tail := make([]byte, min(stat.Size(), size))
+		if _, err := file.ReadAt(tail, stat.Size()-int64(len(tail))); err != nil && err != io.EOF {
+			return info
+		}
+		if last := lastMessage(tail); last != nil {
+			info.LastMessage, _ = time.Parse(time.RFC3339, last.Timestamp)
+			info.Status = messageStatus(last.Message)
+			info.replied = last.Message.Role == "assistant" || last.Message.Role == "toolResult"
+			break
+		}
+		if size >= stat.Size() {
+			break
+		}
 	}
-	info.Status, info.replied = tailStatus(tail)
 	// The first prompt can sit behind a large entry (memory recall), so read on
 	// until it and one reply were seen, as omp does.
 	_, _ = file.Seek(0, io.SeekStart)
@@ -280,19 +295,20 @@ func firstPrompt(line []byte) string {
 	return ""
 }
 
-func tailStatus(tail []byte) (status Status, replied bool) {
+// lastMessage returns the last message entry in tail, which may start inside a line.
+func lastMessage(tail []byte) *rawEntry {
 	lines := bytes.Split(tail, []byte("\n"))
 	for _, line := range slices.Backward(lines) {
 		if len(line) == 0 || line[0] != '{' || !bytes.Contains(line, []byte(`"type":"message"`)) {
 			continue
 		}
 		var entry rawEntry
-		if json.Unmarshal(line, &entry) != nil || entry.Type != "message" {
+		if json.Unmarshal(line, &entry) != nil || entry.Type != "message" || entry.Message == nil {
 			continue
 		}
-		return messageStatus(entry.Message), entry.Message.Role == "assistant" || entry.Message.Role == "toolResult"
+		return &entry
 	}
-	return StatusUnknown, false
+	return nil
 }
 
 // messageStatus derives how a session ended from its last message.

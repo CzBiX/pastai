@@ -166,7 +166,8 @@ flowchart LR
 由 Go daemon 直接读取 omp 的会话文件，不启动 omp 进程。omp 的 `/resume` 也是扫描这些文件，但只有终端界面，RPC 没有对应命令。
 
 - 扫描 omp 会话目录下的 `<项目>/*.jsonl`，默认是 `~/.omp/agent/sessions`，也要支持 `PI_CODING_AGENT_DIR`、profile 和 Linux 的 XDG 目录。
-- 每个文件通常只读开头 4 KiB 和末尾 32 KiB，取标题、目录、首条消息、修改时间和状态。
+- 每个文件通常只读开头 4 KiB 和末尾 32 KiB，取标题、目录、首条消息、修改时间、最后一条消息的时间和状态。末尾没有消息时继续往前读。
+- 未读按最后一条消息的时间判断，不看文件修改时间：omp 打开、关闭会话或刷新缓存时也会写文件。
 - 同一对话的多个文件按 omp `/resume` 的规则折叠：依据文件头的 `continuationOf` 和自动产生的 `forkTrigger`（`rewind`、`edit`、`retry`）。用户主动 fork 的会话单独显示。折叠只影响列表，不影响已打开的标签页。
 - 置顶状态读取 omp 的 `session-pins.json`。
 - 结果只缓存在内存里，按文件修改时间和大小判断是否重读。
