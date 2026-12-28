@@ -34,8 +34,8 @@ test:
 
 # Run the web app with hot reload on a daemon with a scripted fake model.
 dev:
-    go run ./cmd/devhost --listen 127.0.0.1:7718 & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:7718 pnpm dev
+    go run ./cmd/devhost --listen 127.0.0.1:7718 & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:7718 VITE_CACHE_DIR=node_modules/.vite-dev pnpm dev --port 5174 --strictPort
 
 # Run the web app with hot reload on a real daemon: your omp config, models and sessions.
 run:
-    go run ./cmd/pastai --listen 127.0.0.1:7717 & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:7717 pnpm dev
+    go run ./cmd/pastai --listen 127.0.0.1:7717 & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:7717 pnpm dev --port 5173 --strictPort

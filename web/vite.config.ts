@@ -31,6 +31,8 @@ export default defineConfig({
       workbox: { navigateFallback: "/index.html", globPatterns: ["**/*.{js,css,html,svg,png,woff2}"] },
     }),
   ],
+  // Vite locks this directory, so `just dev` and `just run` need one each to run side by side.
+  cacheDir: process.env.VITE_CACHE_DIR,
   server: { proxy: { "/ws": { target: `http://${process.env.PASTAI_DAEMON ?? "127.0.0.1:7717"}`, ws: true } } },
   test: { environment: "happy-dom" },
 });

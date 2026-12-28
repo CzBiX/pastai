@@ -57,7 +57,8 @@ just generate   # internal/protocol → web/src/protocol.gen.ts
 just format     # gofmt + oxfmt
 just check      # formatting, go vet, staticcheck, tsc, oxlint
 just test       # go test ./... + vitest run
-just dev        # devhost on 127.0.0.1:7718 + Vite; open the Vite URL with the printed #pair= token
+just dev        # devhost on 127.0.0.1:7718 + Vite on localhost:5174; open the Vite URL with the printed #pair= token
+just run        # real daemon on 127.0.0.1:7717 + Vite on localhost:5173: your omp config, models and sessions
 ```
 
 - `just dev` needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). It does not touch your real omp sessions.
