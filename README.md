@@ -47,6 +47,7 @@ Common commands, run from the repository root:
 
 ```sh
 just dev        # daemon with a fake model + Vite with hot reload
+just run        # daemon with your real omp config and sessions + Vite with hot reload
 just build      # generate types, build the web app, output bin/pastai
 just generate   # generate TypeScript types from internal/protocol
 just format     # gofmt + oxfmt
