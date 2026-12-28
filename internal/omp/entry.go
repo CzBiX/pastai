@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -145,6 +148,8 @@ type entry struct {
 	context  int64
 	todo     []protocol.TodoPhase
 	images   map[string][]byte
+	// shell is set on results of the bash tool.
+	shell ShellRun
 }
 
 // parseEntry converts one JSONL line or get_entries element. A line that does
@@ -264,6 +269,10 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 		if m.ToolName == "todo" && details.Phases != nil {
 			e.todo = details.Phases
 		}
+		if m.ToolName == "bash" {
+			e.shell = ParseShellRun(m.Details)
+			shellOutcome(item, m.Details)
+		}
 	case "bashExecution", "pythonExecution":
 		item.Kind = protocol.ItemKindShell
 		item.Label = m.Command + m.Code
@@ -285,6 +294,52 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 	}
 	e.item = item
 }
+
+// shellOutcome moves what omp tells the model at the end of a bash result into
+// fields of the item, as omp's own card does. Other notes stay: they say where
+// the next command starts or what the output lacks.
+func shellOutcome(item *protocol.Item, raw json.RawMessage) {
+	var details struct {
+		WallTimeMs float64 `json:"wallTimeMs"`
+		ExitCode   *int    `json:"exitCode"`
+		TimedOut   bool    `json:"timedOut"`
+		Async      struct {
+			JobID string `json:"jobId"`
+		} `json:"async"`
+	}
+	_ = json.Unmarshal(raw, &details)
+	item.DurationMs, item.ExitCode = int64(details.WallTimeMs), details.ExitCode
+	item.TimedOut, item.Job = details.TimedOut, details.Async.JobID
+	told := func(line string) bool {
+		return details.WallTimeMs > 0 && tookNotice.MatchString(line) ||
+			details.ExitCode != nil && line == fmt.Sprintf("[exit code %d]", *details.ExitCode) ||
+			item.Job != "" && (strings.HasPrefix(line, "[backgrounded as "+item.Job+",") ||
+				strings.HasPrefix(line, "[backgrounded as "+item.Job+" "))
+	}
+	for i := range item.Blocks {
+		block := &item.Blocks[i]
+		if block.Type != protocol.BlockTypeText {
+			continue
+		}
+		lines := strings.Split(block.Text, "\n")
+		found := false
+		// Only among the notes at the end; the command may print the same.
+		for at := len(lines) - 1; at >= 0; at-- {
+			line := lines[at]
+			if line != "" && !(strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]")) {
+				break
+			}
+			if told(line) {
+				lines, found = slices.Delete(lines, at, at+1), true
+			}
+		}
+		if found {
+			block.Text = strings.TrimRight(strings.Join(lines, "\n"), "\n")
+		}
+	}
+}
+
+var tookNotice = regexp.MustCompile(`^\[took \d+\.\d\ds\]$`)
 
 // skillPrompt is what the user typed to start a skill; the entry itself holds
 // the expanded skill text.

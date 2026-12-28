@@ -439,6 +439,93 @@ func TestReconnect(t *testing.T) {
 	}
 }
 
+// A command is shown as omp reads it: while it runs, from its result, and again
+// from the file after a restart.
+func TestCommandView(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	var created protocol.SessionParams
+	c.must("session.create", protocol.CreateParams{Cwd: h.cwd}, &created)
+	id := created.SessionID
+	c.subscribe(id, nil)
+	if err := os.Mkdir(filepath.Join(h.cwd, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	command := "cd sub && if [ -f nope ]; then echo never; fi; sleep 2; ls nope 2>/dev/null"
+	c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: "bash: " + command}, nil)
+
+	var view protocol.ShellView
+	find := func(text string) *protocol.ShellRow {
+		for i, row := range view.Rows {
+			line := ""
+			for _, segment := range row.Segments {
+				line += segment.Text
+			}
+			if strings.Contains(line, text) {
+				return &view.Rows[i]
+			}
+		}
+		t.Fatalf("no row with %q: %+v", text, view)
+		return nil
+	}
+	var callID string
+	for running := false; !running; {
+		ev := c.wait("step", func(ev protocol.SessionEvent) bool {
+			return ev.Type == protocol.SessionEventTypeTool && ev.Tool.Step > 0
+		})
+		callID = ev.Tool.ToolCallID
+		c.must("session.command", protocol.CommandParams{SessionID: id, ToolCallID: callID}, &view)
+		running = find("sleep 2").Active
+	}
+	if row := find("ls nope"); !row.Segments[0].Dim || row.Active {
+		t.Fatalf("a step that did not start: %+v", row)
+	}
+
+	result := c.waitText(protocol.ItemKindToolResult, "")
+	if result.ExitCode == nil || result.DurationMs < 2000 || strings.Contains(itemText(result), "[took") || strings.Contains(itemText(result), "[exit code") {
+		t.Fatalf("result: %+v", result)
+	}
+	c.waitStatus(protocol.SessionStatusIdle)
+	check := func() {
+		t.Helper()
+		view = protocol.ShellView{}
+		c.must("session.command", protocol.CommandParams{SessionID: id, ToolCallID: callID}, &view)
+		if view.Command != command || view.Cwd != "sub" {
+			t.Fatalf("view: %+v", view)
+		}
+		find(`if is_file("nope")`)
+		if row := find("sleep 2"); row.Active || row.Segments[0].Dim || row.Meta == "" {
+			t.Fatalf("finished step: %+v", row)
+		}
+		if row := find("ls nope"); !strings.Contains(row.Meta, "exit") || !row.Failed && !row.Segments[0].Failed {
+			t.Fatalf("failed step: %+v", row)
+		}
+	}
+	check()
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	check()
+
+	// What went on in the background is not followed, so nothing is shown as running.
+	c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: `call: bash {"command":"echo tick; sleep 3","timeout":1}`}, nil)
+	result = c.waitText(protocol.ItemKindToolResult, "")
+	if result.Job == "" || strings.Contains(itemText(result), "[backgrounded") {
+		t.Fatalf("background result: %+v", result)
+	}
+	c.waitStatus(protocol.SessionStatusIdle)
+	c.waitText(protocol.ItemKindCustom, "")
+	c.must("session.command", protocol.CommandParams{SessionID: id, ToolCallID: result.ToolCallID}, &view)
+	if row := find("sleep 3"); row.Active {
+		t.Fatalf("background step: %+v", row)
+	}
+
+	if err := c.call("session.command", protocol.CommandParams{SessionID: id, ToolCallID: "nope"}, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
+		t.Fatalf("unknown call: %+v", err)
+	}
+}
+
 func TestApproval(t *testing.T) {
 	h := newHost(t, "tools:\n  approvalMode: always-ask\n")
 	c := h.pair()

@@ -273,3 +273,19 @@ func TestUsage(t *testing.T) {
 	check("compaction", `{"type":"compaction","id":"f","parentId":"e","summary":"s","tokensAfter":2}`+"\n",
 		protocol.SessionUsage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1})
 }
+
+func TestShellOutcome(t *testing.T) {
+	for _, test := range []struct{ name, text, details, want string }{
+		{"failed", "a\n\n[took 1.83s]\n[next call: cwd → /p]\n\n[exit code 2]", `{"wallTimeMs":1830,"exitCode":2}`, "a\n\n[next call: cwd → /p]"},
+		{"printed the same", "[took 1.00s]\nb\n\n[took 2.00s]", `{"wallTimeMs":2000}`, "[took 1.00s]\nb"},
+		{"not told", "[exit code 1]", `{}`, "[exit code 1]"},
+		{"background", "a\n\n[backgrounded as sh-1 (incoming message), deadline 9s total; result arrives as follow-up; never poll]", `{"async":{"jobId":"sh-1"}}`, "a"},
+		{"only notes", "[took 1.00s]", `{"wallTimeMs":1000}`, ""},
+	} {
+		item := protocol.Item{Blocks: []protocol.Block{textBlock(protocol.BlockTypeText, test.text)}}
+		shellOutcome(&item, json.RawMessage(test.details))
+		if got := item.Blocks[0].Text; got != test.want {
+			t.Errorf("%s: %q", test.name, got)
+		}
+	}
+}

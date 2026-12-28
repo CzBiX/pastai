@@ -250,9 +250,21 @@ export interface Item {
    */
   diffTruncated?: boolean;
   /**
+   * Results of the bash tool; ExitCode is set when the command failed.
+   */
+  durationMs?: number /* int64 */;
+  timedOut?: boolean;
+  /**
+   * Job is the background job the command went on as.
+   */
+  job?: string;
+  /**
    * Label is the command of a shell item or the custom type of a custom one.
    */
   label?: string;
+  /**
+   * ExitCode is set on shell items and bash results.
+   */
   exitCode?: number /* int */;
   /**
    * TokensBefore and TokensAfter describe a compaction.
@@ -305,6 +317,10 @@ export interface ToolRun {
    * Text is the end of the output so far.
    */
   text?: string;
+  /**
+   * Step grows when a bash command got further; session.command shows where it is.
+   */
+  step?: number /* int */;
 }
 export const RequestKindSelect = "select";
 export const RequestKindConfirm = "confirm";
@@ -592,6 +608,78 @@ export interface HistoryParams {
 export interface ItemParams {
   sessionId: string;
   itemId: string;
+}
+export interface CommandParams {
+  sessionId: string;
+  toolCallId: string;
+}
+/**
+ * ShellView is the command of a bash call as omp's shell engine reads it.
+ */
+export interface ShellView {
+  /**
+   * Command is the original, in full.
+   */
+  command: string;
+  /**
+   * Cwd is where it ran, relative to the session's directory if inside; empty
+   * when that is the same or part of Rows.
+   */
+  cwd?: string;
+  rows: ShellRow[];
+  /**
+   * Omitted is how many rows were left out at the end.
+   */
+  omitted?: number /* int */;
+}
+export interface ShellRow {
+  depth: number /* int */;
+  segments: ShellSegment[];
+  failed?: boolean;
+  /**
+   * Active: this is what runs now.
+   */
+  active?: boolean;
+  effects?: ShellEffect[];
+  /**
+   * Meta is the exit code, time and count of what ran.
+   */
+  meta?: string;
+  values?: ShellValue[];
+}
+export interface ShellSegment {
+  text: string;
+  /**
+   * Style holds omp's token names, separated by spaces.
+   */
+  style?: string;
+  /**
+   * Title is the original text of something shortened.
+   */
+  title?: string;
+  failed?: boolean;
+  /**
+   * Dim: not running while something else is, or skipped.
+   */
+  dim?: boolean;
+}
+/**
+ * ShellEffect is a guess at what a command does beyond printing.
+ */
+export interface ShellEffect {
+  /**
+   * Kind is network, write, destructive, secret, privilege or background.
+   */
+  kind: string;
+  label: string;
+  why: string;
+}
+/**
+ * ShellValue is a variable's value where it was last set.
+ */
+export interface ShellValue {
+  name: string;
+  value: string;
 }
 export interface PromptParams {
   sessionId: string;

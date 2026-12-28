@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, onSettled, Show, useContext } from "solid-js";
+import { children, createEffect, createSignal, onSettled, Show, useContext } from "solid-js";
 import type { Item } from "../../protocol.gen";
 import { attempt } from "../../state/toast";
 import { IconButton } from "../../ui/button";
@@ -54,8 +54,24 @@ export function ShowAll(props: { itemId: string; cut: boolean }) {
 export const isCut = (item: Item): boolean =>
   item.diffTruncated === true || (item.blocks?.some(block => block.type !== "tool" && !!block.truncated) ?? false);
 
-/** A box of plain text in a tool's details. `tail` stays at the end while text is added. */
-export function Output(props: { text: string; label?: string; tail?: boolean; danger?: boolean }) {
+/** Buttons of a text box, shown on hover where there is one. */
+const BUTTONS = "flex bg-raised can-hover:not-focus-within:opacity-0 can-hover:group-hover/output:opacity-100";
+
+/**
+ * A box of plain text in a tool's details. `tail` stays at the end while text is
+ * added. `children` show the text in another way; `action` is a button beside Copy,
+ * which the text then flows around.
+ */
+export function Output(props: {
+  text: string;
+  label?: string;
+  tail?: boolean;
+  danger?: boolean;
+  children?: JSX.Element;
+  action?: JSX.Element;
+}) {
+  const shown = children(() => props.children);
+  const action = children(() => props.action);
   return (
     <div class="group/output relative touch:min-h-11">
       <div
@@ -66,17 +82,24 @@ export function Output(props: { text: string; label?: string; tail?: boolean; da
       >
         <pre
           class={[
-            "px-3 py-2 pr-10 font-mono text-xs touch:pr-12 leading-[1.6] break-words whitespace-pre-wrap [overflow-wrap:anywhere]",
-            { "text-danger": props.danger === true },
+            "px-3 py-2 font-mono text-xs leading-[1.6] break-words whitespace-pre-wrap [overflow-wrap:anywhere]",
+            { "text-danger": props.danger === true, "pr-10 touch:pr-12": !action() },
           ]}
         >
-          {props.text}
+          <Show when={action()}>
+            <span class={["float-right -mt-1 -mr-2 ml-2 touch:-mt-2 touch:-mr-3", BUTTONS]}>
+              {action()}
+              <CopyButton text={() => props.text} />
+            </span>
+          </Show>
+          {shown() || props.text}
         </pre>
       </div>
-      <CopyButton
-        text={() => props.text}
-        class="absolute top-1 right-1 bg-raised focus-visible:opacity-100 can-hover:opacity-0 can-hover:group-hover/output:opacity-100 touch:top-0 touch:right-0"
-      />
+      <Show when={!action()}>
+        <div class={["absolute top-1 right-1 touch:top-0 touch:right-0", BUTTONS]}>
+          <CopyButton text={() => props.text} />
+        </div>
+      </Show>
     </div>
   );
 }

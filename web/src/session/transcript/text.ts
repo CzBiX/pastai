@@ -85,5 +85,9 @@ export function duration(ms: number): string {
   return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+/** How long something took, to a tenth of a second below a minute. */
+export const took = (ms: number): string =>
+  ms < 1000 ? `${ms}ms` : ms < 59_950 ? `${(ms / 1000).toFixed(1)}s` : duration(ms);
+
 export const tokens = (count: number): string =>
   count < 1000 ? String(count) : `${(count / 1000).toFixed(count < 10_000 ? 1 : 0)}k`;

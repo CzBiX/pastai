@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,6 +44,8 @@ type proc struct {
 	delta      strings.Builder
 	deltaIndex int
 	toolSentAt map[string]time.Time
+	// toolLate is progress that came too soon after what was sent, by tool call.
+	toolLate map[string]omprpc.ToolExecutionUpdateEvent
 
 	// Guarded by session.mu.
 	settled  bool
@@ -84,7 +87,7 @@ func (h *Hub) spawn(ctx context.Context, cwd string, args ...string) (*proc, err
 	}
 	return &proc{
 		hub: h, client: client, finished: make(chan struct{}),
-		toolSentAt: map[string]time.Time{}, settled: true, activeAt: time.Now(),
+		toolSentAt: map[string]time.Time{}, toolLate: map[string]omprpc.ToolExecutionUpdateEvent{}, settled: true, activeAt: time.Now(),
 	}, nil
 }
 
@@ -233,6 +236,7 @@ func (s *Session) endTool(id string) {
 		return
 	}
 	s.tools = slices.Delete(s.tools, at, at+1)
+	delete(s.shells, id)
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeToolEnd, RequestID: id})
 }
 
@@ -241,6 +245,8 @@ func (p *proc) run() {
 	defer close(p.finished)
 	timer := time.NewTimer(deltaInterval)
 	timer.Stop()
+	late := time.NewTimer(toolInterval)
+	late.Stop()
 	for {
 		select {
 		case frame, ok := <-p.client.Frames():
@@ -249,8 +255,11 @@ func (p *proc) run() {
 				return
 			}
 			p.gate.Lock()
-			waiting := p.delta.Len() > 0
+			waiting, held := p.delta.Len() > 0, len(p.toolLate) > 0
 			p.handle(frame)
+			if !held && len(p.toolLate) > 0 {
+				late.Reset(toolInterval)
+			}
 			if !waiting && p.delta.Len() > 0 {
 				timer.Reset(deltaInterval)
 			}
@@ -258,6 +267,17 @@ func (p *proc) run() {
 		case <-timer.C:
 			p.gate.Lock()
 			p.flushDelta()
+			p.gate.Unlock()
+		case <-late.C:
+			p.gate.Lock()
+			updates := p.toolLate
+			p.toolLate = map[string]omprpc.ToolExecutionUpdateEvent{}
+			for _, update := range updates {
+				p.toolOutput(update)
+			}
+			if len(p.toolLate) > 0 {
+				late.Reset(toolInterval)
+			}
 			p.gate.Unlock()
 		}
 	}
@@ -469,14 +489,18 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 		s.mu.Unlock()
 	case omprpc.ToolExecutionStartEvent:
 		s.mu.Lock()
-		tool := &protocol.ToolRun{ToolCallID: v.ToolCallID, ToolName: v.ToolName, StartedAt: time.Now().UnixMilli()}
-		s.tools = append(s.tools, tool)
-		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeTool, Tool: tool})
+		// The result of a call that returned at once can be known before this frame.
+		if s.tr.Result(v.ToolCallID) == nil {
+			tool := &protocol.ToolRun{ToolCallID: v.ToolCallID, ToolName: v.ToolName, StartedAt: time.Now().UnixMilli()}
+			s.tools = append(s.tools, tool)
+			s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeTool, Tool: tool})
+		}
 		s.mu.Unlock()
 	case omprpc.ToolExecutionUpdateEvent:
 		p.toolOutput(v)
 	case omprpc.ToolExecutionEndEvent:
 		delete(p.toolSentAt, v.ToolCallID)
+		delete(p.toolLate, v.ToolCallID)
 		// A top-level call ends with its result entry. A nested one has none.
 		p.sync(ctx)
 	case omprpc.ExtensionUiRequest:
@@ -629,15 +653,19 @@ func (p *proc) stream(event omprpc.AssistantMessageEventVariant) {
 	}
 }
 
-// toolOutput shows the end of a running tool's output, at a limited rate.
+// toolOutput shows the end of a running tool's output and how far a command is,
+// at a limited rate.
 func (p *proc) toolOutput(v omprpc.ToolExecutionUpdateEvent) {
 	if time.Since(p.toolSentAt[v.ToolCallID]) < toolInterval {
+		p.toolLate[v.ToolCallID] = v
 		return
 	}
+	delete(p.toolLate, v.ToolCallID)
 	var partial struct {
 		Content []struct {
 			Text string `json:"text"`
 		} `json:"content"`
+		Details json.RawMessage `json:"details"`
 	}
 	raw, _ := json.Marshal(v.PartialResult)
 	if json.Unmarshal(raw, &partial) != nil {
@@ -651,16 +679,32 @@ func (p *proc) toolOutput(v omprpc.ToolExecutionUpdateEvent) {
 	if len(out) > toolTail {
 		out = strings.ToValidUTF8(out[len(out)-toolTail:], "")
 	}
+	var run omp.ShellRun
+	if v.ToolName == "bash" {
+		run = omp.ParseShellRun(partial.Details)
+	}
 	s := p.session
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at := slices.IndexFunc(s.tools, func(t *protocol.ToolRun) bool { return t.ToolCallID == v.ToolCallID })
-	if at < 0 || s.tools[at].Text == out {
+	if at < 0 {
+		return
+	}
+	tool := s.tools[at]
+	stepped := run.Trace != nil && !bytes.Equal(run.Trace, s.shells[v.ToolCallID].Trace)
+	if tool.Text == out && !stepped {
 		return
 	}
 	p.toolSentAt[v.ToolCallID] = time.Now()
-	s.tools[at].Text = out
-	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeTool, Tool: s.tools[at]})
+	tool.Text = out
+	if stepped {
+		if s.shells == nil {
+			s.shells = map[string]omp.ShellRun{}
+		}
+		s.shells[v.ToolCallID] = run
+		tool.Step++
+	}
+	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeTool, Tool: tool})
 }
 
 func deref[T any](v *T) T {

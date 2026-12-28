@@ -54,6 +54,7 @@ type Subscriber interface {
 type Hub struct {
 	cfg    Config
 	lister *omp.Lister
+	shell  *omp.ShellEngine
 	kick   chan struct{}
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -78,7 +79,7 @@ type Hub struct {
 func New(cfg Config) *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{
-		cfg: cfg, lister: omp.NewLister(cfg.Dirs), kick: make(chan struct{}, 1),
+		cfg: cfg, lister: omp.NewLister(cfg.Dirs), shell: omp.NewShellEngine(cfg.Omp, cfg.Env), kick: make(chan struct{}, 1),
 		ctx: ctx, cancel: cancel, done: make(chan struct{}),
 		sessions: map[string]*Session{}, watchers: map[Subscriber]bool{},
 		list: map[string]protocol.SessionSummary{}, paths: map[string]string{}, held: map[string]bool{},
@@ -101,6 +102,7 @@ func (h *Hub) Close() {
 		group.Go(s.stop)
 	}
 	group.Wait()
+	h.shell.Close()
 }
 
 func (h *Hub) loop() {

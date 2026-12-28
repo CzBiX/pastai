@@ -12,11 +12,12 @@ import {
 } from "solid-js";
 import type { Block, Item } from "../../protocol.gen";
 import { Spinner } from "../../ui/spinner";
+import { Command } from "./command";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
 import { Elapsed, isCut, Output, ShowAll, Toggle } from "./parts";
 import { blockText } from "./rows";
-import { type DiffLine, diffStat, parseDiff, parsePartial, plainText } from "./text";
+import { type DiffLine, diffStat, parseDiff, parsePartial, plainText, took } from "./text";
 import { toolLook } from "./tools";
 
 /** Enough of streamed arguments to say what the call is about. */
@@ -88,7 +89,7 @@ export function ToolCard(props: {
               <Spinner class="size-3.5" />
             </Match>
             <Match when={state() === "failed"}>
-              <span class="text-danger">Failed</span>
+              <span class="text-danger">{failure(result()!) ?? "Failed"}</span>
             </Match>
             <Match when={state() === "interrupted"}>Interrupted</Match>
           </Switch>
@@ -96,8 +97,13 @@ export function ToolCard(props: {
       </Toggle>
       <Show when={open()}>
         <div class="my-1 flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-raised">
-          <Input block={props.block} diff={result()?.diff} />
-          <Show when={props.block.truncated ? props.itemId : undefined}>
+          <Input
+            block={props.block}
+            diff={result()?.diff}
+            step={result()?.id ?? `${run()?.step ?? 0}`}
+            cutItemId={props.block.truncated ? props.itemId : undefined}
+          />
+          <Show when={props.block.truncated && props.block.toolName !== "bash" ? props.itemId : undefined}>
             {itemId => (
               <div class="flex px-3">
                 <ShowAll itemId={itemId()} cut />
@@ -117,6 +123,7 @@ export function ToolCard(props: {
                     <ShowAll itemId={item().id} cut />
                   </div>
                 </Show>
+                <Outcome item={item()} />
               </>
             )}
           </Show>
@@ -126,8 +133,25 @@ export function ToolCard(props: {
   );
 }
 
+/** Why a command failed, if omp says so. */
+const failure = (item: Item): string | undefined =>
+  item.timedOut ? "Timed out" : item.exitCode ? `Exit code ${item.exitCode}` : undefined;
+
+/** How a command ended, below its output. */
+function Outcome(props: { item: Item }) {
+  return (
+    <Show when={props.item.durationMs || props.item.job || failure(props.item)}>
+      <p class="flex flex-wrap gap-x-3 px-3 py-1.5 text-xs text-muted tabular-nums">
+        <Show when={props.item.durationMs}>{ms => <span>{took(ms())}</span>}</Show>
+        <Show when={failure(props.item)}>{text => <span class="text-danger">{text()}</span>}</Show>
+        <Show when={props.item.job}>{job => <span>Background job {job()}</span>}</Show>
+      </p>
+    </Show>
+  );
+}
+
 /** What the call does: the command, the change, or its arguments. */
-function Input(props: { block: Block; diff?: string }) {
+function Input(props: { block: Block; diff?: string; /** How far the call is. */ step: string; cutItemId?: string }) {
   const streamed = throttled(() => (props.block.args ? "" : (props.block.text ?? "")), 200);
   const args = createMemo((): Record<string, unknown> => props.block.args ?? parsePartial(streamed()));
   const name = () => props.block.toolName ?? "";
@@ -165,7 +189,12 @@ function Input(props: { block: Block; diff?: string }) {
     >
       <Match when={props.diff}>{diff => <Diff lines={parseDiff(diff())} />}</Match>
       <Match when={name() === "bash"}>
-        <Output label="Command" text={text("command")} />
+        <Command
+          toolCallId={props.block.toolCallId ?? ""}
+          text={text("command")}
+          version={props.block.args && props.step}
+          cutItemId={props.cutItemId}
+        />
       </Match>
       <Match when={name() === "write" && text("content")}>
         <Diff lines={written()} />

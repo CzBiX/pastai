@@ -377,3 +377,42 @@ func (t *Transcript) Item(id string) *protocol.Item {
 	}
 	return nil
 }
+
+// Result returns the result of a tool call; nil when the branch has none.
+func (t *Transcript) Result(toolCallID string) *protocol.Item {
+	for _, item := range slices.Backward(t.items) {
+		if item.Kind == protocol.ItemKindToolResult && item.ToolCallID == toolCallID {
+			return item
+		}
+	}
+	return nil
+}
+
+// ShellRun returns how the bash call with this id ran; empty without a result.
+func (t *Transcript) ShellRun(toolCallID string) ShellRun {
+	if item := t.Result(toolCallID); item != nil {
+		return t.entries[item.ID].shell
+	}
+	return ShellRun{}
+}
+
+// Call returns the block of a tool call in full; nil when the branch has none.
+func (t *Transcript) Call(toolCallID string) *protocol.Block {
+	for _, item := range slices.Backward(t.items) {
+		if call := FindCall(item.Blocks, toolCallID); call != nil {
+			return call
+		}
+	}
+	return nil
+}
+
+// FindCall returns the block of a tool call among those of a message.
+func FindCall(blocks []protocol.Block, toolCallID string) *protocol.Block {
+	at := slices.IndexFunc(blocks, func(b protocol.Block) bool {
+		return b.Type == protocol.BlockTypeTool && b.ToolCallID == toolCallID
+	})
+	if at < 0 {
+		return nil
+	}
+	return &blocks[at]
+}

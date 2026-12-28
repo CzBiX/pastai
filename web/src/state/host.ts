@@ -8,6 +8,7 @@ import type {
   SessionListChange,
   SessionParams,
   SessionSummary,
+  ShellView,
   Snapshot,
   SubscribeResult,
   Workspace,
@@ -175,6 +176,8 @@ export class Session {
   #checkedUnsent = false;
   /** The send going on; never rejects. */
   inFlight: Promise<unknown> | undefined;
+  /** Commands of bash calls as last loaded, by tool call; `version` tells how far the call was. */
+  readonly commands = new Map<string, { version: string; view: ShellView }>();
   readonly #images = new Map<string, Promise<string>>();
 
   constructor(host: Host, id: string) {

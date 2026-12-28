@@ -223,9 +223,16 @@ type Item struct {
 	// DiffTruncated: session.item returns the rest of Diff.
 	DiffTruncated bool `json:"diffTruncated,omitempty"`
 
+	// Results of the bash tool; ExitCode is set when the command failed.
+	DurationMs int64 `json:"durationMs,omitempty"`
+	TimedOut   bool  `json:"timedOut,omitempty"`
+	// Job is the background job the command went on as.
+	Job string `json:"job,omitempty"`
+
 	// Label is the command of a shell item or the custom type of a custom one.
-	Label    string `json:"label,omitempty"`
-	ExitCode *int   `json:"exitCode,omitempty"`
+	Label string `json:"label,omitempty"`
+	// ExitCode is set on shell items and bash results.
+	ExitCode *int `json:"exitCode,omitempty"`
 	// TokensBefore and TokensAfter describe a compaction.
 	TokensBefore int64 `json:"tokensBefore,omitempty"`
 	TokensAfter  int64 `json:"tokensAfter,omitempty"`
@@ -272,6 +279,8 @@ type ToolRun struct {
 	StartedAt  int64  `json:"startedAt"`
 	// Text is the end of the output so far.
 	Text string `json:"text,omitempty"`
+	// Step grows when a bash command got further; session.command shows where it is.
+	Step int `json:"step,omitempty"`
 }
 
 type RequestKind string
@@ -522,6 +531,60 @@ type HistoryParams struct {
 type ItemParams struct {
 	SessionID string `json:"sessionId"`
 	ItemID    string `json:"itemId"`
+}
+
+type CommandParams struct {
+	SessionID  string `json:"sessionId"`
+	ToolCallID string `json:"toolCallId"`
+}
+
+// ShellView is the command of a bash call as omp's shell engine reads it.
+type ShellView struct {
+	// Command is the original, in full.
+	Command string `json:"command"`
+	// Cwd is where it ran, relative to the session's directory if inside; empty
+	// when that is the same or part of Rows.
+	Cwd  string     `json:"cwd,omitempty"`
+	Rows []ShellRow `json:"rows"`
+	// Omitted is how many rows were left out at the end.
+	Omitted int `json:"omitted,omitempty"`
+}
+
+type ShellRow struct {
+	Depth    int            `json:"depth"`
+	Segments []ShellSegment `json:"segments"`
+	Failed   bool           `json:"failed,omitempty"`
+	// Active: this is what runs now.
+	Active  bool          `json:"active,omitempty"`
+	Effects []ShellEffect `json:"effects,omitempty"`
+	// Meta is the exit code, time and count of what ran.
+	Meta   string       `json:"meta,omitempty"`
+	Values []ShellValue `json:"values,omitempty"`
+}
+
+type ShellSegment struct {
+	Text string `json:"text"`
+	// Style holds omp's token names, separated by spaces.
+	Style string `json:"style,omitempty"`
+	// Title is the original text of something shortened.
+	Title  string `json:"title,omitempty"`
+	Failed bool   `json:"failed,omitempty"`
+	// Dim: not running while something else is, or skipped.
+	Dim bool `json:"dim,omitempty"`
+}
+
+// ShellEffect is a guess at what a command does beyond printing.
+type ShellEffect struct {
+	// Kind is network, write, destructive, secret, privilege or background.
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	Why   string `json:"why"`
+}
+
+// ShellValue is a variable's value where it was last set.
+type ShellValue struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 type PromptParams struct {

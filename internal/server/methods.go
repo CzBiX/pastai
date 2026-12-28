@@ -74,6 +74,14 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return s.Item(p.ItemID)
 		})
+	case "session.command":
+		handle(c, frame, func(p protocol.CommandParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.Command(p.ToolCallID)
+		})
 	case "session.prompt":
 		handle(c, frame, func(p protocol.PromptParams) (any, error) {
 			s, err := h.Session(p.SessionID)

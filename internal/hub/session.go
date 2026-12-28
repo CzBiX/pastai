@@ -71,12 +71,14 @@ type Session struct {
 	held         bool
 	heldAt       time.Time
 
-	rpc       rpcState
-	working   bool
-	activity  string
-	live      *protocol.Live
-	liveDone  bool
-	tools     []*protocol.ToolRun
+	rpc      rpcState
+	working  bool
+	activity string
+	live     *protocol.Live
+	liveDone bool
+	tools    []*protocol.ToolRun
+	// shells is how far running bash calls are.
+	shells    map[string]omp.ShellRun
 	requests  []*protocol.Request
 	sentState []byte
 	usedAt    time.Time
@@ -405,6 +407,44 @@ func (s *Session) Item(id string) (*protocol.Item, error) {
 	return nil, &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Message not found"}
 }
 
+// Command presents the command of a bash call.
+func (s *Session) Command(toolCallID string) (protocol.ShellView, error) {
+	s.mu.Lock()
+	call := s.tr.Call(toolCallID)
+	if call == nil && s.live != nil {
+		call = omp.FindCall(s.live.Blocks, toolCallID)
+	}
+	var args struct {
+		Command string `json:"command"`
+	}
+	if call != nil && call.ToolName == "bash" {
+		_ = json.Unmarshal(call.Args, &args)
+	}
+	run, live := s.shells[toolCallID]
+	if !live {
+		run = s.tr.ShellRun(toolCallID)
+	}
+	cwd := s.tr.Meta.Cwd
+	s.mu.Unlock()
+	if args.Command == "" {
+		return protocol.ShellView{}, &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Command not found"}
+	}
+	view := protocol.ShellView{Command: args.Command}
+	if run.Trace != nil && run.Cwd != "" && run.Cwd != cwd {
+		view.Cwd = run.Cwd
+		if inside, err := filepath.Rel(cwd, run.Cwd); err == nil && filepath.IsLocal(inside) {
+			view.Cwd = inside
+		}
+	}
+	var err error
+	view.Rows, view.Omitted, err = s.hub.shell.Present(args.Command, run.Trace, live)
+	if err != nil {
+		s.hub.cfg.Log.Warn("present shell command", "session", s.id, "err", err)
+		return protocol.ShellView{}, &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "omp could not present the command"}
+	}
+	return view, nil
+}
+
 // Image returns the bytes of an image block, or of an image file a form shows.
 func (s *Session) Image(p protocol.BlobParams) ([]byte, string, error) {
 	missing := &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Image not found"}
@@ -562,7 +602,7 @@ func (s *Session) detach() {
 	s.proc, s.rpc = nil, rpcState{}
 	s.working, s.activity = false, ""
 	s.setLive(nil)
-	s.tools = nil
+	s.tools, s.shells = nil, nil
 	for _, request := range s.requests {
 		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRequestDone, RequestID: request.ID})
 	}
