@@ -67,6 +67,20 @@ just run        # real daemon on 127.0.0.1:7717 + Vite on localhost:5173: your o
 - The Go binary serves whatever is in `web/dist`: rebuild the web app before judging UI through it.
 - Daemon settings: `--listen`/`PASTAI_LISTEN` (default `127.0.0.1:7717`), `--public-url`/`PASTAI_PUBLIC_URL`, `--idle-timeout`, `PASTAI_HOME` (default `~/.pastai`).
 
+## Working in a Checkout
+
+For any change beyond a small, local edit, prefer a separate `ovnfs` checkout over editing the main folder, and try to merge it back when done:
+
+```sh
+cd "$(ovnfs new --rev HEAD --name <task>)"   # tracked files at HEAD, without the main folder's uncommitted edits
+# edit, run `just check` and the affected tests, commit
+ovnfs land <task>                            # put the commits on the main folder's branch
+ovnfs rm <task>                              # only after landing succeeded
+```
+
+- If the branch has moved, use `ovnfs land <task> --rebase`, then rerun the checks on the result.
+- Never discard or commit the main folder's uncommitted edits to make a merge succeed. If a conflict cannot be resolved safely, keep the checkout and report its path.
+
 ## Code Conventions & Common Patterns
 
 **General**
