@@ -162,7 +162,8 @@ func (c *client) read() (answer, error) {
 	return a, nil
 }
 
-func (c *client) call(method string, params, out any) *protocol.Error {
+// send makes a request without waiting for its answer.
+func (c *client) send(method string, params any) {
 	c.t.Helper()
 	c.nextID++
 	raw, _ := json.Marshal(params)
@@ -170,6 +171,11 @@ func (c *client) call(method string, params, out any) *protocol.Error {
 	if err := c.ws.Write(c.t.Context(), websocket.MessageText, data); err != nil {
 		c.t.Fatalf("%s: %v", method, err)
 	}
+}
+
+func (c *client) call(method string, params, out any) *protocol.Error {
+	c.t.Helper()
+	c.send(method, params)
 	for {
 		a, err := c.read()
 		if err != nil {
@@ -213,22 +219,29 @@ func (c *client) wait(what string, match func(protocol.SessionEvent) bool) proto
 	}
 }
 
+// waitText returns the first matching item since the last wait. One event can
+// carry several items; those after the match are left for the next wait.
 func (c *client) waitText(kind protocol.ItemKind, text string) protocol.Item {
 	c.t.Helper()
 	var found protocol.Item
+	var rest []protocol.Item
 	c.wait(string(kind)+" "+text, func(ev protocol.SessionEvent) bool {
 		items := ev.Items
 		if ev.Page != nil {
 			items = ev.Page.Items
 		}
-		for _, item := range items {
+		for i, item := range items {
 			if item.Kind == kind && strings.Contains(itemText(item), text) {
-				found = item
+				found, rest = item, items[i+1:]
 				return true
 			}
 		}
 		return false
 	})
+	if len(rest) > 0 {
+		left := protocol.SessionEvent{Type: protocol.SessionEventTypeItems, Items: rest}
+		c.events = append([]protocol.SessionEvent{left}, c.events...)
+	}
 	return found
 }
 
@@ -529,6 +542,59 @@ func TestForkMovesToNewSession(t *testing.T) {
 	}
 }
 
+// readUntilRunning keeps reading the session while its omp process starts.
+func (c *client) readUntilRunning(id string) {
+	c.t.Helper()
+	for start := time.Now(); !c.subscribe(id, nil).State.Running; {
+		if time.Since(start) > 20*time.Second {
+			c.t.Fatal("omp did not start")
+		}
+	}
+}
+
+func TestReopenKeepsBranch(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "old")
+	old := c.waitText(protocol.ItemKindUser, "old")
+	c.waitText(protocol.ItemKindAssistant, "echo: old")
+	c.waitStatus(protocol.SessionStatusIdle)
+	h.stop()
+
+	// The model is gone, and the file ends on another branch.
+	files, _ := filepath.Glob(filepath.Join(h.agentDir, "sessions", "*", "*"+id+".jsonl"))
+	if len(files) != 1 {
+		t.Fatalf("session files: %v", files)
+	}
+	data, _ := os.ReadFile(files[0])
+	text := strings.NewReplacer(`"fake/one"`, `"gone/one"`, `"provider":"fake"`, `"provider":"gone"`).Replace(string(data))
+	text += `{"type":"message","id":"edited01","parentId":null,"timestamp":"2026-12-29T00:00:00.000Z",` +
+		`"message":{"role":"user","content":"edited","timestamp":1}}` + "\n" +
+		`{"type":"model_change","id":"edited02","parentId":"edited01","timestamp":"2026-12-29T00:00:00.000Z","model":"gone/one"}` + "\n"
+	if err := os.WriteFile(files[0], []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.start()
+
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	c.must("session.switchBranch", protocol.ItemParams{SessionID: id, ItemID: old.ID}, nil)
+	prompt := protocol.PromptParams{SessionID: id, Text: "more"}
+	if err := c.call("session.prompt", prompt, nil); err == nil || err.Code != protocol.ErrorCodeModelUnavailable {
+		t.Fatalf("prompt with a missing model: %v", err)
+	}
+	viewer, _ := h.auth(c.credential)
+	c.send("session.setModel", protocol.SetModelParams{SessionID: id, Provider: "fake", ModelID: "two"})
+	viewer.readUntilRunning(id)
+	c.must("session.prompt", prompt, nil)
+	c.waitText(protocol.ItemKindAssistant, "echo: more")
+	items := c.subscribe(id, nil).Page.Items
+	if len(items) != 4 || items[0].ID != old.ID {
+		t.Fatalf("after reopening: %s", mustJSON(t, items))
+	}
+}
+
 func TestSwitchBranch(t *testing.T) {
 	h := newHost(t, "")
 	c := h.pair()
@@ -588,8 +654,13 @@ func TestSwitchBranch(t *testing.T) {
 	if got := snap.Page.Items[2].Branches; len(got) != 2 || got[0] != old.ID || got[1] != "edited01" {
 		t.Fatalf("branches: %v", got)
 	}
-	// The process goes on from the branch that is shown.
-	say("more")
+	// The process goes on from the branch that is shown, even when the session is
+	// read while omp starts and writes to the file.
+	viewer, _ := h.auth(c.credential)
+	c.send("session.prompt", protocol.PromptParams{SessionID: id, Text: "more"})
+	viewer.readUntilRunning(id)
+	c.waitText(protocol.ItemKindAssistant, "echo: more")
+	c.waitStatus(protocol.SessionStatusIdle)
 	if got := shown(); got != "root old more" {
 		t.Fatalf("after a prompt: %s", got)
 	}

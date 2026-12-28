@@ -272,9 +272,12 @@ func (s *Session) notice(level, text string) {
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeNotice, Notice: &protocol.Notice{Level: level, Text: text}})
 }
 
-// load reads the session file when no process feeds the transcript. Callers hold mu.
+// load reads the session file when no process feeds the transcript. A process
+// that is starting already writes to the file, on the branch it opened with:
+// reading that would drop the picked branch before omp is moved there. Callers
+// hold mu.
 func (s *Session) load() omp.Change {
-	if s.proc != nil || s.path == "" {
+	if s.proc != nil || s.booting || s.path == "" {
 		return omp.Change{}
 	}
 	change, err := s.tr.Load(s.path)
@@ -463,12 +466,15 @@ func (s *Session) ensure(ctx context.Context) (*proc, error) {
 	s.publishState()
 	s.mu.Unlock()
 
-	p, err := s.boot(ctx, path, cwd)
+	defer s.booted()
+	return s.boot(ctx, path, cwd)
+}
+
+func (s *Session) booted() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.booting = false
 	s.publishState()
-	s.mu.Unlock()
-	return p, err
 }
 
 func (s *Session) boot(ctx context.Context, path, cwd string) (*proc, error) {
@@ -854,10 +860,14 @@ func (s *Session) reopen(ctx context.Context, m protocol.SetModelParams) (bool, 
 	defer s.starting.Unlock()
 	s.mu.Lock()
 	p, path := s.spare, s.path
-	s.mu.Unlock()
 	if p == nil {
+		s.mu.Unlock()
 		return false, nil
 	}
+	s.booting = true
+	s.publishState()
+	s.mu.Unlock()
+	defer s.booted()
 	if _, err := p.client.SwitchSession(ctx, omprpc.SwitchSessionCommand{
 		SessionPath: &path, Provider: &m.Provider, ModelID: &m.ModelID,
 	}); err != nil {
