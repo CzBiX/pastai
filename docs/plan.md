@@ -57,21 +57,21 @@ daemon 等同于远程 shell。除静态文件和配对请求外，所有操作�
 
 ### 配对流程
 
-1. daemon 每次启动时生成一个随机配对 token（128 位以上），打印到终端，并附带可直接打开的链接 `https://<host>/#pair=<token>`。token 放在 `#` 后面，不会进入代理日志。
+1. daemon 每次启动时生成一个随机配对 token（128 位以上），启动输出只有监听 URL，不含 token。`pastai pair` 打印可直接打开的链接 `https://<host>/#pair=<token>`。token 放在 `#` 后面，不会进入代理日志。
 2. 新设备打开链接，或手动填入 token。
 3. daemon 校验后签发该设备专用的长期凭证，浏览器保存。
 4. 之后的连接只用设备凭证，daemon 重启不需要重新配对。
 
 规则：
 
-- 配对 token 只用于配对，daemon 重启后失效。以后台服务运行时，用 `pastai pair` 查看当前 token 或换新。
+- 配对 token 只用于配对，daemon 重启后失效。用 `pastai pair` 查看当前 token 或换新。
 - SQLite 只存设备凭证的哈希。设备可以在设置里查看和撤销，撤销后立即断开。
 
 ### 监听
 
 - 默认监听 `127.0.0.1`，由同机的反向代理转发。代理在其他机器上，或需要接受主机中转时，再改监听地址。
 - 不按来源 IP 给本机免配对：同机反向代理转发的外部请求，来源也是 `127.0.0.1`。
-- 启动时除 HTTPS 链接外，也打印 `http://localhost:<port>/#pair=<token>`，方便本机配对。
+- `pastai pair` 除 HTTPS 链接外，也打印本机链接 `http://localhost:<port>/#pair=<token>`。它与启动时显示的 URL 同源，因为浏览器按源保存设备凭证。
 
 ### 连接与认证
 

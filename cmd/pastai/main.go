@@ -132,7 +132,7 @@ func serve(args []string) error {
 	})
 	api := server.New(server.Config{Hub: sessions, Store: db, Web: web.FS(), Version: version, Log: log})
 
-	meta := links{Public: strings.TrimRight(*publicURL, "/"), Port: listener.Addr().(*net.TCPAddr).Port}
+	meta := links{Public: strings.TrimRight(*publicURL, "/"), Local: localURL(listener.Addr().(*net.TCPAddr))}
 	adminMux := http.NewServeMux()
 	adminMux.Handle("/token", api.AdminHandler())
 	adminMux.HandleFunc("GET /links", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(meta) })
@@ -142,8 +142,7 @@ func serve(args []string) error {
 	go func() { failed <- adminServer.Serve(admin) }()
 	go func() { failed <- webServer.Serve(listener) }()
 
-	fmt.Printf("pastai is listening on %s\n", listener.Addr())
-	meta.print(api.PairToken())
+	fmt.Printf("pastai is listening on %s\n", meta.Local)
 
 	select {
 	case <-ctx.Done():
@@ -174,9 +173,18 @@ func listenAdmin(path string) (net.Listener, error) {
 	return listener, os.Chmod(path, 0o600)
 }
 
+// localURL is the address to open on this machine. Startup output and pairing
+// links share it because browsers keep device credentials per origin.
+func localURL(addr *net.TCPAddr) string {
+	if addr.IP.IsLoopback() || addr.IP.IsUnspecified() {
+		return fmt.Sprintf("http://localhost:%d", addr.Port)
+	}
+	return "http://" + addr.String()
+}
+
 type links struct {
 	Public string `json:"public"`
-	Port   int    `json:"port"`
+	Local  string `json:"local"`
 }
 
 func (l links) print(token string) {
@@ -184,7 +192,7 @@ func (l links) print(token string) {
 	if l.Public != "" {
 		fmt.Printf("  %s/#pair=%s\n", l.Public, token)
 	}
-	fmt.Printf("  http://localhost:%d/#pair=%s\n", l.Port, token)
+	fmt.Printf("  %s/#pair=%s\n", l.Local, token)
 }
 
 func pair(args []string) error {

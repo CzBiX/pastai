@@ -24,7 +24,7 @@ bin/pastai              # start the daemon, on 127.0.0.1:7717 by default
 bin/pastai pair         # show the pairing link; --new replaces it
 ```
 
-Open the pairing link printed in the terminal. Every device must be paired, including the local machine.
+Run `bin/pastai pair` while the daemon is running and open the link it prints. Every device must be paired, including the local machine.
 
 For remote access, bring your own HTTPS reverse proxy and set its address with `--public-url`. A paired device effectively has shell access to the machine, so keep pairing links private.
 
