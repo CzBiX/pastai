@@ -6,6 +6,7 @@
 | 组件 / 样式 | Kobalte 2.1.2、Tailwind 4.3 | |
 | 虚拟列表 | `@tanstack/virtual-core` + 自写 Solid 2 适配层 | 见下 |
 | 编辑器 / 终端 | CodeMirror 6、xterm.js | 按需加载，不进 PWA 预缓存 |
+| 等宽字体 | 系统字体，不打包；优先用已安装的 JetBrains Mono | |
 | Markdown | `marked` + DOMPurify | `solid-markdown` 只支持 Solid 1 |
 | 图标 | Iconify 的 Tailwind 插件：`@iconify/tailwind4` + `@iconify-json/carbon` | 类名写法 `icon-[carbon--close]`，只打包用到的图标 |
 | diff | 自绘 | `@pierre/diffs` 依赖 React |

@@ -40,7 +40,7 @@
   --color-code-property: light-dark(#7a4416, #d9bd9c);
 
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
 
   /* The colors programs in a terminal choose from; the others are those of the text above. */
   --color-term-black: light-dark(#3f3f46, #3a3e3c);
