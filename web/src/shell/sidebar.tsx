@@ -64,8 +64,20 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
             </div>
           }
         >
-          <Section title="Needs attention" host={props.host} sessions={groups().pending} />
-          <Section title="Working" host={props.host} sessions={groups().working} />
+          <Section
+            title="Needs attention"
+            icon="icon-[carbon--warning-alt-filled]"
+            color="text-warning"
+            host={props.host}
+            sessions={groups().pending}
+          />
+          <Section
+            title="Working"
+            icon="icon-[carbon--in-progress]"
+            color="text-accent-text"
+            host={props.host}
+            sessions={groups().working}
+          />
           <For each={groups().workspaces} keyed={group => group.path}>
             {group => <WorkspaceGroup host={props.host} group={group()} searching={searching()} />}
           </For>
@@ -95,14 +107,15 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
 }
 
 /** Sessions of all workspaces that need attention or are at work. */
-function Section(props: { title: string; host: Host; sessions: SessionSummary[] }) {
+function Section(props: { title: string; icon: string; color: string; host: Host; sessions: SessionSummary[] }) {
   const sessions = createMemo(() => sortSessions(props.sessions));
   return (
     <Show when={sessions().length > 0}>
       <section class="mt-2 first:mt-0" aria-label={props.title}>
-        <h2 class="flex h-7 items-center gap-2 px-2 text-xs font-medium text-muted">
+        <h2 class={["flex h-7 items-center gap-2 px-2 text-[13px]/5 font-medium touch:text-sm", props.color]}>
+          <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
           {props.title}
-          <span class="font-normal">{sessions().length}</span>
+          <span class="text-xs font-normal text-muted">{sessions().length}</span>
         </h2>
         <SessionList host={props.host} sessions={sessions()} first={10} mixed />
       </section>
