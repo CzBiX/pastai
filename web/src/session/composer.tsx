@@ -275,7 +275,8 @@ function Editor(props: { session: Session }) {
             <Show when={hasContent()}>
               <Button
                 variant="ghost"
-                class="h-7 px-2 font-normal touch:px-2"
+                // As high as the icon buttons, or the toolbar grows once something is typed.
+                class="h-7! px-2! font-normal touch:h-11!"
                 title="Send after the current turn ends (Alt+Enter)"
                 disabled={blocked() !== undefined}
                 onClick={() => sendByButton(true)}
