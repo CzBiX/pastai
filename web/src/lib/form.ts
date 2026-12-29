@@ -54,7 +54,8 @@ export type FormBlock =
   | { kind: "pre"; text: string }
   | { kind: "table"; rows: Span[][][]; headerRows: number }
   | { kind: "image"; src: string; alt: string }
-  | { kind: "field"; field: Field };
+  /** `optionsEnd`: just past the last block that stands between the options of a group. */
+  | { kind: "field"; field: Field; optionsEnd?: number };
 
 export interface Card {
   name: string;
@@ -66,6 +67,8 @@ export interface Card {
 export interface Section {
   title: Span[];
   blocks: FormBlock[];
+  /** A top-level fieldset, with or without a legend; false for what is outside of them. */
+  fieldset: boolean;
 }
 
 export interface Form {
@@ -183,9 +186,12 @@ class Builder {
   readonly sections: Section[] = [];
   readonly fields: Field[] = [];
   readonly cards: Card[] = [];
-  readonly #groups = new Map<string, ChoiceField>();
+  readonly #groups = new Map<
+    string,
+    { field: ChoiceField; section: Section; block: Extract<FormBlock, { kind: "field" }> }
+  >();
   readonly #labels = new Map<string, Element>();
-  #section: Section = { title: [], blocks: [] };
+  #section: Section = { title: [], blocks: [], fieldset: false };
   #inline: Span[] = [];
   #inCard = false;
   #depth = 0;
@@ -356,17 +362,17 @@ class Builder {
     if (this.#depth > 0) {
       if (legend) this.#walk(legend);
     } else {
-      this.#startSection(legend ? this.#spans(legend) : []);
+      this.#startSection(legend ? this.#spans(legend) : [], true);
     }
     this.#depth++;
     for (const child of fieldset.childNodes) if (child !== legend) this.#walk(child);
     this.#flush(false);
     this.#depth--;
-    if (this.#depth === 0) this.#startSection([]);
+    if (this.#depth === 0) this.#startSection([], false);
   }
 
-  #startSection(title: Span[]): void {
-    this.#section = { title, blocks: [] };
+  #startSection(title: Span[], fieldset: boolean): void {
+    this.#section = { title, blocks: [], fieldset };
     this.sections.push(this.#section);
   }
 
@@ -375,7 +381,7 @@ class Builder {
     const outer = this.#section;
     this.#inCard = true;
     for (const card of deck.querySelectorAll("card")) {
-      this.#section = { title: [], blocks: [] };
+      this.#section = { title: [], blocks: [], fieldset: false };
       this.#children(card);
       this.#flush(false);
       this.cards.push({
@@ -508,8 +514,10 @@ class Builder {
       const key = groupKey(control)!;
       const group = this.#groups.get(key);
       if (group) {
-        group.options.push(option);
-        group.required ||= required;
+        group.field.options.push(option);
+        group.field.required ||= required;
+        const { blocks } = this.#section;
+        if (group.section === this.#section && blocks.at(-1) !== group.block) group.block.optionsEnd = blocks.length;
         return;
       }
       const field: ChoiceField = {
@@ -522,15 +530,14 @@ class Builder {
         options: [option],
         required,
       };
-      this.#groups.set(key, field);
-      this.#add(field);
+      this.#groups.set(key, { field, section: this.#section, block: this.#add(field) });
       return;
     }
     this.#add({
       kind: "text",
       name,
       type,
-      label: label.length > 0 ? label : name ? [{ text: name.replace(/[_-]+/g, " ") }] : [],
+      label,
       value:
         type === "textarea" ? (control.textContent ?? "").replace(/^\r?\n/, "") : (control.getAttribute("value") ?? ""),
       placeholder: control.getAttribute("placeholder") ?? "",
@@ -544,9 +551,11 @@ class Builder {
     });
   }
 
-  #add(field: Field): void {
+  #add(field: Field): Extract<FormBlock, { kind: "field" }> {
+    const block = { kind: "field" as const, field };
     this.fields.push(field);
-    this.#push({ kind: "field", field });
+    this.#push(block);
+    return block;
   }
 }
 
@@ -578,6 +587,88 @@ export function sectionParts(section: Section): SectionPart[] {
     }
   }
   return parts;
+}
+
+/** What the form shows at a time: a fieldset, a field outside of them, or a card. */
+export interface Question {
+  /** A short name, for its tab. */
+  label: string;
+  /** What it shows: whole sections, or the part of one that belongs to it. */
+  sections: Section[];
+  /** By index in the form. */
+  fields: number[];
+  card?: Card;
+}
+
+/** Whether the user can answer a field at all: not when every option is disabled. */
+const reachable = (field: Field): boolean =>
+  field.kind === "text" || field.other || field.options.some(option => !option.disabled);
+
+const flat = (spans: readonly Span[]): string => spansText(spans).replace(/\s+/g, " ").trim();
+
+/** The name of a control, for want of any text that asks its question. */
+export const nameText = (field: Field): string => field.name.replace(/[_-]+/g, " ");
+
+function questionLabel(sections: readonly Section[]): string {
+  const asking = sections.find(section => section.blocks.some(block => block.kind === "field"))!;
+  if (asking.title.length > 0) return flat(asking.title);
+  for (const { block, caption } of sectionParts(asking)) {
+    if (block.kind !== "field") continue;
+    const { field } = block;
+    const lone = field.kind === "choice" && field.options.length === 1 ? field.options[0]!.label : [];
+    return flat(field.label) || flat(caption) || flat(lone) || nameText(field);
+  }
+  return "";
+}
+
+function cardLabel(card: Card): string {
+  const text = card.blocks.find(block => block.kind === "text");
+  return text ? flat(text.spans) : card.name;
+}
+
+/**
+ * Splits a form into its questions, as omp's own dialog does. The sections
+ * before the first question are the intro, which concerns all of them; later
+ * ones without a field belong to the question after them, or to the last one.
+ */
+export function formQuestions(form: Form): { intro: Section[]; questions: Question[] } {
+  const intro: Section[] = [];
+  const groups: { sections: Section[]; fields: number[] }[] = [];
+  let lead: Section[] = [];
+  for (const section of form.sections) {
+    const { blocks } = section;
+    const asked = blocks.flatMap((block, at) =>
+      block.kind === "field" ? [{ field: block.field, at, end: Math.max(at + 1, block.optionsEnd ?? 0) }] : [],
+    );
+    if (asked.length === 0) {
+      (groups.length === 0 ? intro : lead).push(section);
+      continue;
+    }
+    // Text between the options of a group stays with it, unless the next field is among them too.
+    // A field nobody can answer is no question of its own: it joins the next one.
+    const cuts = section.fieldset
+      ? []
+      : asked.flatMap(({ field, at, end }, index) =>
+          reachable(field) ? [end <= (asked[index + 1]?.at ?? blocks.length) ? end : at + 1] : [],
+        );
+    cuts.splice(-1, 1, blocks.length);
+    let start = 0;
+    for (const cut of cuts) {
+      const part = { ...section, title: start === 0 ? section.title : [], blocks: blocks.slice(start, cut) };
+      groups.push({
+        sections: [...lead, part],
+        fields: part.blocks.flatMap(block => (block.kind === "field" ? [form.fields.indexOf(block.field)] : [])),
+      });
+      lead = [];
+      start = cut;
+    }
+  }
+  groups.at(-1)?.sections.push(...lead);
+  const questions: Question[] = [
+    ...groups.map(group => ({ ...group, label: questionLabel(group.sections) })),
+    ...form.cards.map(card => ({ label: cardLabel(card), sections: [], fields: [], card })),
+  ];
+  return { intro, questions };
 }
 
 export function initialInput(field: Field): FieldInput {
@@ -637,6 +728,22 @@ export function fieldWarning(field: Field, input: FieldInput): string | undefine
     }
   }
   return undefined;
+}
+
+/** Whether every field of a question, or its card, has an answer nothing is wrong with. */
+export function isAnswered(
+  form: Form,
+  question: Question,
+  inputs: readonly FieldInput[],
+  cards: Readonly<Record<string, boolean>>,
+): boolean {
+  if (question.card) return question.card.name in cards;
+  return question.fields.every(index => {
+    const field = form.fields[index]!;
+    if (!reachable(field)) return true;
+    const value = fieldValue(field, inputs[index]!);
+    return value !== undefined && !isBlank(value) && fieldWarning(field, inputs[index]!) === undefined;
+  });
 }
 
 export function formData(

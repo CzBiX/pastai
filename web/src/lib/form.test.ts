@@ -5,7 +5,9 @@ import {
   fieldValue,
   fieldWarning,
   formData,
+  formQuestions,
   initialInput,
+  isAnswered,
   parseForm,
   sectionParts,
   spansText,
@@ -144,6 +146,55 @@ test("fieldsets are sections, and the text before a group asks its question", ()
   const parts = sectionParts(form.sections[1]!);
   expect(parts).toHaveLength(1);
   expect(parts[0]!.caption).toEqual([{ text: "Which " }, { text: "db", style: "code" }, { text: "?" }]);
+});
+
+test("a fieldset, a field outside of them and a card are a question each", () => {
+  const form = parseForm(`<form><fieldset><p>Context</p></fieldset>
+    <fieldset><legend>Store</legend>${DB}<label>Notes <input name="notes"></label></fieldset>
+    <p>About the rest</p><hr><p>Which cache?</p>
+    <input type="radio" name="c" value="1"><p>Fast</p><input type="radio" name="c" value="2"><p>Small</p>
+    <label>Port <input name="port" value="80"></label>
+    <fieldset><p>Closing words</p></fieldset>
+    <booldeck><card name="k"><p>Ship it?</p></card></booldeck></form>`);
+  const { intro, questions } = formQuestions(form);
+  expect(intro.map(section => section.blocks.length)).toEqual([1]);
+  expect(questions.map(question => [question.label, question.fields])).toEqual([
+    ["Store", [0, 1]],
+    ["Which cache?", [2]],
+    ["Port", [3]],
+    ["Ship it?", []],
+  ]);
+  const texts = (at: number) =>
+    questions[at]!.sections.flatMap(section =>
+      section.blocks.flatMap(block => (block.kind === "text" ? [spansText(block.spans)] : [])),
+    );
+  // What stands between the options stays with them.
+  expect(texts(1)).toEqual(["About the rest", "Which cache?", "Fast"]);
+  expect(texts(2)).toEqual(["Small", "Closing words"]);
+
+  const inputs = form.fields.map(initialInput);
+  const answered = (cards = {}) => questions.map(question => isAnswered(form, question, inputs, cards));
+  expect(answered()).toEqual([false, false, true, false]);
+  inputs[1]!.text = "none";
+  expect(answered({ k: false })).toEqual([true, false, true, true]);
+});
+
+test("a field without an option to choose joins the next question", () => {
+  const disabled = `<p>Gone</p><input type="checkbox" name="x" value="1" disabled>`;
+  const fields = (html: string) => formQuestions(parseForm(html)).questions.map(question => question.fields);
+  expect(fields(`${disabled}<input name="a"><input name="b">`)).toEqual([[0, 1], [2]]);
+  expect(fields(`<input name="a">${disabled}`)).toEqual([[0, 1]]);
+  expect(fields(disabled)).toEqual([[0]]);
+  expect(fields(`<p>Nothing asked</p>`)).toEqual([]);
+});
+
+test("the text before a control without a label asks its question", () => {
+  const names = (html: string) => formQuestions(parseForm(html)).questions.map(question => question.label);
+  expect(names(`<p>What is it called?</p><input name="n"><input name="log_level">`)).toEqual([
+    "What is it called?",
+    "log level",
+  ]);
+  expect(names(`<label><input type="checkbox" name="ok"> I agree</label>`)).toEqual(["I agree"]);
 });
 
 test("in a table, rows label the options of a group and headers the cells of a matrix", () => {

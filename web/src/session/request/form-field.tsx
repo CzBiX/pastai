@@ -1,5 +1,5 @@
 import { createMemo, createUniqueId, For, Match, Show, Switch } from "solid-js";
-import type { ChoiceField, Field, FieldInput, Span, TextField } from "../../lib/form";
+import { type ChoiceField, type Field, type FieldInput, nameText, type Span, type TextField } from "../../lib/form";
 import { FIELD } from "../../ui/field";
 import { Spans } from "./form-block";
 
@@ -74,7 +74,10 @@ function TextFieldView(props: FieldProps<TextField>) {
   return (
     <>
       <label for={id} class="mb-1 block break-words whitespace-pre-line">
-        <Show when={props.field.label.length > 0 || props.caption.length > 0} fallback={props.question || "Answer"}>
+        <Show
+          when={props.field.label.length > 0 || props.caption.length > 0}
+          fallback={nameText(props.field) || props.question || "Answer"}
+        >
           <Spans spans={props.field.label.length > 0 ? props.field.label : props.caption} />
         </Show>
         <Required when={props.field.required} />
@@ -190,7 +193,7 @@ function SelectView(props: FieldProps<ChoiceField>) {
   );
 }
 
-const ROW = "flex items-start gap-2 rounded-md px-2 py-1.5 touch:min-h-11 touch:py-3";
+const ROW = "flex gap-2 rounded-md px-2 touch:min-h-11";
 const MARK = "mt-[3px] size-3.5 shrink-0 touch:size-4 touch:mt-0.5";
 
 /** Radios, checkboxes, or a multiple select shown as checkboxes. */
@@ -232,7 +235,13 @@ function ChoiceView(props: FieldProps<ChoiceField>) {
       <div class="-mx-2 flex flex-col">
         <For each={props.field.options}>
           {(option, index) => (
-            <label class={[ROW, option.disabled ? "opacity-50" : "cursor-pointer hover:bg-control"]}>
+            <label
+              class={[
+                ROW,
+                "items-start py-1.5 touch:py-3",
+                option.disabled ? "opacity-50" : "cursor-pointer hover:bg-control",
+              ]}
+            >
               <input
                 type={type()}
                 name={id}
@@ -249,8 +258,8 @@ function ChoiceView(props: FieldProps<ChoiceField>) {
           )}
         </For>
         <Show when={props.field.other}>
-          <div class={[ROW, "items-center py-0.5! touch:py-0!"]}>
-            <label class="flex shrink-0 cursor-pointer items-center gap-2 py-1 touch:min-h-11">
+          <div class={[ROW, "items-center py-0.5 touch:py-0"]}>
+            <label class="flex shrink-0 cursor-pointer items-center gap-2 self-stretch">
               <input
                 type={type()}
                 name={id}
@@ -270,7 +279,7 @@ function ChoiceView(props: FieldProps<ChoiceField>) {
               aria-invalid={invalid()}
               placeholder="Write your own"
               autocomplete="off"
-              class={[FIELD, "h-8 flex-1 py-0!"]}
+              class={[FIELD, "flex-1"]}
               value={props.input.text}
               onInput={event => {
                 const text = event.currentTarget.value;
