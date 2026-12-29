@@ -114,3 +114,18 @@
     }
   }
 }
+
+@layer components {
+  /* A line above what stays in place over the text box, if anything does. The agent's activity brings its own. */
+  [data-dock]:not([data-activity] + *):has(> * + *, * + [data-composer-box])::before {
+    content: "";
+    flex-shrink: 0;
+    border-top: 1px solid var(--color-line);
+  }
+  /* The strips are hidden then, see TodoStrip. */
+  @media (max-height: 480px) {
+    [data-dock]::before {
+      display: none;
+    }
+  }
+}

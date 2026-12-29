@@ -256,8 +256,8 @@ function SessionTranscript(props: { session: Session }) {
     const started = () => data.items.findLast(item => item.turn)?.turn!.startedAt;
     return (
       <Show when={data.state.activity || data.state.status === "working" || data.state.status === "starting"}>
-        <div class="mb-1 h-10 w-full shrink-0">
-          <div class="mx-auto flex h-full max-w-chat items-center gap-2 px-3 text-sm" role="status">
+        <div data-activity class="mx-auto mb-1 h-10 w-full max-w-chat shrink-0 px-3">
+          <div class="flex h-full items-center gap-2 border-t border-line text-sm" role="status">
             <Spinner class="shrink-0 text-status-working" />
             <span class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={doing()}>
               {doing() || (data.state.status === "starting" ? "Starting" : "Working")}

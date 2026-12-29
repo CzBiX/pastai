@@ -172,6 +172,7 @@ function Editor(props: { session: Session }) {
         )}
       </Show>
       <div
+        data-composer-box
         class={[
           "@container relative flex flex-col rounded-xl border bg-raised",
           // Room for the toolbar and a line of text when the text box has to shrink.
