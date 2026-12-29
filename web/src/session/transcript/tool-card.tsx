@@ -67,13 +67,19 @@ export function ToolCard(props: {
       <div class="group/call -mx-2 flex items-center">
         <Toggle id={id()} initial={newest()} class="min-h-8 min-w-0 flex-1 rounded-md px-2 text-muted hover:text-fg">
           <span class={["size-4 shrink-0", look().icon]} aria-hidden="true" />
-          <span class="shrink-0 font-medium">{look().label}</span>
           <span class="flex min-w-0 flex-1 items-baseline gap-2">
             <Show when={intent()}>
-              <span class="max-w-full shrink-0 truncate font-medium text-fg">{intent()}</span>
+              <span class="min-w-0 truncate font-medium text-fg">{intent()}</span>
             </Show>
+            <span class="shrink-0">{look().label}</span>
             <Show when={main()}>
-              <span class={["min-w-0 truncate font-mono text-xs text-muted", { "max-sm:hidden": !!intent() }]}>
+              {/* Gives way before the intent does. */}
+              <span
+                class={[
+                  "min-w-0 shrink-[9999] truncate font-mono text-xs",
+                  intent() ? "text-muted max-sm:hidden" : "text-fg",
+                ]}
+              >
                 {main()}
               </span>
             </Show>
