@@ -225,7 +225,7 @@ RPC 模式会关闭 omp 的自动触发（`PI_NO_TITLE=1`），但生成器仍�
 
 ### rpc-ui 做不到的
 
-- `/clear`、`/fork`、`/new`、`/delete` 在 RPC 里不是命令，会被当成普通消息发给模型。daemon 截获后改用 `clear_context`、`fork` 和新建会话；`/new` 不为当前会话启动 omp。`/delete` 先中断当前轮次，再由 omp 执行 `/session delete`：不要求确认，会话文件由 omp 删除，进程转到新会话，原标签页换成新会话。会话菜单里的“Delete”先弹窗确认，删除方式相同，但不接着开新会话：标签页关闭，进程停止。只在 TUI 中存在的命令由 daemon 拒绝并提示。
+- `/clear`、`/fork`、`/new`、`/delete` 在 RPC 里不是命令，会被当成普通消息发给模型。daemon 截获后改用 `clear_context`、`fork` 和新建会话；`/new` 不为当前会话启动 omp。`/delete` 先中断当前轮次，再由 omp 执行 `/session delete`：不要求确认，会话文件由 omp 删除，进程转到新会话，原标签页关闭；只有它是唯一的标签页时，才换成新会话。会话菜单里的“Delete”先弹窗确认，删除方式相同，但不接着开新会话：标签页关闭，进程停止。只在 TUI 中存在的命令由 daemon 拒绝并提示。
 - agent 的 bash 不使用 PTY。
 - 没有 MCP 登录弹窗，也不支持密钥类登录输入。
 - 不支持扩展的自定义 TUI 组件。

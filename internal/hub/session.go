@@ -890,7 +890,7 @@ var ownCommandHelp = []protocol.SlashCommand{
 	{Name: "new", Description: "Start a new session in this directory"},
 	{Name: "clear", Description: "Clear the context, keeping the transcript"},
 	{Name: "fork", Description: "Copy this session into a new one"},
-	{Name: "delete", Description: "Delete this session and start a new one"},
+	{Name: "delete", Description: "Delete this session"},
 }
 
 // tuiCommands exist only in omp's terminal UI; in RPC mode omp would pass them

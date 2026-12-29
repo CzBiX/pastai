@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   closeTab,
   emptyLayout,
+  isOnlyTab,
   type Layout,
   keepTab,
   moveTab,
@@ -104,6 +105,15 @@ test("closing the last tab of a pane before the focused one", () => {
   splitTab(layout, tab("b"));
   closeTab(layout, tab("a"));
   expect(show(layout)).toBe("*[b]");
+});
+
+test("the only tab is the last one of all panes", () => {
+  const layout = open("a", "b");
+  splitTab(layout, tab("b"));
+  expect(isOnlyTab(layout, tab("b"))).toBe(false);
+  closeTab(layout, tab("a"));
+  expect(isOnlyTab(layout, tab("b"))).toBe(true);
+  expect(isOnlyTab(layout, tab("a"))).toBe(false);
 });
 
 test("only a sound stored layout is used", () => {

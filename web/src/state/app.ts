@@ -6,6 +6,7 @@ import {
   closeTab,
   emptyLayout,
   findTab,
+  isOnlyTab,
   keepTab,
   type Layout,
   moveTab,
@@ -107,17 +108,21 @@ export function isShown(tab: Tab): boolean {
   return !isMobile() || found.pane === layout.focused;
 }
 
-/** The conversation went on in another session: follow it when it is on screen. A deleted one loses its tab. */
+/**
+ * The conversation went on in another session: follow it when it is on screen.
+ * A deleted one loses its tab; the new session takes its place only when no other tab is left.
+ */
 function moved(from: Session, event: SessionEvent): void {
   const tab = tabOf(from);
   const { newSessionId } = event;
-  if (newSessionId) {
+  const deleted = event.reason === "deleted";
+  if (newSessionId && (!deleted || isOnlyTab(layout, tab))) {
     const background = !isShown(tab);
     changeLayout(draft =>
       openTab(draft, { hostId: from.host.id, sessionId: newSessionId }, { after: tab, background }),
     );
   }
-  if (event.reason === "deleted") {
+  if (deleted) {
     from.setDraft("");
     closeSession(tab);
   }

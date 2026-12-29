@@ -34,6 +34,10 @@ export function findTab(layout: Layout, tab: Tab): { pane: number; index: number
   return undefined;
 }
 
+/** Whether a tab is the only one of the page, all panes counted. */
+export const isOnlyTab = (layout: Layout, tab: Tab): boolean =>
+  layout.panes.length === 1 && layout.panes[0]!.tabs.length === 1 && isTab(layout.panes[0]!.tabs[0]!, tab);
+
 function newPaneId(layout: Layout): string {
   return String(Math.max(...layout.panes.map(pane => Number(pane.id))) + 1);
 }
