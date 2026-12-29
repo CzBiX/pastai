@@ -34,14 +34,13 @@ type TurnSummary = Pick<SessionSummary, "status" | "unread" | "modifiedAt">;
 /**
  * Whether a list change means that a turn finished or failed by itself. Work without
  * new messages, like compaction, is no turn and leaves the session read. The list skips
- * the working state of a very short turn; its new messages still make the session unread,
- * and unlike marking it as unread they change its file.
+ * the working state of a very short turn, which then shows only by its newer message.
  */
 export const turnEnded = (before: TurnSummary | undefined, now: TurnSummary): boolean =>
   before !== undefined &&
   (now.status === "idle" || now.status === "error") &&
   now.unread === true &&
-  (isBusy(before) || (!before.unread && now.modifiedAt > before.modifiedAt));
+  (isBusy(before) || now.modifiedAt > before.modifiedAt);
 
 export function emptySession(): SessionData {
   return {

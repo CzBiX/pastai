@@ -69,12 +69,12 @@ test("a turn ends when its session stops working and has something new", () => {
   expect(turnEnded(summary("needs_input", true), summary("idle", true))).toBe(true);
   // Too short to be seen working.
   expect(turnEnded(summary("idle"), summary("idle", true, 2))).toBe(true);
+  expect(turnEnded(summary("idle", true), summary("idle", true, 2))).toBe(true);
   // Stopped by the user, waiting for the user, and compaction.
   expect(turnEnded(working, summary("aborted", true))).toBe(false);
   expect(turnEnded(working, summary("needs_input", true))).toBe(false);
   expect(turnEnded(working, summary("idle", false, 2))).toBe(false);
-  // Marked as unread, written to without a message, and first seen.
+  // Marked as unread, and first seen.
   expect(turnEnded(summary("idle"), summary("idle", true))).toBe(false);
-  expect(turnEnded(summary("idle", true), summary("idle", true, 2))).toBe(false);
   expect(turnEnded(undefined, summary("idle", true))).toBe(false);
 });
