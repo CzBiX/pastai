@@ -1167,6 +1167,51 @@ func TestClearAndList(t *testing.T) {
 	}
 }
 
+func TestIntent(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	state := func(what string, match func(*protocol.SessionState) bool) {
+		t.Helper()
+		c.wait(what, func(ev protocol.SessionEvent) bool {
+			return ev.Type == protocol.SessionEventTypeState && match(ev.State)
+		})
+	}
+	c.prompt(id, `call: bash {"i":"Waiting a moment: for a test","command":"sleep 1; echo `+strings.Repeat("x", 200)+`"}`)
+	state("intent", func(s *protocol.SessionState) bool { return s.Intent == "Waiting a moment" })
+	c.wait("the call to start", func(ev protocol.SessionEvent) bool {
+		if ev.Type == protocol.SessionEventTypeState && ev.State.Intent == "" {
+			t.Fatal("the intent was dropped")
+		}
+		return ev.Type == protocol.SessionEventTypeTool
+	})
+	if s := h.pair().subscribe(id, nil); s.State.Intent != "Waiting a moment" {
+		t.Fatalf("intent after connecting: %q", s.State.Intent)
+	}
+	// It stays while the model goes on after the call, until the reply is there.
+	c.wait("the reply to start", func(ev protocol.SessionEvent) bool {
+		if ev.Type == protocol.SessionEventTypeState && ev.State.Intent == "" {
+			t.Fatal("the intent was dropped before the reply")
+		}
+		return ev.Type == protocol.SessionEventTypeLive && ev.Live != nil
+	})
+	state("no intent", func(s *protocol.SessionState) bool { return s.Intent == "" })
+	c.waitStatus(protocol.SessionStatusIdle)
+
+	// Thoughts between calls keep it, until the next call names another.
+	c.prompt(id, "steps: 2")
+	state("the first step", func(s *protocol.SessionState) bool { return s.Intent == "Counting to 10" })
+	c.waitText(protocol.ItemKindToolResult, "10")
+	c.wait("thoughts", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeBlock && ev.Block.Type == protocol.BlockTypeThinking
+	})
+	if s := h.pair().subscribe(id, nil); s.State.Intent != "Counting to 10" {
+		t.Fatalf("intent while thinking: %q", s.State.Intent)
+	}
+	state("the second step", func(s *protocol.SessionState) bool { return s.Intent == "Counting to 20" })
+	c.waitStatus(protocol.SessionStatusIdle)
+}
+
 func TestPredictions(t *testing.T) {
 	h := newHost(t, "composer:\n  predictionAlternatives: true\n")
 	c := h.pair()

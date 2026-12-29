@@ -43,6 +43,8 @@ type proc struct {
 	// delta is streamed text not published yet.
 	delta      strings.Builder
 	deltaIndex int
+	// titles: the thoughts being streamed are titles of what the model works on.
+	titles     bool
 	toolSentAt map[string]time.Time
 	// toolLate is progress that came too soon after what was sent, by tool call.
 	toolLate map[string]omprpc.ToolExecutionUpdateEvent
@@ -405,8 +407,15 @@ func (p *proc) flushDelta() {
 	if s.live == nil || p.deltaIndex >= len(s.live.Blocks) {
 		return
 	}
-	s.live.Blocks[p.deltaIndex].Text += text
+	block := &s.live.Blocks[p.deltaIndex]
+	block.Text += text
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeDelta, Index: p.deltaIndex, Text: text})
+	switch {
+	case block.Type == protocol.BlockTypeThinking && p.titles:
+		s.setIntent("", lastTitle(block.Text))
+	case block.Type == protocol.BlockTypeTool && block.ToolCallID != "" && block.ToolCallID != s.intents.call:
+		s.setIntent(block.ToolCallID, streamedIntent(block.Text))
+	}
 }
 
 func (p *proc) addDelta(index int64, text string) {
@@ -431,6 +440,9 @@ func (p *proc) setBlock(index int64, block protocol.Block) {
 	}
 	s.live.Blocks[index] = block
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeBlock, Index: int(index), Block: &block})
+	if block.ToolCallID != "" {
+		s.setIntent(block.ToolCallID, block.Intent)
+	}
 }
 
 // handle applies one frame. Callers hold gate.
@@ -445,7 +457,7 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 	switch v := frame.Value.(type) {
 	case omprpc.AgentStartEvent:
 		s.mu.Lock()
-		s.working, s.activity = true, ""
+		s.working, s.activity, s.intents = true, "", intents{}
 		p.settled, p.activeAt = false, time.Now()
 		s.publishState()
 		s.mu.Unlock()
@@ -464,9 +476,14 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 			s.mu.Unlock()
 		}
 	case omprpc.MessageEndEvent:
-		_, assistant := v.Message.Value.(omprpc.AssistantMessage)
+		message, assistant := v.Message.Value.(omprpc.AssistantMessage)
 		s.mu.Lock()
 		s.liveDone = s.liveDone || assistant
+		if assistant && isReply(message) && len(s.intents.running) == 0 {
+			// The work the intent named is done, also when the turn goes on.
+			s.intents = intents{}
+			s.publishState()
+		}
 		s.mu.Unlock()
 		p.sync(ctx)
 		if assistant && !p.titled {
@@ -482,6 +499,7 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 		if v.IsTerminal == nil || *v.IsTerminal {
 			s.working = false
 		}
+		s.intents = intents{}
 		// Nothing streams between runs; an aborted message may have no entry.
 		s.setLive(nil)
 		s.publishState()
@@ -509,6 +527,12 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 			tool := &protocol.ToolRun{ToolCallID: v.ToolCallID, ToolName: v.ToolName, StartedAt: time.Now().UnixMilli()}
 			s.tools = append(s.tools, tool)
 			s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeTool, Tool: tool})
+			intent := ""
+			if v.Intent != nil {
+				intent = *v.Intent
+			}
+			s.intents.start(v.ToolCallID, omp.ToolBlock(v.ToolCallID, v.ToolName, intent, v.Args).Intent)
+			s.publishState()
 		}
 		s.mu.Unlock()
 	case omprpc.ToolExecutionUpdateEvent:
@@ -516,6 +540,10 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 	case omprpc.ToolExecutionEndEvent:
 		delete(p.toolSentAt, v.ToolCallID)
 		delete(p.toolLate, v.ToolCallID)
+		s.mu.Lock()
+		s.intents.end(v.ToolCallID)
+		s.publishState()
+		s.mu.Unlock()
 		// A top-level call ends with its result entry. A nested one has none.
 		p.sync(ctx)
 	case omprpc.ExtensionUiRequest:
@@ -601,6 +629,23 @@ func (p *proc) refresh(ctx context.Context) {
 	s.mu.Unlock()
 }
 
+// isReply: the message ends without calling a tool, and was not cut short.
+func isReply(message omprpc.AssistantMessage) bool {
+	return message.StopReason != omprpc.StopReasonAborted && message.StopReason != omprpc.StopReasonError &&
+		!slices.ContainsFunc(message.Content, func(content omprpc.AssistantContent) bool {
+			_, call := content.Value.(omprpc.ToolCall)
+			return call
+		})
+}
+
+// setIntent shows what the agent is doing, see intents.set. Callers hold mu.
+func (s *Session) setIntent(call, text string) {
+	if text != "" {
+		s.intents.set(call, text)
+		s.publishState()
+	}
+}
+
 func (s *Session) setActivity(text string) {
 	s.mu.Lock()
 	s.activity = text
@@ -648,6 +693,11 @@ func (p *proc) stream(event omprpc.AssistantMessageEventVariant) {
 	case omprpc.AssistantTextEndEvent:
 		p.setBlock(v.ContentIndex, protocol.Block{Type: protocol.BlockTypeText, Text: v.Content})
 	case omprpc.AssistantThinkingStartEvent:
+		var block struct {
+			Titles bool `json:"titles"`
+		}
+		_ = json.Unmarshal(v.Extra["block"], &block)
+		p.titles = block.Titles
 		p.setBlock(v.ContentIndex, protocol.Block{Type: protocol.BlockTypeThinking})
 	case omprpc.AssistantThinkingEndEvent:
 		p.setBlock(v.ContentIndex, protocol.Block{Type: protocol.BlockTypeThinking, Text: v.Content})

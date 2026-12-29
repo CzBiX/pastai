@@ -77,6 +77,7 @@ type Session struct {
 	rpc      rpcState
 	working  bool
 	activity string
+	intents  intents
 	live     *protocol.Live
 	liveDone bool
 	tools    []*protocol.ToolRun
@@ -222,6 +223,9 @@ func (s *Session) state() protocol.SessionState {
 		st.Status = protocol.SessionStatusWorking
 	default:
 		st.Status = summaryStatus(meta.Status)
+	}
+	if s.working {
+		st.Intent = s.intents.text
 	}
 	// While omp starts the conversation is still the same.
 	if st.Status == protocol.SessionStatusIdle || st.Status == protocol.SessionStatusStarting {

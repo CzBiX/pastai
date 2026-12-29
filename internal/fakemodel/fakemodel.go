@@ -109,10 +109,10 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	case len(req.Tools) == 0:
 		s.text(Title)
 	case done < steps:
-		if !pieces(r, fmt.Sprintf("Now comes step %d of %d.", done+1, steps), 6, 30*time.Millisecond, s.reasoning) {
+		if !pieces(r, fmt.Sprintf("Now comes step %d of %d.", done+1, steps), 6, 150*time.Millisecond, s.reasoning) {
 			return
 		}
-		s.tool("bash", map[string]any{"command": fmt.Sprintf("sleep 1; seq %d", 10*(done+1))})
+		s.tool("bash", map[string]any{"i": fmt.Sprintf("Counting to %d", 10*(done+1)), "command": fmt.Sprintf("sleep 1; seq %d", 10*(done+1))})
 	case last.Role == "tool" && strings.Contains(text, "ship-plan.md") && !strings.Contains(text, "pprove"):
 		// propose is a command of the bash tool.
 		s.tool("bash", map[string]any{"command": "propose ship"})

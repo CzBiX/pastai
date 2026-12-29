@@ -475,6 +475,10 @@ export interface SessionState {
    */
   activity?: string;
   /**
+   * Intent says what the agent is doing, in its own words, while it works and thinks.
+   */
+  intent?: string;
+  /**
    * Predictions are messages the user may send next, most likely first.
    */
   predictions?: string[];

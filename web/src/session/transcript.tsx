@@ -224,14 +224,15 @@ function SessionTranscript(props: { session: Session }) {
 
   /** What the agent is doing, in the space kept free after the last row. */
   function Activity() {
+    const doing = () => data.state.activity || data.state.intent;
     const started = () => data.items.findLast(item => item.kind === "user" || item.kind === "continue")?.time;
     return (
       <Show when={data.state.activity || data.state.status === "working" || data.state.status === "starting"}>
         <div class="absolute inset-x-0 bottom-2 h-8">
           <div class="mx-auto flex h-full max-w-chat items-center gap-2 px-3 text-xs text-muted" role="status">
             <Spinner class="size-3.5 shrink-0" />
-            <span class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={data.state.activity}>
-              {data.state.activity || (data.state.status === "starting" ? "Starting" : "Working")}
+            <span class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={doing()}>
+              {doing() || (data.state.status === "starting" ? "Starting" : "Working")}
             </span>
             <Show when={!data.state.activity && data.state.status === "working" && started()}>
               {since => <Elapsed since={since()} />}
