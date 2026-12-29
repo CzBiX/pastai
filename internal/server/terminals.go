@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/binary"
 	"slices"
 
@@ -20,6 +21,19 @@ func (c *conn) createTerminal(p protocol.TerminalCreateParams) (any, error) {
 		return nil, err
 	}
 	t, err := c.server.cfg.Terminals.Create(terminal.Options{Cwd: cwd, Cols: p.Cols, Rows: p.Rows})
+	if err != nil {
+		return nil, err
+	}
+	return t.Describe(), nil
+}
+
+// commit runs omp commit in a terminal: it can ask before it splits the changes.
+func (c *conn) commit(ctx context.Context, p protocol.TerminalCreateParams) (any, error) {
+	root, err := c.server.cfg.Git.Root(ctx, p.Cwd)
+	if err != nil {
+		return nil, err
+	}
+	t, err := c.server.cfg.Hub.Commit(root, p.Cols, p.Rows)
 	if err != nil {
 		return nil, err
 	}

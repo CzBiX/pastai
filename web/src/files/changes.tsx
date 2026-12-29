@@ -34,7 +34,7 @@ export function Changes(props: {
       when={props.status.repository}
       fallback={<p class="p-6 text-center text-muted">This directory is not in a git repository.</p>}
     >
-      <div class="shrink-0 px-3 pb-2">
+      <div class="shrink-0 border-b border-line px-3 pb-2">
         <p class="flex min-h-7 items-center gap-1.5">
           <span class="icon-[carbon--branch] size-4 shrink-0 text-muted" aria-hidden="true" />
           <span class="min-w-0 truncate" title={props.status.upstream && `Upstream: ${props.status.upstream}`}>

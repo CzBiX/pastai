@@ -71,7 +71,7 @@ function contentInfo(tab: Tab): TabInfo {
       title: terminal?.title ?? "Terminal",
       status: "idle",
       cwd: terminal?.cwd ?? tab.cwd ?? "",
-      icon: "icon-[carbon--terminal]",
+      icon: terminal?.commit ? "icon-[carbon--commit]" : "icon-[carbon--terminal]",
     };
   }
   const list = host?.list;

@@ -1531,6 +1531,10 @@ export interface Terminal {
    * Exit is set once the program ended.
    */
   exit?: TerminalExit;
+  /**
+   * Commit: its program is omp commit, for the repository at Cwd.
+   */
+  commit?: boolean;
 }
 export interface TerminalExit {
   /**
@@ -1549,6 +1553,11 @@ export interface TerminalExit {
 export interface TerminalList {
   terminals: Terminal[];
 }
+/**
+ * TerminalCreateParams opens a shell in a directory. For git.commit, it runs omp
+ * commit in the repository the directory belongs to; when that runs already, the
+ * answer is its Terminal.
+ */
 export interface TerminalCreateParams {
   cwd: string;
   cols: number /* int */;

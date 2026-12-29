@@ -239,7 +239,12 @@ export class Host {
     } else if (event === "host") {
       this.#titled((data as HostTitle).title, untrack(this.connection.hello)!.hostName);
     } else if (event === "terminals") {
-      this.terminals.replace(data as TerminalList);
+      const list = data as TerminalList;
+      const committed = list.terminals.filter(
+        ({ id, commit, exit }) => commit && exit && !untrack(() => this.terminals.find(id)?.exit),
+      );
+      this.terminals.replace(list);
+      for (const { cwd } of committed) this.changes.announce(cwd, true);
     } else if (event === "session") {
       const change = data as SessionEvent;
       const session = this.#sessions.get(change.sessionId);

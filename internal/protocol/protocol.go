@@ -1266,6 +1266,8 @@ type Terminal struct {
 	Rows int `json:"rows"`
 	// Exit is set once the program ended.
 	Exit *TerminalExit `json:"exit,omitempty"`
+	// Commit: its program is omp commit, for the repository at Cwd.
+	Commit bool `json:"commit,omitempty"`
 }
 
 type TerminalExit struct {
@@ -1281,6 +1283,9 @@ type TerminalList struct {
 	Terminals []Terminal `json:"terminals"`
 }
 
+// TerminalCreateParams opens a shell in a directory. For git.commit, it runs omp
+// commit in the repository the directory belongs to; when that runs already, the
+// answer is its Terminal.
 type TerminalCreateParams struct {
 	Cwd  string `json:"cwd"`
 	Cols int    `json:"cols"`

@@ -407,6 +407,8 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		handle(c, frame, func(p protocol.FileWriteParams) (any, error) { return files.Write(p) })
 	case "git.status":
 		handle(c, frame, func(p protocol.GitStatusParams) (any, error) { return git.Status(connected, p) })
+	case "git.commit":
+		handle(c, frame, func(p protocol.TerminalCreateParams) (any, error) { return c.commit(connected, p) })
 	case "git.diff":
 		handle(c, frame, func(p protocol.GitDiffParams) (any, error) { return git.Diff(connected, p) })
 	default:

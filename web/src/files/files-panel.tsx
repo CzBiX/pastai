@@ -12,6 +12,7 @@ import { baseName, shortPath } from "../shell/text";
 import { IconButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Changes } from "./changes";
+import { CommitBar } from "./commit-bar";
 import { FileSearch } from "./file-search";
 import { FileTree } from "./file-tree";
 import { hasModifier, shortcut } from "./keys";
@@ -111,7 +112,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
 
   return (
     <>
-      <div class="flex h-10 shrink-0 items-center gap-1 px-2 touch:h-13">
+      <div class="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2 touch:h-12">
         <div class="flex min-w-0 flex-1 gap-1" role="group" aria-label="View">
           <button
             type="button"
@@ -142,7 +143,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
         />
       </div>
       <p
-        class="flex shrink-0 items-center gap-1.5 px-3 pb-2 text-xs text-muted"
+        class="flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs text-muted"
         title={shortPath(props.cwd, props.host.connection.hello()?.homeDir)}
       >
         <span class="icon-[carbon--folder] size-3.5 shrink-0" aria-hidden="true" />
@@ -175,7 +176,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
           </Show>
         }
       >
-        <div class="shrink-0 px-2 pb-2">
+        <div class="shrink-0 border-b border-line px-2 pb-2">
           <label class="flex h-8 items-center gap-2 rounded-md border border-line bg-bg px-2 focus-within:border-accent-text touch:h-11">
             <span class="icon-[carbon--search] size-4 shrink-0 text-muted" aria-hidden="true" />
             <input
@@ -219,6 +220,9 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
             />
           )}
         </Show>
+      </Show>
+      <Show when={current()?.status?.repository && current()?.status}>
+        {status => <CommitBar host={props.host} cwd={props.cwd} status={status()} onOpen={() => props.onOpen()} />}
       </Show>
     </>
   );

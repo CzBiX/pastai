@@ -64,6 +64,11 @@ export class Terminals {
     return this.#request<Terminal>("terminal.create", { cwd, ...likelySize });
   }
 
+  /** Runs `omp commit` in the repository of a directory, or finds the terminal in which it runs already. */
+  commit(cwd: string): Promise<Terminal> {
+    return this.#request<Terminal>("git.commit", { cwd, ...likelySize });
+  }
+
   /** Opens a session in omp's terminal UI. */
   openSession(sessionId: string): Promise<Terminal> {
     return this.#request<Terminal>("session.openTerminal", { sessionId, ...likelySize });

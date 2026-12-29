@@ -180,6 +180,15 @@ func (g *Git) open(ctx context.Context, cwd string) (repository, error) {
 	return repository{root: root, prefix: prefix}, nil
 }
 
+// Root is the top directory of the repository a directory belongs to.
+func (g *Git) Root(ctx context.Context, cwd string) (string, error) {
+	repo, err := g.open(ctx, cwd)
+	if errors.Is(err, errNotRepository) {
+		return "", &protocol.Error{Code: protocol.ErrorCodeBadRequest, Message: "This directory is not in a git repository"}
+	}
+	return repo.root, err
+}
+
 func sameFile(a, b string) bool {
 	first, err := os.Stat(a)
 	if err != nil {

@@ -78,6 +78,8 @@ type Hub struct {
 	services  *services
 	// following are the goroutines that follow terminal UIs.
 	following sync.WaitGroup
+	// committing keeps two clients from starting omp commit at the same time.
+	committing sync.Mutex
 
 	mu       sync.Mutex
 	sessions map[string]*Session

@@ -7,7 +7,7 @@ import { copyTab, type FileTab, type Tab, tabKey, type TerminalTab } from "../st
 import { createRead } from "../state/read";
 import { TerminalView } from "../terminal/terminal-view";
 import { Button } from "../ui/button";
-import { startTerminal } from "./sidebar-state";
+import { startCommit, startTerminal } from "./sidebar-state";
 import { focusedTab, tabInfo, tabSession } from "./tab-info";
 
 /** What the shown tab holds, or what to do when there is none. */
@@ -68,6 +68,7 @@ function TerminalPane(props: { host: Host; tab: TerminalTab; tabKey: string }) {
   const host = untrack(() => props.host);
   const restart = async () => {
     if (tab.sessionId) await openTerminalUI(host, tab.sessionId);
+    else if (host.terminals.find(tab.terminalId)?.commit) return startCommit(host, tabInfo(tab).cwd, tab);
     else await startTerminal(host, tabInfo(tab).cwd || "~", tab);
     closeTab(tab);
   };

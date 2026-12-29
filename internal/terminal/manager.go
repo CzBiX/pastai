@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -126,6 +127,10 @@ type Options struct {
 	// Session is the omp session the program is for. Who opened it decides what
 	// becomes of the terminal when the program ends: Close or Publish.
 	Session string
+	// Name is shown until the program sets a title; that of the program when empty.
+	Name string
+	// Commit: the program is omp commit, for the repository at Cwd.
+	Commit bool
 }
 
 // Size checks the size of a terminal.
@@ -154,8 +159,8 @@ func (m *Manager) Create(o Options) (*Terminal, error) {
 		Path: o.Path, Args: o.Args, Dir: o.Cwd, Env: append(slices.Clip(env), "PWD="+o.Cwd), PTY: &size,
 	})
 	t := newTerminal(m, process, saved{
-		ID: store.RandomID(), Cwd: o.Cwd, Name: filepath.Base(o.Path), CreatedAt: time.Now().UnixMilli(), Size: size,
-		Session: o.Session,
+		ID: store.RandomID(), Cwd: o.Cwd, Name: cmp.Or(o.Name, filepath.Base(o.Path)), CreatedAt: time.Now().UnixMilli(), Size: size,
+		Session: o.Session, Commit: o.Commit,
 	})
 	t.mu.Lock()
 	// The supervisor ends what has no state when the daemon goes away.
@@ -167,6 +172,26 @@ func (m *Manager) Create(o Options) (*Terminal, error) {
 	go t.run()
 	m.publish()
 	return t, nil
+}
+
+// Committing returns the terminal in which omp commit runs for the repository at root, or nil.
+func (m *Manager) Committing(root string) *Terminal {
+	wanted, err := os.Stat(root)
+	if err != nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.terminals {
+		if !t.Commit || t.Exit() != nil {
+			continue
+		}
+		// Clients can know the same directory by different paths.
+		if info, err := os.Stat(t.Cwd); err == nil && os.SameFile(info, wanted) {
+			return t
+		}
+	}
+	return nil
 }
 
 // OfSessions returns the terminals that were opened for sessions.
@@ -192,6 +217,9 @@ func (t *Terminal) Close(force bool) (running string) {
 	case <-t.ended:
 	default:
 		if !force {
+			if t.Commit {
+				return t.name
+			}
 			if group := t.process.Foreground(); group != 0 {
 				return programName(group)
 			}

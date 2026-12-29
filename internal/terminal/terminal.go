@@ -31,6 +31,8 @@ type Terminal struct {
 	ID, Cwd string
 	// Session is the omp session whose terminal UI is the program, if any.
 	Session string
+	// Commit: the program is omp commit, for the repository at Cwd.
+	Commit bool
 
 	manager   *Manager
 	process   *supervisor.Process
@@ -72,13 +74,14 @@ type saved struct {
 	Title     string          `json:"title"`
 	CreatedAt int64           `json:"createdAt"`
 	Session   string          `json:"session,omitempty"`
+	Commit    bool            `json:"commit,omitempty"`
 	Size      supervisor.Size `json:"size"`
 	Lost      tracker         `json:"lost"`
 }
 
 func newTerminal(m *Manager, process *supervisor.Process, state saved) *Terminal {
 	t := &Terminal{
-		ID: state.ID, Cwd: state.Cwd, Session: state.Session, manager: m, process: process,
+		ID: state.ID, Cwd: state.Cwd, Session: state.Session, Commit: state.Commit, manager: m, process: process,
 		name: state.Name, createdAt: state.CreatedAt, ended: make(chan struct{}),
 		title: state.Title, size: state.Size, lost: state.Lost, last: state.Lost.clone(),
 		ring:  ring{size: scrollback, start: process.Offset, end: process.Offset},
@@ -121,7 +124,7 @@ func (t *Terminal) Describe() protocol.Terminal {
 		title = t.name
 	}
 	return protocol.Terminal{
-		ID: t.ID, Cwd: t.Cwd, Title: title, CreatedAt: t.createdAt, SessionID: t.Session,
+		ID: t.ID, Cwd: t.Cwd, Title: title, CreatedAt: t.createdAt, SessionID: t.Session, Commit: t.Commit,
 		Cols: int(t.size.Cols), Rows: int(t.size.Rows), Exit: t.exit,
 	}
 }
@@ -189,7 +192,7 @@ func (t *Terminal) forget(now time.Time) {
 func (t *Terminal) save() {
 	t.saved = t.ring.start
 	state, err := json.Marshal(saved{
-		ID: t.ID, Cwd: t.Cwd, Name: t.name, Title: t.title, CreatedAt: t.createdAt, Session: t.Session, Size: t.size, Lost: t.lost,
+		ID: t.ID, Cwd: t.Cwd, Name: t.name, Title: t.title, CreatedAt: t.createdAt, Session: t.Session, Commit: t.Commit, Size: t.size, Lost: t.lost,
 	})
 	if err != nil {
 		t.manager.cfg.Log.Error("save the state of a terminal", "terminal", t.ID, "err", err)

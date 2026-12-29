@@ -1,6 +1,6 @@
 import { createSignal, createStore, snapshot } from "solid-js";
 import type { Terminal } from "../protocol.gen";
-import { openSession, showTab, showTerminalUI } from "../state/app";
+import { closeTab, openSession, showTab, showTerminalUI } from "../state/app";
 import type { Host } from "../state/host";
 import { type Tab, terminalTab } from "../state/layout";
 
@@ -67,4 +67,14 @@ export function goToTerminal(host: Host, terminal: Terminal, after?: Tab): void 
 /** Opens a new terminal, next to the tab `after` if one is given. */
 export async function startTerminal(host: Host, cwd: string, after?: Tab): Promise<void> {
   goToTerminal(host, await host.terminals.create(cwd), after);
+}
+
+/** Runs `omp commit`, in place of the terminals where it ended before in the same repository. */
+export async function startCommit(host: Host, cwd: string, after?: Tab): Promise<void> {
+  const terminal = await host.terminals.commit(cwd);
+  const ended = Object.values(host.terminals.list.terminals).filter(
+    other => other.commit && other.exit && other.cwd === terminal.cwd,
+  );
+  goToTerminal(host, terminal, after);
+  for (const { id } of ended) closeTab(terminalTab(host.id, id));
 }
