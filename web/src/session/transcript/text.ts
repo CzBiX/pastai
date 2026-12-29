@@ -89,5 +89,10 @@ export function duration(ms: number): string {
 export const took = (ms: number): string =>
   ms < 1000 ? `${ms}ms` : ms < 59_950 ? `${(ms / 1000).toFixed(1)}s` : duration(ms);
 
+const rate = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Generation speed, from tokens per second. */
+export const speed = (tokensPerSecond: number): string => `${rate.format(tokensPerSecond)} tok/s`;
+
 export const tokens = (count: number): string =>
   count < 1000 ? String(count) : `${(count / 1000).toFixed(count < 10_000 ? 1 : 0)}k`;

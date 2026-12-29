@@ -12,6 +12,7 @@ import { ImageViewer } from "./transcript/images";
 import { Note } from "./transcript/notes";
 import { Elapsed } from "./transcript/parts";
 import { buildRows, estimateRow, lastCall, type Row, sameRow, shownBlocks } from "./transcript/rows";
+import { speed } from "./transcript/text";
 import { UserMessage } from "./transcript/user-message";
 
 /** Distance from the end within which new content is followed. */
@@ -263,6 +264,14 @@ function SessionTranscript(props: { session: Session }) {
             </span>
             <Show when={!data.state.activity && data.state.status === "working" && started()}>
               {since => <Elapsed since={since()} />}
+            </Show>
+            <Show when={!data.state.activity && data.state.status === "working" && data.rate}>
+              {rate => (
+                // Not announced: it changes every second.
+                <span class="shrink-0 whitespace-nowrap tabular-nums" title="Generation speed" aria-hidden="true">
+                  {speed(rate())}
+                </span>
+              )}
             </Show>
           </div>
         </div>

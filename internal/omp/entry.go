@@ -89,6 +89,7 @@ type rawMessage struct {
 	StopReason   string    `json:"stopReason"`
 	ErrorMessage string    `json:"errorMessage"`
 	Usage        *rawUsage `json:"usage"`
+	Duration     float64   `json:"duration"`
 
 	ToolCallID string          `json:"toolCallId"`
 	ToolName   string          `json:"toolName"`
@@ -278,11 +279,13 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 		item.Kind = protocol.ItemKindAssistant
 		item.Blocks = e.convert(m.blocks())
 		item.Model, item.StopReason, item.Error = m.Model, m.StopReason, m.ErrorMessage
+		item.DurationMs = int64(m.Duration)
 		if m.Provider != "" && m.Model != "" {
 			e.model = &protocol.ModelRef{Provider: m.Provider, ID: m.Model, Name: m.Model}
 		}
 		if u := m.Usage; u != nil {
 			e.usage, e.own = u, true
+			item.OutputTokens = u.Output
 			e.context = u.ContextTokens
 			if e.context == 0 {
 				e.context = u.Input + u.Output + u.CacheRead + u.CacheWrite

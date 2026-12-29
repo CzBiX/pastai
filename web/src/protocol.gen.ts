@@ -239,6 +239,15 @@ export interface Item {
   stopReason?: string;
   error?: string;
   /**
+   * OutputTokens is what the model generated, thoughts included.
+   */
+  outputTokens?: number /* int64 */;
+  /**
+   * DurationMs is how long an assistant message took to generate, from the
+   * request on, or how long a bash command ran.
+   */
+  durationMs?: number /* int64 */;
+  /**
    * Tool results.
    */
   toolCallId?: string;
@@ -255,7 +264,6 @@ export interface Item {
   /**
    * Results of the bash tool; ExitCode is set when the command failed.
    */
-  durationMs?: number /* int64 */;
   timedOut?: boolean;
   /**
    * Job is the background job the command went on as.

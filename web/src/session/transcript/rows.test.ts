@@ -56,6 +56,23 @@ test("a turn starts and ends once, across tool results and notes", () => {
   expect(rows.filter(row => row.latest).map(row => row.item!.id)).toEqual(["a3"]);
 });
 
+test("a turn has the average speed of its messages, without the time of its tools", () => {
+  const said = (outputTokens?: number, durationMs?: number): Item => ({
+    ...item(`m${time}`, "assistant"),
+    outputTokens,
+    durationMs,
+  });
+  const rates = (...items: Item[]) =>
+    buildRows(items, undefined, undefined)
+      .filter(row => row.last)
+      .map(row => row.rate);
+  const result = { ...item("r", "tool_result"), durationMs: 60_000 };
+  expect(rates(said(100, 1000), result, said(500, 2000), item("u", "user"), said(30, 1000))).toEqual([200, 30]);
+  expect(rates({ ...said(100, 1000), blocks: [] }, said(300, 1000))).toEqual([200]);
+  expect(rates(said(100, 1000), said(500, 20), said(undefined, 9000))).toEqual([100]);
+  expect(rates(said())).toEqual([undefined]);
+});
+
 test("a fork at an item without a row is shown at the next one, or the last", () => {
   const branches = ["r", "r2"];
   const result = { ...item("r", "tool_result"), branches };

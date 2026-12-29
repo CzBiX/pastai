@@ -8,7 +8,7 @@ import { imageRefs, Images } from "./images";
 import { Markdown } from "./markdown";
 import { CopyButton } from "./parts";
 import { blockText, buildParts, type Row, shownBlocks } from "./rows";
-import { fullTime, shortTime } from "./text";
+import { fullTime, shortTime, speed } from "./text";
 import { Rest, ToolGroup } from "./tool-group";
 
 /** Messages of the agent that show as one; the last can be the one being streamed. */
@@ -48,6 +48,14 @@ export function AssistantMessage(props: { row: Row }) {
             <time class="pr-1" title={fullTime(props.row.item!.time)}>
               {shortTime(props.row.item!.time)}
             </time>
+            <Show when={props.row.rate}>
+              {rate => (
+                <span class="px-1 whitespace-nowrap tabular-nums" title="Average generation speed of this turn">
+                  <span class="sr-only">Average generation speed </span>
+                  {speed(rate())}
+                </span>
+              )}
+            </Show>
           </Show>
           <BranchSwitches items={props.row.forks} />
         </div>

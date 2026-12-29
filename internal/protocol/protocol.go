@@ -214,6 +214,12 @@ type Item struct {
 	Model      string `json:"model,omitempty"`
 	StopReason string `json:"stopReason,omitempty"`
 	Error      string `json:"error,omitempty"`
+	// OutputTokens is what the model generated, thoughts included.
+	OutputTokens int64 `json:"outputTokens,omitempty"`
+
+	// DurationMs is how long an assistant message took to generate, from the
+	// request on, or how long a bash command ran.
+	DurationMs int64 `json:"durationMs,omitempty"`
 
 	// Tool results.
 	ToolCallID string `json:"toolCallId,omitempty"`
@@ -225,8 +231,7 @@ type Item struct {
 	DiffTruncated bool `json:"diffTruncated,omitempty"`
 
 	// Results of the bash tool; ExitCode is set when the command failed.
-	DurationMs int64 `json:"durationMs,omitempty"`
-	TimedOut   bool  `json:"timedOut,omitempty"`
+	TimedOut bool `json:"timedOut,omitempty"`
 	// Job is the background job the command went on as.
 	Job string `json:"job,omitempty"`
 

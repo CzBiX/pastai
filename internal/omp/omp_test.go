@@ -314,6 +314,13 @@ func TestUsage(t *testing.T) {
 		protocol.SessionUsage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1})
 }
 
+func TestGenerationTime(t *testing.T) {
+	e := parseEntry([]byte(`{"type":"message","id":"a","message":{"role":"assistant","content":[],"usage":{"output":292},"duration":3337.256}}`))
+	if e.item == nil || e.item.OutputTokens != 292 || e.item.DurationMs != 3337 {
+		t.Fatalf("item: %+v", e.item)
+	}
+}
+
 func TestPredictions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	reply := func(id, parent, reply, extra string) string {

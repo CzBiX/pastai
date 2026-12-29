@@ -11,11 +11,10 @@ import { BtwHistory } from "./btw/history";
 import { createStop, send as sendDraft } from "./composer/actions";
 import { addImages, Attachments, hasFiles, IMAGE_TYPES } from "./composer/attachments";
 import { CompletionList, createCompletion } from "./composer/completion";
-import { ContextUsage } from "./composer/context-usage";
+import { ContextUsage, dollars } from "./composer/context-usage";
 import { createGhost } from "./composer/ghost";
 import { ModelPicker } from "./composer/model-picker";
 import { QueueList } from "./composer/queue";
-import { Stats } from "./composer/stats";
 import { ThinkingMenu } from "./composer/thinking-menu";
 import { TodoStrip } from "./composer/todo";
 
@@ -281,7 +280,20 @@ function Editor(props: { session: Session }) {
             </span>
           </Show>
           <span class="flex-1" />
-          <Stats session={props.session} class={{ "@max-[420px]:hidden": working() && hasContent() }} />
+          <Show when={state().usage?.cost}>
+            {cost => (
+              <span
+                class={[
+                  "shrink-0 px-1 text-[10px]/3 whitespace-nowrap text-muted tabular-nums @max-[340px]:hidden @min-[520px]:text-xs",
+                  { "@max-[420px]:hidden": working() && hasContent() },
+                ]}
+                title="Cost at list prices, including subagents"
+              >
+                <span class="sr-only">Cost </span>
+                {dollars(cost())}
+              </span>
+            )}
+          </Show>
           <Show when={state().context || state().usage}>
             <ContextUsage
               session={props.session}
