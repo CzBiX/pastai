@@ -53,20 +53,22 @@ export function UsageSummary(props: { host: Host }) {
       .join("; ")}`;
   return (
     <Show when={accounts().length > 0}>
-      <button
-        type="button"
-        class="flex min-h-8 w-full items-center rounded-md px-2 py-1.5 text-xs tabular-nums hover:bg-control touch:min-h-11"
-        aria-label={label()}
-        title={label()}
-        onClick={() => setDialog({ kind: "usage", host: props.host })}
-      >
-        {/* Three lines at most; the dialog has all accounts. */}
-        <span class="@container flex max-h-14 min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1 overflow-hidden">
-          <For each={accounts()} keyed={false}>
-            {account => <AccountSummary name={name(account())} limits={mainLimits(account().limits)} />}
-          </For>
-        </span>
-      </button>
+      <div class="border-b border-line p-2">
+        <button
+          type="button"
+          class="flex min-h-8 w-full items-center rounded-md px-2 py-1.5 text-xs tabular-nums hover:bg-control touch:min-h-11"
+          aria-label={label()}
+          title={label()}
+          onClick={() => setDialog({ kind: "usage", host: props.host })}
+        >
+          {/* Three lines at most; the dialog has all accounts. */}
+          <span class="@container flex max-h-14 min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1 overflow-hidden">
+            <For each={accounts()} keyed={false}>
+              {account => <AccountSummary name={name(account())} limits={mainLimits(account().limits)} />}
+            </For>
+          </span>
+        </button>
+      </div>
     </Show>
   );
 }
