@@ -6,7 +6,8 @@ import { closeOnBack } from "./close-on-back";
 import { Sheet } from "./sheet";
 
 export interface MenuItem {
-  /** Unique in the menu. */
+  /** Tells items with the same label apart; otherwise the label must be unique in the menu. */
+  key?: string;
   label: string;
   description?: string;
   icon?: string;
@@ -69,7 +70,7 @@ export function Menu(props: MenuProps) {
         {props.children}
       </button>
       <Sheet open={open()} onOpenChange={setOpen} title={props.label}>
-        <For each={props.items} keyed={item => item.label}>
+        <For each={props.items} keyed={item => item.key ?? item.label}>
           {item => (
             <button
               type="button"
@@ -162,7 +163,7 @@ function MenuContent(props: { items: MenuItem[]; label?: string }) {
       aria-label={props.label}
       class="z-50 max-h-(--kb-popper-content-available-height) max-w-80 min-w-44 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-lg outline-none"
     >
-      <For each={props.items} keyed={item => item.label}>
+      <For each={props.items} keyed={item => item.key ?? item.label}>
         {item => (
           <>
             <Show when={item().separated}>

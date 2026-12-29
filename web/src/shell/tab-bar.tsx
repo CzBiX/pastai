@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, flush, For, Show } from "solid-js";
+import { createEffect, createSignal, flush, For, onSettled, Show } from "solid-js";
 import { changeLayout, closeTab, keepTab, layout, moveTab, splitTab } from "../state/app";
 import { copyTab, type Pane, type Tab, tabKey } from "../state/layout";
 import { IconButton } from "../ui/button";
@@ -10,6 +10,7 @@ import { keepActions, tabActions } from "./session-actions";
 import { TabIcon, UnsavedMark } from "./tab-icon";
 import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
 import { tabInfo, tabTooltip } from "./tab-info";
+import { baseName } from "./text";
 
 interface TabBarProps {
   pane: Pane;
@@ -28,17 +29,27 @@ export const tabId = (tab: Tab): string => `tab-${encodeURIComponent(tabKey(tab)
 /** The tabs of a pane. Arrow keys move the focus, Alt with them the tab; Delete closes it. */
 export function TabBar(props: TabBarProps) {
   const [dropAt, setDropAt] = createSignal(-1);
+  const [overflows, setOverflows] = createSignal(false);
   let list!: HTMLDivElement;
   const tabs = () => [...list.querySelectorAll<HTMLElement>("[role=tab]")];
   const activeTab = () => props.pane.tabs[props.pane.active];
 
+  /** Brings the tab in front into view, and finds out whether all of them fit. */
+  const fit = () => {
+    setOverflows(list.scrollWidth > list.clientWidth);
+    const tab = activeTab();
+    if (tab)
+      document.getElementById(tabId(tab))?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
   createEffect(
-    () => (activeTab() ? ([tabId(activeTab()!), props.pane.tabs.length] as const) : undefined),
-    active => {
-      if (active)
-        document.getElementById(active[0])?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    },
+    () => [activeTab() && tabKey(activeTab()!), props.pane.tabs.length],
+    () => fit(),
   );
+  onSettled(() => {
+    const observer = new ResizeObserver(fit);
+    observer.observe(list);
+    return () => observer.disconnect();
+  });
 
   const show = (index: number) =>
     changeLayout(draft => {
@@ -106,6 +117,24 @@ export function TabBar(props: TabBarProps) {
       close("Close to the right", "icon-[carbon--chevron-right]", all.slice(at + 1)),
     ];
   };
+
+  const allTabs = (): MenuItem[] =>
+    props.pane.tabs.map((tab, index) => {
+      const info = tabInfo(tab);
+      return {
+        key: tabKey(tab),
+        label: info.title,
+        description: info.detail ?? baseName(info.cwd),
+        icon: info.icon ?? "icon-[carbon--chat]",
+        checked: index === props.pane.active,
+        onSelect: () => {
+          show(index);
+          // Picking the tab in front changes nothing, but it can be out of view.
+          flush();
+          fit();
+        },
+      };
+    });
 
   return (
     <div class="flex h-10 shrink-0 items-stretch border-b border-line bg-sidebar touch:h-12">
@@ -229,6 +258,18 @@ export function TabBar(props: TabBarProps) {
         />
       </div>
       <div class="ml-auto flex items-center px-1">
+        <Show when={props.pane.tabs.length > 1}>
+          {/* Keeps its place while hidden: the room it takes must not decide whether the tabs fit. */}
+          <span class={["flex", { invisible: !overflows() }]}>
+            <Menu
+              label="All tabs"
+              items={allTabs()}
+              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
+            >
+              <span class="icon-[carbon--chevron-down] size-4 touch:size-5" aria-hidden="true" />
+            </Menu>
+          </span>
+        </Show>
         <Show when={activeTab()}>
           {tab => (
             <Menu
