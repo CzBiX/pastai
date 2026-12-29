@@ -27,10 +27,21 @@ type AgentFile struct {
 	Status     Status
 }
 
-// ReadAgents reads the subagents of a session, which omp keeps in a directory
-// named after the session file; the first started come first.
+// ReadAgents reads the subagents of a session; the first started come first.
 func ReadAgents(session string) []AgentFile {
 	var agents []AgentFile
+	eachAgentFile(session, func(path, id string) {
+		if agent, ok := readAgent(path, id); ok {
+			agents = append(agents, agent)
+		}
+	})
+	slices.SortStableFunc(agents, func(a, b AgentFile) int { return a.Started.Compare(b.Started) })
+	return agents
+}
+
+// eachAgentFile visits the files of a session's subagents, which omp keeps in a
+// directory named after the session file.
+func eachAgentFile(session string, visit func(path, id string)) {
 	root := strings.TrimSuffix(session, ".jsonl")
 	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -42,18 +53,12 @@ func ReadAgents(session string) []AgentFile {
 			}
 			return nil
 		}
-		id, ok := strings.CutSuffix(entry.Name(), ".jsonl")
 		// Advisors keep their files there too.
-		if !ok || strings.HasPrefix(id, "__") {
-			return nil
-		}
-		if agent, ok := readAgent(path, id); ok {
-			agents = append(agents, agent)
+		if id, ok := strings.CutSuffix(entry.Name(), ".jsonl"); ok && !strings.HasPrefix(id, "__") {
+			visit(path, id)
 		}
 		return nil
 	})
-	slices.SortStableFunc(agents, func(a, b AgentFile) int { return a.Started.Compare(b.Started) })
-	return agents
 }
 
 func readAgent(path, id string) (AgentFile, bool) {

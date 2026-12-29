@@ -17,7 +17,8 @@
 - 子 agent 的对话是 ID 为 `<会话 ID>/<子 agent ID>` 的只读会话，不进入会话列表，也不启动 omp。
 - **后台任务**：显示用途、命令、输出末尾（8 KB）、时长和退出码，可以停止。结束后由 omp 保留一段时间，之后从列表消失。
 - RPC 没有后台任务的列表，由 omp 扩展每秒读取一次，变化时用 `setStatus` 报告；停止时调用内部命令 `/pastai-stop-job`。用到 omp 的内部接口，升级 omp 后要重跑 `TestBackgroundJobs`。
-- **命名服务**：bash 工具带 `name` 启动的长期进程，由 omp 自己的 daemon 管理，属于项目目录，会话的 omp 进程停止后继续运行。它与后台任务在同一个面板里分组显示：“This session”是本会话的任务，“Services in this project”是项目共用的服务。按钮上的数字只算本会话的任务。
+- **命名服务**：bash 工具带 `name` 启动的长期进程，由 omp 自己的 daemon 管理，属于项目目录，会话的 omp 进程停止后继续运行。它与后台任务在同一个面板里分组显示：“Tasks” 是任务，“Services” 是本会话启动的服务。同一项目里其他会话启动且仍在运行的服务收在底部折叠的 “Services of other sessions” 里，可以看日志和停止；只有这些时，输入框上方不出现按钮。按钮上的数字只算任务。
+- 归属看服务的 `owner`，即启动它的会话 ID；子 agent 启动的是子 agent 自己的会话 ID，写在它的文件头里。fork、分支和续写的会话沿文件头的 `parentSession` 往上找，来源会话及其子 agent 启动的服务也算自己的；`forkTrigger` 为 `linked` 的只是引用，不算。没有 `owner` 的（omp 关闭了 `launch.ownerNotifications`）在项目的所有会话里都显示。会话只是使用、而不是启动的服务，omp 没有记录。
 - 服务不经过扩展读取，否则 omp 进程被回收后就看不到了。pastai 的 daemon 直接连接 omp 的 daemon（Unix socket，每行一个 JSON，与 `omp ps` 用的协议相同）：先 `watch` 再 `list`，之后由对方推送变化；日志用带游标的 `logs` 长轮询，展开时才读取；停止用 `stop`。
 - 整个 pastai 只用一条连接，只在有人看会话时保持：有连接时 omp 的 daemon 不会空闲退出。pastai 从不启动它；它没有运行时，已结束服务的记录看不到。
 - 这是 omp 的内部协议，有版本号（目前是 1）。版本不符时界面提示无法读取服务，没有后备方案。升级 omp 后要重跑 `TestServices`。

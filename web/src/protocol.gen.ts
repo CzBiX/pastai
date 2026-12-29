@@ -477,9 +477,14 @@ export interface Service {
    */
   command?: string;
   /**
-   * Owner is the ID of the session that started it, when omp knows.
+   * Owner is the ID of the session or subagent that started it, when omp knows.
    */
   owner?: string;
+  /**
+   * Other is set when another conversation started it. Such a service is listed
+   * only while it runs.
+   */
+  other?: boolean;
   startedAt: number /* int64 */;
   endedAt?: number /* int64 */;
   /**

@@ -108,7 +108,9 @@ type Session struct {
 	sentServicesError string
 	// servicesDir is the directory they were looked up for.
 	servicesDir string
-	usedAt      time.Time
+	// lineage tells the services of this conversation from those of others.
+	lineage omp.Lineage
+	usedAt  time.Time
 }
 
 // rpcState is the part of get_state shown to users.

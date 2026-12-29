@@ -45,6 +45,8 @@ func TestServiceList(t *testing.T) {
 		{"id":"kept","kind":"proc","scope":DIR,"key":"kept","state":"exited","startedAt":1,"exitedAt":6400000,"exitCode":143,"exitReason":"stopped"},
 		{"id":"long","kind":"proc","scope":DIR,"key":"web","state":"ready","owner":"o","startedAt":1,
 			"command":"/bin/omp __omp_worker_shell_process --source /x/shell.sh -- npm run dev -- --port 1"},
+		{"id":"foreign","kind":"proc","scope":DIR,"key":"foreign","state":"running","owner":"p","startedAt":8000000},
+		{"id":"foreign-ended","kind":"proc","scope":DIR,"key":"foreign-ended","state":"exited","owner":"p","startedAt":9500000,"exitedAt":9500001},
 		{"id":"new","kind":"proc","scope":DIR,"key":"new","state":"starting","startedAt":9000000,"command":"adb -- logcat"}]`,
 		"DIR", fmt.Sprintf(`{"kind":"project","dir":%q}`, dir))), &units); err != nil {
 		t.Fatal(err)
@@ -53,16 +55,18 @@ func TestServiceList(t *testing.T) {
 	v.setUnits(units)
 	want := []protocol.Service{
 		{ID: "new", Name: "new", Status: "starting", Command: "adb -- logcat", StartedAt: 9000000},
+		{ID: "foreign", Name: "foreign", Status: "running", Owner: "p", Other: true, StartedAt: 8000000},
 		{ID: "long", Name: "web", Status: "ready", Command: "npm run dev -- --port 1", Owner: "o", StartedAt: 1},
 		{ID: "ended", Name: "ended", Status: "failed", StartedAt: 9500000, EndedAt: 9500001, ExitCode: 3, Restarts: 2},
 		{ID: "kept", Name: "kept", Status: "exited", StartedAt: 1, EndedAt: 6400000},
 	}
+	own := func(owner string) bool { return owner == "o" }
 	for _, path := range []string{dir, link} {
-		if list, _ := v.list(path, time.UnixMilli(10_000_000)); !reflect.DeepEqual(list, want) {
+		if list, _ := v.list(path, time.UnixMilli(10_000_000), own); !reflect.DeepEqual(list, want) {
 			t.Errorf("services of %s: %+v", path, list)
 		}
 	}
-	if list, _ := v.list(root, time.UnixMilli(10_000_000)); len(list) != 0 {
+	if list, _ := v.list(root, time.UnixMilli(10_000_000), own); len(list) != 0 {
 		t.Errorf("services of the parent directory: %+v", list)
 	}
 }

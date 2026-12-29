@@ -394,10 +394,13 @@ type Service struct {
 	Status ServiceStatus `json:"status"`
 	// Command is the command line as the agent wrote it.
 	Command string `json:"command,omitempty"`
-	// Owner is the ID of the session that started it, when omp knows.
-	Owner     string `json:"owner,omitempty"`
-	StartedAt int64  `json:"startedAt"`
-	EndedAt   int64  `json:"endedAt,omitempty"`
+	// Owner is the ID of the session or subagent that started it, when omp knows.
+	Owner string `json:"owner,omitempty"`
+	// Other is set when another conversation started it. Such a service is listed
+	// only while it runs.
+	Other     bool  `json:"other,omitempty"`
+	StartedAt int64 `json:"startedAt"`
+	EndedAt   int64 `json:"endedAt,omitempty"`
 	// ExitCode is left out when the service was stopped.
 	ExitCode int `json:"exitCode,omitempty"`
 	Restarts int `json:"restarts,omitempty"`

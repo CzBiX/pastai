@@ -8,32 +8,60 @@ import { LogFollower } from "./log-follower";
 import { isRunning, serviceFacts, serviceStatus } from "./work";
 import { WorkGroup, WorkRow } from "./work-list";
 
-/** Named processes that omp runs for the project of the session. */
-export function ServiceList(props: { session: Session; single: boolean }) {
+/** Named processes that omp runs for the session. */
+export function ServiceList(props: { session: Session; services: Service[]; single: boolean }) {
   return (
-    <WorkGroup
-      heading="Services in this project"
-      note="Shared by all sessions of this project."
-      error={props.session.data.servicesError}
-    >
-      <For each={props.session.data.services} keyed={service => service.id}>
+    <WorkGroup heading="Services" error={props.session.data.servicesError}>
+      <For each={props.services} keyed={service => service.id}>
         {service => <ServiceRow session={props.session} service={service()} initial={props.single} />}
       </For>
     </WorkGroup>
   );
 }
 
+/** What other sessions of the project left running, which may be in the way here. */
+export function OtherServices(props: { session: Session; services: Service[] }) {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <div class="flex flex-col gap-2">
+      <button
+        type="button"
+        aria-expanded={open() ? "true" : "false"}
+        class="flex items-center gap-1 self-start rounded-md text-xs font-medium text-muted hover:text-fg touch:min-h-11"
+        onClick={() => setOpen(!open())}
+      >
+        <span
+          class={[
+            "icon-[carbon--chevron-right] size-4 shrink-0 transition-transform duration-100",
+            { "rotate-90": open() },
+          ]}
+          aria-hidden="true"
+        />
+        Services of other sessions ({props.services.length})
+      </button>
+      <Show when={open()}>
+        <WorkGroup>
+          <For each={props.services} keyed={service => service.id}>
+            {service => <ServiceRow session={props.session} service={service()} initial={false} />}
+          </For>
+        </WorkGroup>
+      </Show>
+    </div>
+  );
+}
+
 function ServiceRow(props: { session: Session; service: Service; initial: boolean }) {
   const ownerTitle = () => {
-    const owner = props.service.owner && props.session.host.list.sessions[props.service.owner];
-    return owner ? sessionTitle(owner) : undefined;
+    const { owner } = props.service;
+    const session = owner && owner !== props.session.id && props.session.host.list.sessions[owner];
+    return session ? sessionTitle(session) : undefined;
   };
   return (
     <WorkRow
       of={props.service}
       status={serviceStatus(props.service)}
       name={props.service.name}
-      facts={serviceFacts(props.service, props.session.id, ownerTitle())}
+      facts={serviceFacts(props.service, ownerTitle())}
       initial={props.initial}
       onStop={() => props.session.call("service.stop", { serviceId: props.service.id })}
     >

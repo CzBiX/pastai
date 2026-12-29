@@ -6,19 +6,14 @@ import { StopButton } from "./stop-button";
 import { isRunning, type Status } from "./work";
 
 /** A list of rows, with a heading when there are others beside it. */
-export function WorkGroup(props: { heading?: string; note?: string; error?: string; children: JSX.Element }) {
+export function WorkGroup(props: { heading?: string; error?: string; children: JSX.Element }) {
   const id = createUniqueId();
   return (
     <div class="flex flex-col gap-2">
       <Show when={props.heading}>
-        <div class="text-xs text-muted">
-          <h3 id={id} class="font-medium">
-            {props.heading}
-          </h3>
-          <Show when={props.note}>
-            <p id={`${id}-note`}>{props.note}</p>
-          </Show>
-        </div>
+        <h3 id={id} class="text-xs font-medium text-muted">
+          {props.heading}
+        </h3>
       </Show>
       <Show when={props.error}>
         <p role="status" class="[overflow-wrap:anywhere] text-danger">
@@ -26,12 +21,7 @@ export function WorkGroup(props: { heading?: string; note?: string; error?: stri
         </p>
       </Show>
       {/* Safari takes a list without markers for none unless it has the role. */}
-      <ul
-        role="list"
-        class="flex flex-col gap-2 empty:hidden"
-        aria-labelledby={props.heading ? id : undefined}
-        aria-describedby={props.heading && props.note ? `${id}-note` : undefined}
-      >
+      <ul role="list" class="flex flex-col gap-2 empty:hidden" aria-labelledby={props.heading ? id : undefined}>
         {props.children}
       </ul>
     </div>

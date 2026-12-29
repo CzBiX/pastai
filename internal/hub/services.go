@@ -157,7 +157,8 @@ func (v *services) setUnit(unit omp.Unit, removed bool) bool {
 
 // list returns the services of a directory that run or ended lately, live ones
 // first, then the newest first, and why there are none when they cannot be read.
-func (v *services) list(dir string, now time.Time) ([]protocol.Service, string) {
+// Those whose owner is not own are marked, and left out once they ended.
+func (v *services) list(dir string, now time.Time, own func(owner string) bool) ([]protocol.Service, string) {
 	v.mu.Lock()
 	units := slices.Collect(maps.Values(v.units))
 	failure := v.failure
@@ -168,8 +169,14 @@ func (v *services) list(dir string, now time.Time) ([]protocol.Service, string) 
 	dir = canonical(dir)
 	var list []protocol.Service
 	for _, unit := range units {
-		if shown(unit, now) && sameDir(dir, unit.Scope.Dir) {
-			list = append(list, service(unit))
+		if !shown(unit, now) || !sameDir(dir, unit.Scope.Dir) {
+			continue
+		}
+		item := service(unit)
+		// Without an owner nobody else might show it.
+		item.Other = unit.Owner != "" && !own(unit.Owner)
+		if !item.Other || !serviceEnded(item.Status) {
+			list = append(list, item)
 		}
 	}
 	slices.SortFunc(list, func(x, y protocol.Service) int {
@@ -504,7 +511,9 @@ func (s *Session) publishServices() {
 		return
 	}
 	s.servicesDir = s.tr.Meta.Cwd
-	list, failure := s.hub.services.list(s.servicesDir, time.Now())
+	list, failure := s.hub.services.list(s.servicesDir, time.Now(), func(owner string) bool {
+		return owner == s.id || s.lineage.Has(s.path, owner)
+	})
 	if slices.Equal(list, s.sentServices) && failure == s.sentServicesError {
 		return
 	}

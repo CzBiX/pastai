@@ -23,7 +23,7 @@ export function countLabel(list: readonly Pick<Subagent | Job, "status">[], noun
 }
 
 /**
- * What the button to the background tasks says. Services alone are not counted: they are not the session's work.
+ * What the button to the background tasks says. Services are not counted, and those of other sessions not mentioned.
  * `servicesError` is why there may be more services than known.
  */
 export function tasksLabel(
@@ -32,7 +32,7 @@ export function tasksLabel(
   servicesError?: string,
 ): string | undefined {
   if (jobs.length > 0) return countLabel(jobs, "background task");
-  if (services.length > 0) return "Services";
+  if (services.some(service => !service.other)) return "Services";
   return servicesError ? "Services unavailable" : undefined;
 }
 
@@ -40,10 +40,9 @@ export function tasksLabel(
 export const serviceStatus = ({ status, exitCode }: Pick<Service, "status" | "exitCode">): Service["status"] =>
   status === "exited" && exitCode ? "failed" : status;
 
-/** What to know of a service at a glance. `ownerTitle` is what the session that started it is called, if known. */
-export function serviceFacts(service: Service, sessionId: string, ownerTitle?: string): string {
-  const { status, exitCode, restarts, owner } = service;
-  const starter = owner === sessionId ? "this session" : ownerTitle;
+/** What to know of a service at a glance. `starter` is what the other session that started it is called, if known. */
+export function serviceFacts(service: Service, starter?: string): string {
+  const { status, exitCode, restarts } = service;
   return [
     isRunning(service) && status !== "running" && status !== "ready" && status,
     // While it runs, the code is that of an earlier run.

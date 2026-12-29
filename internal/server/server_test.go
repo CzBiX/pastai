@@ -2111,7 +2111,9 @@ func TestServices(t *testing.T) {
 	if service.Name != name || service.Command != command || service.Owner != id || service.StartedAt == 0 || service.EndedAt != 0 {
 		t.Errorf("running service: %+v", service)
 	}
-	if snap := c.subscribe(second, nil); len(snap.Services) != 1 || snap.Services[0] != service {
+	foreign := service
+	foreign.Other = true
+	if snap := c.subscribe(second, nil); len(snap.Services) != 1 || snap.Services[0] != foreign {
 		t.Errorf("services of a second session: %+v", snap.Services)
 	}
 	if snap := c.subscribe(elsewhere, nil); len(snap.Services) != 0 {
@@ -2145,6 +2147,15 @@ func TestServices(t *testing.T) {
 			if err := c.call(method, params, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
 				t.Errorf("%s of an unknown service: %v", method, err)
 			}
+		}
+	}
+	// A fork goes on with the conversation, and with its services.
+	c.waitStatus(protocol.SessionStatusIdle)
+	var fork protocol.ForkResult
+	c.must("session.fork", protocol.ForkParams{SessionID: id}, &fork)
+	for _, session := range []string{id, fork.SessionID} {
+		if snap := c.subscribe(session, nil); len(snap.Services) != 1 || snap.Services[0] != service {
+			t.Errorf("services of %s after a fork of %s: %+v", session, id, snap.Services)
 		}
 	}
 
