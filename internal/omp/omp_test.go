@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -289,7 +290,7 @@ func TestUsage(t *testing.T) {
 		return `{"type":"message","id":"` + id + `","parentId":"` + parent + `","message":{"role":"assistant","content":[],` + usage + "}}\n"
 	}
 	tr := NewTranscript("")
-	check := func(what, text string, want protocol.SessionUsage) {
+	check := func(what, text string, want protocol.Usage) {
 		t.Helper()
 		appendTo(t, path, text)
 		if _, err := tr.Load(path); err != nil {
@@ -304,20 +305,75 @@ func TestUsage(t *testing.T) {
 		t.Fatalf("usage without an answer: %+v", tr.Meta.Usage)
 	}
 	check("cache", assistant("b", "a", usage(10, 60, 30, "0.5")),
-		protocol.SessionUsage{Input: 10, Output: 1, CacheRead: 60, CacheWrite: 30, Cost: 0.5, CacheHit: 0.6})
+		protocol.Usage{Input: 10, Output: 1, CacheRead: 60, CacheWrite: 30, Cost: 0.5, CacheHit: 0.6})
 	check("calls beside the agent's own", `{"type":"model_usage","id":"c","parentId":"b",`+usage(5, 0, 0, "0.25")+"}\n"+
 		`{"type":"message","id":"d","parentId":"c","message":{"role":"toolResult","toolName":"task","content":[],"details":{`+usage(5, 0, 0, "0.25")+"}}}\n",
-		protocol.SessionUsage{Input: 20, Output: 3, CacheRead: 60, CacheWrite: 30, Cost: 1, CacheHit: 0.6})
+		protocol.Usage{Input: 20, Output: 3, CacheRead: 60, CacheWrite: 30, Cost: 1, CacheHit: 0.6})
 	check("another branch", assistant("e", "a", usage(50, 50, 0, "0")),
-		protocol.SessionUsage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1, CacheHit: 0.5})
+		protocol.Usage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1, CacheHit: 0.5})
 	check("compaction", `{"type":"compaction","id":"f","parentId":"e","summary":"s","tokensAfter":2}`+"\n",
-		protocol.SessionUsage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1})
+		protocol.Usage{Input: 70, Output: 4, CacheRead: 110, CacheWrite: 30, Cost: 1})
 }
 
-func TestGenerationTime(t *testing.T) {
-	e := parseEntry([]byte(`{"type":"message","id":"a","message":{"role":"assistant","content":[],"usage":{"output":292},"duration":3337.256}}`))
-	if e.item == nil || e.item.OutputTokens != 292 || e.item.DurationMs != 3337 {
-		t.Fatalf("item: %+v", e.item)
+func TestTurn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	at := func(second int) string {
+		return time.Unix(int64(second), 0).UTC().Format(time.RFC3339)
+	}
+	message := func(id, parent string, recorded int, message string) string {
+		return `{"type":"message","id":"` + id + `","parentId":"` + parent + `","timestamp":"` + at(recorded) + `","message":{` + message + "}}\n"
+	}
+	reply := func(id, parent string, start, end int, extra string) string {
+		return message(id, parent, end, fmt.Sprintf(`"role":"assistant","content":[],"timestamp":%d,"completedAt":%d%s`, start*1000, end*1000, extra))
+	}
+	const usage = `,"usage":{"input":20,"output":100,"cacheRead":80,"cacheWrite":0,"cost":{"total":0.5}}`
+	appendTo(t, path, sessionHead)
+	// Written at 1, but the agent got to it at 10.
+	appendTo(t, path, message("u", "", 10, `"role":"user","content":"x","timestamp":1000`))
+	appendTo(t, path, reply("a", "u", 10, 12, usage+`,"duration":2000,"ttft":400`))
+	appendTo(t, path, message("r", "a", 42, `"role":"toolResult","toolName":"task","content":[],"details":{"usage":{"input":5,"output":5,"cost":{"total":0.25}}}`))
+	appendTo(t, path, reply("b", "r", 42, 43, usage+`,"duration":1000,"ttft":200`))
+	appendTo(t, path, reply("cached", "b", 43, 43, usage+`,"duration":20`))
+	appendTo(t, path, reply("stopped", "cached", 43, 45, ""))
+	// Another branch of the same turn, a command of the user, and an agent that begins by itself.
+	appendTo(t, path, reply("other", "a", 50, 51, `,"duration":1000`))
+	appendTo(t, path, message("shell", "other", 60, `"role":"bashExecution","command":"ls"`))
+	appendTo(t, path, reply("woken", "shell", 70, 71, `,"duration":1000`))
+	tr := NewTranscript("")
+	if _, err := tr.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		id    string
+		turn  protocol.Turn
+		usage protocol.Usage
+	}{
+		{"u", protocol.Turn{StartedAt: 10_000, EndedAt: 10_000}, protocol.Usage{}},
+		{"a", protocol.Turn{StartedAt: 10_000, EndedAt: 12_000, Steps: 1, ModelMs: 2000, TtftMs: 400, Rate: 50},
+			protocol.Usage{Input: 20, Output: 100, CacheRead: 80, Cost: 0.5, CacheHit: 0.8}},
+		{"b", protocol.Turn{StartedAt: 10_000, EndedAt: 43_000, Steps: 2, ModelMs: 3000, TtftMs: 300, Rate: 200 / 3.0},
+			protocol.Usage{Input: 45, Output: 205, CacheRead: 160, Cost: 1.25, CacheHit: 0.8}},
+		{"stopped", protocol.Turn{StartedAt: 10_000, EndedAt: 45_000, Steps: 4, ModelMs: 5020, TtftMs: 300, Rate: 200 / 3.0},
+			protocol.Usage{Input: 65, Output: 305, CacheRead: 240, Cost: 1.75, CacheHit: 0.8}},
+		{"other", protocol.Turn{StartedAt: 10_000, EndedAt: 51_000, Steps: 2, ModelMs: 3000, TtftMs: 400, Rate: 50},
+			protocol.Usage{Input: 20, Output: 100, CacheRead: 80, Cost: 0.5, CacheHit: 0.8}},
+		{"woken", protocol.Turn{StartedAt: 70_000, EndedAt: 71_000, Steps: 1, ModelMs: 1000}, protocol.Usage{}},
+	} {
+		got := *tr.Item(test.id).Turn
+		var usage protocol.Usage
+		if got.Usage != nil {
+			usage = *got.Usage
+		}
+		got.Usage = nil
+		if math.Abs(got.Rate-test.turn.Rate) < 1e-9 {
+			got.Rate = test.turn.Rate
+		}
+		if got != test.turn || usage != test.usage {
+			t.Errorf("%s: %+v %+v, want %+v %+v", test.id, got, usage, test.turn, test.usage)
+		}
+	}
+	if turn := tr.Item("shell").Turn; turn != nil {
+		t.Errorf("turn at a command of the user: %+v", turn)
 	}
 }
 

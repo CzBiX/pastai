@@ -239,14 +239,9 @@ export interface Item {
   stopReason?: string;
   error?: string;
   /**
-   * OutputTokens is what the model generated, thoughts included.
+   * Turn is set on messages of the agent and on what it answers.
    */
-  outputTokens?: number /* int64 */;
-  /**
-   * DurationMs is how long an assistant message took to generate, from the
-   * request on, or how long a bash command ran.
-   */
-  durationMs?: number /* int64 */;
+  turn?: Turn;
   /**
    * Tool results.
    */
@@ -264,6 +259,7 @@ export interface Item {
   /**
    * Results of the bash tool; ExitCode is set when the command failed.
    */
+  durationMs?: number /* int64 */;
   timedOut?: boolean;
   /**
    * Job is the background job the command went on as.
@@ -282,6 +278,30 @@ export interface Item {
    */
   tokensBefore?: number /* int64 */;
   tokensAfter?: number /* int64 */;
+}
+/**
+ * Turn sums up the agent's turn up to an item.
+ */
+export interface Turn {
+  /**
+   * StartedAt is when the agent got the message, EndedAt when its last reply ended.
+   */
+  startedAt: number /* int64 */;
+  endedAt: number /* int64 */;
+  /**
+   * Steps counts the replies.
+   */
+  steps?: number /* int */;
+  /**
+   * ModelMs is how long the replies took, TtftMs how long their first tokens did on average.
+   */
+  modelMs?: number /* int64 */;
+  ttftMs?: number /* int64 */;
+  /**
+   * Rate is the generation speed in tokens per second; 0 when unknown.
+   */
+  rate?: number /* float64 */;
+  usage?: Usage;
 }
 export const BlockTypeText = "text";
 export const BlockTypeThinking = "thinking";
@@ -406,10 +426,9 @@ export interface ContextUsage {
   window?: number /* int64 */;
 }
 /**
- * SessionUsage is what the session spent so far, subagents and abandoned
- * branches included.
+ * Usage is what requests to models spent, those of subagents included.
  */
-export interface SessionUsage {
+export interface Usage {
   /**
    * Input excludes what was read from or written to the cache.
    */
@@ -423,7 +442,7 @@ export interface SessionUsage {
   cost?: number /* float64 */;
   /**
    * CacheHit is the share (0 to 1) of prompt tokens the agent's own requests
-   * read from the cache since the last compaction or /clear; 0 when none were.
+   * read from the cache; 0 when none were.
    */
   cacheHit?: number /* float64 */;
 }
@@ -480,9 +499,10 @@ export interface SessionState {
   todo?: TodoPhase[];
   context?: ContextUsage;
   /**
-   * Usage is absent until a model answered.
+   * Usage covers the whole session, abandoned branches included; its CacheHit
+   * starts over at a compaction or /clear. Absent until a model answered.
    */
-  usage?: SessionUsage;
+  usage?: Usage;
   /**
    * Activity names a wait other than the model: a compaction or a retry.
    */

@@ -56,21 +56,23 @@ test("a turn starts and ends once, across tool results and notes", () => {
   expect(rows.filter(row => row.latest).map(row => row.item!.id)).toEqual(["a3"]);
 });
 
-test("a turn has the average speed of its messages, without the time of its tools", () => {
-  const said = (outputTokens?: number, durationMs?: number): Item => ({
-    ...item(`m${time}`, "assistant"),
-    outputTokens,
-    durationMs,
-  });
-  const rates = (...items: Item[]) =>
-    buildRows(items, undefined, undefined)
-      .filter(row => row.last)
-      .map(row => row.rate);
-  const result = { ...item("r", "tool_result"), durationMs: 60_000 };
-  expect(rates(said(100, 1000), result, said(500, 2000), item("u", "user"), said(30, 1000))).toEqual([200, 30]);
-  expect(rates({ ...said(100, 1000), blocks: [] }, said(300, 1000))).toEqual([200]);
-  expect(rates(said(100, 1000), said(500, 20), said(undefined, 9000))).toEqual([100]);
-  expect(rates(said())).toEqual([undefined]);
+test("a turn ends with its last reply or tool call, also when that has no row", () => {
+  const reply = (startedAt: number, blocks?: Block[]): Item => {
+    const said = item(`m${time}`, "assistant");
+    return { ...said, blocks: blocks ?? said.blocks!, turn: { startedAt, endedAt: said.time } };
+  };
+  const ends = (...items: Item[]) =>
+    buildRows(items, undefined, undefined).flatMap(({ end }) => (end ? [[end.turn, end.endedAt]] : []));
+  const first = reply(1);
+  const silent = reply(1, []);
+  expect(ends(first, silent)).toEqual([[silent.turn, silent.time]]);
+  const call = reply(1);
+  const result = item("r", "tool_result");
+  const next = reply(2);
+  expect(ends(call, result, item("n", "custom"), item("u", "user"), next, item("s", "shell"))).toEqual([
+    [call.turn, result.time],
+    [next.turn, next.time],
+  ]);
 });
 
 test("a fork at an item without a row is shown at the next one, or the last", () => {

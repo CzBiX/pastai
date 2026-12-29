@@ -214,13 +214,9 @@ type Item struct {
 	Model      string `json:"model,omitempty"`
 	StopReason string `json:"stopReason,omitempty"`
 	Error      string `json:"error,omitempty"`
-	// OutputTokens is what the model generated, thoughts included.
-	OutputTokens int64 `json:"outputTokens,omitempty"`
 
-	// DurationMs is how long an assistant message took to generate, from the
-	// request on, or how long a bash command ran.
-	DurationMs int64 `json:"durationMs,omitempty"`
-
+	// Turn is set on messages of the agent and on what it answers.
+	Turn *Turn `json:"turn,omitempty"`
 	// Tool results.
 	ToolCallID string `json:"toolCallId,omitempty"`
 	ToolName   string `json:"toolName,omitempty"`
@@ -231,7 +227,8 @@ type Item struct {
 	DiffTruncated bool `json:"diffTruncated,omitempty"`
 
 	// Results of the bash tool; ExitCode is set when the command failed.
-	TimedOut bool `json:"timedOut,omitempty"`
+	DurationMs int64 `json:"durationMs,omitempty"`
+	TimedOut   bool  `json:"timedOut,omitempty"`
 	// Job is the background job the command went on as.
 	Job string `json:"job,omitempty"`
 
@@ -242,6 +239,21 @@ type Item struct {
 	// TokensBefore and TokensAfter describe a compaction.
 	TokensBefore int64 `json:"tokensBefore,omitempty"`
 	TokensAfter  int64 `json:"tokensAfter,omitempty"`
+}
+
+// Turn sums up the agent's turn up to an item.
+type Turn struct {
+	// StartedAt is when the agent got the message, EndedAt when its last reply ended.
+	StartedAt int64 `json:"startedAt"`
+	EndedAt   int64 `json:"endedAt"`
+	// Steps counts the replies.
+	Steps int `json:"steps,omitempty"`
+	// ModelMs is how long the replies took, TtftMs how long their first tokens did on average.
+	ModelMs int64 `json:"modelMs,omitempty"`
+	TtftMs  int64 `json:"ttftMs,omitempty"`
+	// Rate is the generation speed in tokens per second; 0 when unknown.
+	Rate  float64 `json:"rate,omitempty"`
+	Usage *Usage  `json:"usage,omitempty"`
 }
 
 type BlockType string
@@ -358,9 +370,8 @@ type ContextUsage struct {
 	Window int64 `json:"window,omitempty"`
 }
 
-// SessionUsage is what the session spent so far, subagents and abandoned
-// branches included.
-type SessionUsage struct {
+// Usage is what requests to models spent, those of subagents included.
+type Usage struct {
 	// Input excludes what was read from or written to the cache.
 	Input      int64 `json:"input"`
 	Output     int64 `json:"output"`
@@ -369,7 +380,7 @@ type SessionUsage struct {
 	// Cost is in US dollars; 0 when the model has no price.
 	Cost float64 `json:"cost,omitempty"`
 	// CacheHit is the share (0 to 1) of prompt tokens the agent's own requests
-	// read from the cache since the last compaction or /clear; 0 when none were.
+	// read from the cache; 0 when none were.
 	CacheHit float64 `json:"cacheHit,omitempty"`
 }
 
@@ -412,8 +423,9 @@ type SessionState struct {
 	Queue          Queue         `json:"queue"`
 	Todo           []TodoPhase   `json:"todo,omitempty"`
 	Context        *ContextUsage `json:"context,omitempty"`
-	// Usage is absent until a model answered.
-	Usage *SessionUsage `json:"usage,omitempty"`
+	// Usage covers the whole session, abandoned branches included; its CacheHit
+	// starts over at a compaction or /clear. Absent until a model answered.
+	Usage *Usage `json:"usage,omitempty"`
 	// Activity names a wait other than the model: a compaction or a retry.
 	Activity string `json:"activity,omitempty"`
 	// Intent says what the agent is doing, in its own words, while it works and

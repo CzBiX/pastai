@@ -11,12 +11,13 @@ import { BtwHistory } from "./btw/history";
 import { createStop, send as sendDraft } from "./composer/actions";
 import { addImages, Attachments, hasFiles, IMAGE_TYPES } from "./composer/attachments";
 import { CompletionList, createCompletion } from "./composer/completion";
-import { ContextUsage, dollars } from "./composer/context-usage";
+import { ContextUsage } from "./composer/context-usage";
 import { createGhost } from "./composer/ghost";
 import { ModelPicker } from "./composer/model-picker";
 import { QueueList } from "./composer/queue";
 import { ThinkingMenu } from "./composer/thinking-menu";
 import { TodoStrip } from "./composer/todo";
+import { dollars } from "./figures";
 
 /** The input of a session, with what waits to be sent and the settings of the next turn. */
 export function Composer(props: { session: Session }) {

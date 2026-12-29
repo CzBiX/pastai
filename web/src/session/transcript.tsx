@@ -253,7 +253,7 @@ function SessionTranscript(props: { session: Session }) {
   /** What the agent is doing, in the space kept free after the last row. */
   function Activity() {
     const doing = () => data.state.activity || data.state.intent;
-    const started = () => data.items.findLast(item => item.kind === "user" || item.kind === "continue")?.time;
+    const started = () => data.items.findLast(item => item.turn)?.turn!.startedAt;
     return (
       <Show when={data.state.activity || data.state.status === "working" || data.state.status === "starting"}>
         <div class="absolute inset-x-0 bottom-2 h-8">

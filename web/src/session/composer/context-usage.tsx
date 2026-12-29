@@ -1,23 +1,15 @@
 import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
-import type { SessionUsage } from "../../protocol.gen";
+import { createSignal, Show } from "solid-js";
+import type { Usage } from "../../protocol.gen";
 import { ProviderLimits } from "../../shell/account-usage";
 import type { Session } from "../../state/host";
 import { Button } from "../../ui/button";
 import { levelColor, Meter, share } from "../../ui/meter";
+import { Figures, usageFigures } from "../figures";
 
 const number = new Intl.NumberFormat();
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
-const preciseShare = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
-export const dollars = (value: number) =>
-  value.toLocaleString(undefined, {
-    style: "currency",
-    currency: "USD",
-    currencyDisplay: "narrowSymbol",
-    // A cheap session would show as $0.00.
-    maximumFractionDigits: value < 0.1 ? 4 : 2,
-  });
 
 /** How full the model's context is: a ring; behind it the session's usage, the account's limits and compaction. */
 export function ContextUsage(props: {
@@ -111,35 +103,11 @@ export function ContextUsage(props: {
 }
 
 /** What the session spent so far. */
-function Spent(props: { usage: SessionUsage }) {
-  const rows = () => {
-    const { input, output, cacheRead, cacheWrite, cost, cacheHit } = props.usage;
-    return [
-      ...(cacheHit
-        ? [{ name: "Cache hit rate", value: preciseShare.format(cacheHit), title: "Since the last compaction" }]
-        : []),
-      { name: "Input", value: compact.format(input), title: number.format(input) },
-      { name: "Output", value: compact.format(output), title: number.format(output) },
-      { name: "Cache read", value: compact.format(cacheRead), title: number.format(cacheRead) },
-      { name: "Cache write", value: compact.format(cacheWrite), title: number.format(cacheWrite) },
-      ...(cost ? [{ name: "Cost", value: dollars(cost), title: "At list prices, including subagents" }] : []),
-    ];
-  };
+function Spent(props: { usage: Usage }) {
   return (
     <section class="border-t border-line pt-3">
       <h3 class="font-medium">Session usage</h3>
-      <dl class="mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums">
-        <For each={rows()} keyed={row => row.name}>
-          {row => (
-            <>
-              <dt class="text-muted">{row().name}</dt>
-              <dd class="text-right" title={row().title}>
-                {row().value}
-              </dd>
-            </>
-          )}
-        </For>
-      </dl>
+      <Figures figures={usageFigures(props.usage, "Since the last compaction")} class="mt-1" />
     </section>
   );
 }

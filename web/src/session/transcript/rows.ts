@@ -1,10 +1,18 @@
-import type { Block, Item, Live } from "../../protocol.gen";
+import type { Block, Item, Live, Turn } from "../../protocol.gen";
 
 /** A message of the agent. */
 export interface Message {
   key: string;
   /** Absent for the message being streamed. */
   item?: Item;
+}
+
+/** How the agent's turn went. */
+export interface TurnEnd {
+  turn: Turn;
+  /** When its last reply or tool call ended. */
+  endedAt: number;
+  model?: string;
 }
 
 /** One row of the transcript. */
@@ -22,8 +30,8 @@ export interface Row {
   latest: boolean;
   /** The last message with text up to here in the turn, for a row that ends it. */
   answer?: Item;
-  /** Tokens per second the model generated on average in the turn, for a row that ends it; absent when unknown. */
-  rate?: number;
+  /** Set on a row that ends a turn. */
+  end?: TurnEnd;
   /** Items where branches part: the row's own, and those without a row next to it. */
   forks: Item[];
 }
@@ -85,9 +93,6 @@ export function lastCall(rows: readonly Row[], live: readonly Block[] = []): str
 /** Kinds after which the agent starts a new turn. */
 const BOUNDARY = new Set(["user", "continue", "clear", "shell"]);
 
-/** Faster replies came from a cache or at once, so their speed means nothing; as in omp. */
-const MIN_DURATION_MS = 100;
-
 const isEmpty = (item: Item) =>
   item.kind === "tool_result" ||
   (item.kind === "assistant" && !item.error && item.stopReason !== "aborted" && shownBlocks(item.blocks).length === 0);
@@ -120,8 +125,7 @@ export function buildRows(
   const keys = new Set<string>();
   let turn: Row | undefined;
   let answer: Item | undefined;
-  let generated = 0;
-  let generatingMs = 0;
+  let turnEnd: TurnEnd | undefined;
   let forks: Item[] = [];
   const add = (key: string, item: Item | undefined) => {
     const row: Row = { key, item, messages: [], first: false, last: false, latest: false, forks };
@@ -150,19 +154,17 @@ export function buildRows(
     if (turn) {
       turn.last = true;
       turn.answer = answer;
-      if (generatingMs > 0) turn.rate = (generated * 1000) / generatingMs;
+      turn.end = turnEnd;
     }
-    turn = answer = undefined;
-    generated = generatingMs = 0;
+    turn = answer = turnEnd = undefined;
   };
   for (let i = Math.max(start, 0); i < items.length; i++) {
     const item = items[i]!;
     if (BOUNDARY.has(item.kind)) end();
     if (item.branches) forks.push(item);
-    if (item.kind === "assistant" && item.outputTokens && (item.durationMs ?? 0) >= MIN_DURATION_MS) {
-      generated += item.outputTokens;
-      generatingMs += item.durationMs!;
-    }
+    if (item.kind === "assistant" && item.turn)
+      turnEnd = { turn: item.turn, endedAt: item.turn.endedAt, model: item.model };
+    else if (item.kind === "tool_result" && turnEnd) turnEnd.endedAt = Math.max(turnEnd.endedAt, item.time);
     if (isEmpty(item)) continue;
     if (item.kind === "assistant") {
       const key = `a${item.time}`;
@@ -186,7 +188,8 @@ export const sameRow = (a: Row, b: Row): boolean =>
     a.last === b.last &&
     a.latest === b.latest &&
     a.answer === b.answer &&
-    a.rate === b.rate &&
+    a.end?.turn === b.end?.turn &&
+    a.end?.endedAt === b.end?.endedAt &&
     a.forks.length === b.forks.length &&
     a.forks.every((item, index) => item === b.forks[index]));
 

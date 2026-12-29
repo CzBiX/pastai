@@ -26,7 +26,7 @@ type Meta struct {
 	Thinking string
 	Context  int64
 	// Usage covers all branches; nil until a model answered.
-	Usage  *protocol.SessionUsage
+	Usage  *protocol.Usage
 	Todo   []protocol.TodoPhase
 	Status Status
 	// Predictions are likely next messages of the user, most likely first.
@@ -53,7 +53,7 @@ type Transcript struct {
 	items  []*protocol.Item
 	images map[string][]byte
 	// spent sums the usage of all entries.
-	spent protocol.SessionUsage
+	spent protocol.Usage
 	// predicted holds the last prediction made after an entry. It need not be on
 	// the branch: omp may have recorded something else, like a title, meanwhile.
 	predicted map[string][]string
@@ -85,7 +85,7 @@ func (t *Transcript) clear() {
 	t.images = map[string][]byte{}
 	t.last, t.tail, t.leaf, t.items = "", "", "", nil
 	t.offset, t.guard = 0, nil
-	t.spent = protocol.SessionUsage{}
+	t.spent = protocol.Usage{}
 	t.predicted = map[string][]string{}
 }
 
@@ -200,21 +200,20 @@ func (t *Transcript) Append(entries []json.RawMessage, leaf, picked string) Chan
 }
 
 func (t *Transcript) record(e *entry) {
+	var before *turn
 	if parent := t.entries[e.parent]; parent != nil {
 		e.above = parent.above
 		if parent.item != nil {
 			e.above = parent.id
 		}
+		before = parent.turn
 	}
+	e.takeTurn(before)
 	if e.item != nil && e.leaf == e.id {
 		t.next[e.above] = append(t.next[e.above], e.id)
 	}
 	if u := e.usage; u != nil && t.entries[e.id] == nil {
-		t.spent.Input += u.Input
-		t.spent.Output += u.Output
-		t.spent.CacheRead += u.CacheRead
-		t.spent.CacheWrite += u.CacheWrite
-		t.spent.Cost += u.Cost.Total
+		addUsage(&t.spent, u)
 	}
 	t.entries[e.id] = e
 	t.order = append(t.order, e)
@@ -293,7 +292,7 @@ func (t *Transcript) rebuild() Change {
 	}
 	meta := Meta{Title: t.Meta.Title, Cwd: t.Meta.Cwd}
 	items := make([]*protocol.Item, 0, len(t.items)+4)
-	var cached, prompted int64
+	var prompt promptCache
 	for i := len(branch) - 1; i >= 0; i-- {
 		e := branch[i]
 		if e.item != nil {
@@ -306,11 +305,10 @@ func (t *Transcript) rebuild() Change {
 			meta.Predictions = predictions
 		}
 		if e.newContext {
-			cached, prompted = 0, 0
+			prompt = promptCache{}
 		}
 		if e.own {
-			cached += e.usage.CacheRead
-			prompted += e.usage.Input + e.usage.CacheRead + e.usage.CacheWrite
+			prompt.add(e.usage)
 		}
 		if e.model != nil {
 			meta.Model = e.model
@@ -328,11 +326,9 @@ func (t *Transcript) rebuild() Change {
 			meta.Status = e.status
 		}
 	}
-	if t.spent != (protocol.SessionUsage{}) {
+	if t.spent != (protocol.Usage{}) {
 		usage := t.spent
-		if prompted > 0 {
-			usage.CacheHit = float64(cached) / float64(prompted)
-		}
+		usage.CacheHit = prompt.hit()
 		meta.Usage = &usage
 	}
 	old := t.items

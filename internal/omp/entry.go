@@ -89,7 +89,10 @@ type rawMessage struct {
 	StopReason   string    `json:"stopReason"`
 	ErrorMessage string    `json:"errorMessage"`
 	Usage        *rawUsage `json:"usage"`
-	Duration     float64   `json:"duration"`
+	// Times in milliseconds: when the reply ended, and how long it and its first token took.
+	CompletedAt float64 `json:"completedAt"`
+	Duration    float64 `json:"duration"`
+	TTFT        float64 `json:"ttft"`
 
 	ToolCallID string          `json:"toolCallId"`
 	ToolName   string          `json:"toolName"`
@@ -148,6 +151,12 @@ type entry struct {
 	usage *rawUsage
 	// own marks usage of the agent's own request, the one its cache rate is about.
 	own bool
+	// recordedAt is when omp wrote the entry.
+	recordedAt int64
+	// reply is set on messages of the agent.
+	reply reply
+	// turn is nil outside the agent's turns.
+	turn *turn
 	// newContext: the prompt starts over here, and its cache with it.
 	newContext bool
 
@@ -196,7 +205,8 @@ func parseEntry(line []byte) entry {
 		e.said = true
 	}
 	if at, err := time.Parse(time.RFC3339, raw.Timestamp); err == nil {
-		item.Time = at.UnixMilli()
+		e.recordedAt = at.UnixMilli()
+		item.Time = e.recordedAt
 	}
 	switch raw.Type {
 	case "message":
@@ -279,13 +289,15 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 		item.Kind = protocol.ItemKindAssistant
 		item.Blocks = e.convert(m.blocks())
 		item.Model, item.StopReason, item.Error = m.Model, m.StopReason, m.ErrorMessage
-		item.DurationMs = int64(m.Duration)
+		e.reply = reply{endedAt: int64(m.CompletedAt), durationMs: m.Duration, ttftMs: m.TTFT}
+		if e.reply.endedAt == 0 {
+			e.reply.endedAt = item.Time + int64(m.Duration)
+		}
 		if m.Provider != "" && m.Model != "" {
 			e.model = &protocol.ModelRef{Provider: m.Provider, ID: m.Model, Name: m.Model}
 		}
 		if u := m.Usage; u != nil {
 			e.usage, e.own = u, true
-			item.OutputTokens = u.Output
 			e.context = u.ContextTokens
 			if e.context == 0 {
 				e.context = u.Input + u.Output + u.CacheRead + u.CacheWrite

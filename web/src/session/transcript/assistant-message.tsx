@@ -8,8 +8,9 @@ import { imageRefs, Images } from "./images";
 import { Markdown } from "./markdown";
 import { CopyButton } from "./parts";
 import { blockText, buildParts, type Row, shownBlocks } from "./rows";
-import { fullTime, shortTime, speed } from "./text";
+import { speed } from "./text";
 import { Rest, ToolGroup } from "./tool-group";
+import { TurnStats, TurnTime } from "./turn-footer";
 
 /** Messages of the agent that show as one; the last can be the one being streamed. */
 export function AssistantMessage(props: { row: Row }) {
@@ -45,10 +46,15 @@ export function AssistantMessage(props: { row: Row }) {
               )}
             </Show>
             <Fork item={props.row.item!} class={props.row.answer ? undefined : "-ml-1.5 touch:-ml-3.5"} />
-            <time class="pr-1" title={fullTime(props.row.item!.time)}>
-              {shortTime(props.row.item!.time)}
-            </time>
-            <Show when={props.row.rate}>
+            <Show when={props.row.end}>
+              {end => (
+                <>
+                  <TurnStats end={end()} />
+                  <TurnTime end={end()} />
+                </>
+              )}
+            </Show>
+            <Show when={props.row.end?.turn.rate}>
               {rate => (
                 <span class="px-1 whitespace-nowrap tabular-nums" title="Average generation speed of this turn">
                   <span class="sr-only">Average generation speed </span>
