@@ -1,6 +1,8 @@
-import { createSignal, createStore, type Store } from "solid-js";
+import { createSignal, createStore, type Store, untrack } from "solid-js";
 import { Connection, fitsMessage, RequestError } from "../lib/connection";
 import type {
+  Hello,
+  HostTitle,
   Page,
   PromptResult,
   SessionEvent,
@@ -35,6 +37,7 @@ import { showToast } from "./toast";
 /** A paired daemon as stored in this browser. */
 export interface HostRecord {
   id: string;
+  /** What it was called last, for when it is out of reach. */
   name: string;
   url: string;
   credential: string;
@@ -52,11 +55,17 @@ export class Host {
   readonly id: string;
   readonly record: HostRecord;
   readonly connection: Connection;
+  /** What the user calls it, or else the name of the computer. */
+  readonly name: () => string;
+  /** The name given by the user, if any. */
+  readonly title: () => string;
   readonly list: Store<HostList>;
   readonly usage = new AccountUsage(() => this.request("usage.limits"));
   /** Tells when an agent may have changed files. */
   readonly changes = new ChangeFeed();
   readonly terminals = new Terminals((method, params) => this.request(method, params));
+  readonly #setName: (name: string) => void;
+  readonly #setTitle: (title: string) => void;
   readonly #setList: (change: (list: HostList) => void) => void;
   readonly #sessions = new Map<string, Session>();
   /** Files open here, by absolute path. */
@@ -66,16 +75,25 @@ export class Host {
   readonly #onMoved: (from: Session, event: SessionEvent) => void;
   /** A turn ended, or waits for the user. */
   readonly #onAttention: (host: Host, session: SessionSummary) => void;
+  readonly #onRenamed: (host: Host) => void;
 
   constructor(
     record: HostRecord,
     onMoved: (from: Session, event: SessionEvent) => void,
     onAttention: (host: Host, session: SessionSummary) => void,
+    onRenamed: (host: Host) => void,
   ) {
     this.id = record.id;
     this.record = record;
     this.#onMoved = onMoved;
     this.#onAttention = onAttention;
+    this.#onRenamed = onRenamed;
+    const [name, setName] = createSignal(record.name);
+    const [title, setTitle] = createSignal("");
+    this.name = name;
+    this.title = title;
+    this.#setName = setName;
+    this.#setTitle = setTitle;
     const [list, setList] = createStore<HostList>({ loaded: false, workspaces: [], sessions: {} });
     this.list = list;
     this.#setList = change =>
@@ -85,7 +103,7 @@ export class Host {
     this.connection = new Connection(
       record.url,
       record.credential,
-      () => this.#online(),
+      hello => this.#online(hello),
       (event, data) => this.#event(event, data),
     );
   }
@@ -154,6 +172,20 @@ export class Host {
     return (await this.request<SessionParams>("session.create", { cwd })).sessionId;
   }
 
+  /** Names this host on every device; an empty title goes back to the name of the computer. */
+  async rename(title: string): Promise<void> {
+    await this.request("host.rename", { title } satisfies HostTitle);
+  }
+
+  #titled(title: string, computer: string): void {
+    this.#setTitle(title);
+    const name = title || computer;
+    if (name === this.record.name) return;
+    this.record.name = name;
+    this.#setName(name);
+    this.#onRenamed(this);
+  }
+
   close(): void {
     this.connection.close();
     for (const session of this.#sessions.values()) session.dispose();
@@ -161,7 +193,8 @@ export class Host {
     this.#documents.clear();
   }
 
-  #online(): void {
+  #online(hello: Hello): void {
+    this.#titled(hello.hostTitle ?? "", hello.hostName);
     this.request<SessionList>("sessions.watch").then(
       ({ workspaces, sessions }) =>
         this.#setList(list => {
@@ -203,6 +236,8 @@ export class Host {
         }
         for (const id of change.removed ?? []) delete list.sessions[id];
       });
+    } else if (event === "host") {
+      this.#titled((data as HostTitle).title, untrack(this.connection.hello)!.hostName);
     } else if (event === "terminals") {
       this.terminals.replace(data as TerminalList);
     } else if (event === "session") {

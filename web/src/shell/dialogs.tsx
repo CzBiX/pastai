@@ -2,19 +2,27 @@ import { createMemo, Match, Show, Switch } from "solid-js";
 import { Sheet } from "../ui/sheet";
 import { UsageDetails } from "./account-usage";
 import { DeleteForm } from "./delete-form";
+import { HostSettings } from "./host-settings";
+import { PairHostForm } from "./pairing";
 import { closeDialog, dialog, type DialogState } from "./dialog-state";
 import { AddWorkspaceForm, NewSessionForm } from "./directory-dialogs";
 import { RenameForm } from "./rename-form";
 import { Settings } from "./settings";
 
-const TITLES: Record<DialogState["kind"], string> = {
+const TITLES: Record<Exclude<DialogState["kind"], "pair">, string> = {
   rename: "Rename session",
   delete: "Delete session",
   session: "New session",
   workspace: "Add workspace",
   settings: "Settings",
+  host: "Host",
   usage: "Usage",
 };
+
+function titleOf(state: DialogState): string {
+  if (state.kind === "pair") return state.host ? `Pair ${state.host.name()} again` : "Add host";
+  return TITLES[state.kind];
+}
 
 export function Dialogs() {
   // Stays while the sheet slides away.
@@ -23,7 +31,7 @@ export function Dialogs() {
     <Sheet
       open={dialog() !== undefined}
       onOpenChange={open => !open && closeDialog()}
-      title={last() ? TITLES[last()!.kind] : ""}
+      title={last() ? titleOf(last()!) : ""}
     >
       <Show when={last()} keyed>
         {state => (
@@ -34,18 +42,16 @@ export function Dialogs() {
             <Match when={state.kind === "delete" && state}>
               {target => <DeleteForm host={target().host} sessionId={target().sessionId} />}
             </Match>
-            <Match when={state.kind === "session"}>
-              <NewSessionForm host={state.host} />
-            </Match>
-            <Match when={state.kind === "workspace"}>
-              <AddWorkspaceForm host={state.host} />
+            <Match when={state.kind === "session" && state}>{target => <NewSessionForm host={target().host} />}</Match>
+            <Match when={state.kind === "workspace" && state}>
+              {target => <AddWorkspaceForm host={target().host} />}
             </Match>
             <Match when={state.kind === "settings"}>
-              <Settings host={state.host} />
+              <Settings />
             </Match>
-            <Match when={state.kind === "usage"}>
-              <UsageDetails host={state.host} />
-            </Match>
+            <Match when={state.kind === "host" && state}>{target => <HostSettings host={target().host} />}</Match>
+            <Match when={state.kind === "pair" && state}>{target => <PairHostForm host={target().host} />}</Match>
+            <Match when={state.kind === "usage" && state}>{target => <UsageDetails host={target().host} />}</Match>
           </Switch>
         )}
       </Show>

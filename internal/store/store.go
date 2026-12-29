@@ -72,6 +72,20 @@ func (s *Store) init() error {
 	return err
 }
 
+// HostTitle is what the user calls this host, or empty.
+func (s *Store) HostTitle() (title string, err error) {
+	err = s.db.QueryRow(`SELECT value FROM meta WHERE key = 'host_title'`).Scan(&title)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return title, err
+}
+
+func (s *Store) SetHostTitle(title string) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO meta VALUES ('host_title', ?)`, title)
+	return err
+}
+
 func (s *Store) Close() error { return s.db.Close() }
 
 // RandomID is a short random identifier.

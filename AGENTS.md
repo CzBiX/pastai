@@ -5,7 +5,7 @@
 pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon runs omp sessions; a SolidJS 2 PWA drives them from desktop and phone browsers. It ships as one binary with the web app embedded.
 
 - omp only, no multi-agent abstraction. Feature behavior, names and defaults follow omp; UI follows paseo.
-- `docs/` (Chinese) holds the design documents: `docs/plan.md` is the overview (scope, architecture, phases) and lists the others. Read the matching one before changing behavior, and update it there. Phase 1, phase 2 without worktrees and the subagents of phase 4 are built. Worktrees, Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
+- `docs/` (Chinese) holds the design documents: `docs/plan.md` is the overview (scope, architecture, phases) and lists the others. Read the matching one before changing behavior, and update it there. Phase 1, phase 2 without worktrees, multiple hosts with direct connections and the subagents of phase 4 are built. Worktrees, Web Push and host relay are **not implemented**, even where the plan describes them in the present tense.
 
 ## Architecture & Data Flow
 
@@ -148,7 +148,7 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 
 - `state/app.ts` holds module-level `hosts` and `layout`; `Host` owns the connection and session list; `Session` owns transcript, draft and sending. Keep `session-data.ts` and `layout.ts` free of I/O so they stay testable.
 - Close tabs with `closeTab` of `state/app.ts` only: it ends the terminal of a tab, and asks (`shell/close-form.tsx`) before unsaved text, a running program or the turn of a terminal UI is lost.
-- `Shell` drives only `hosts()[0]`, but keep `hostId` in tabs and storage keys.
+- There can be several hosts: keep `hostId` in tabs and storage keys, and take the host from the tab or session at hand. `currentHost()` (`shell/current-host.ts`) is only for what has none. What names a host does so only when `severalHosts()`.
 - Wrap user actions in `attempt(promise)` to turn failures into toasts. `RequestError.code === "disconnected"` means the outcome is **unknown**: never resend automatically.
 - A new kind of tab: a member of `Tab` in `state/layout.ts` with its case in `tabKey` and `isSound`, then a case in `losesInput`/`release` (`state/app.ts`), `tabPath`/`parsePath` (`state/route.ts`), `tabInfo`, `tabActions` and `PaneContent`.
 - Data that agents change loads through `createRefresh` (`files/refresh.ts`), which follows `Host.changes`, the visibility of the page and a slow poll.

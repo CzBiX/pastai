@@ -353,6 +353,51 @@ func TestSessionAddressServesPage(t *testing.T) {
 	}
 }
 
+func TestHostTitle(t *testing.T) {
+	h := newHost(t, "")
+	first, second := h.pair(), h.pair()
+	renamed := func(c *client) string {
+		for {
+			a, err := c.read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Event == "host" {
+				var host protocol.HostTitle
+				if err := json.Unmarshal(a.Data, &host); err != nil {
+					t.Fatal(err)
+				}
+				return host.Title
+			}
+		}
+	}
+	hello := func() (hello protocol.Hello) {
+		h.dial().must("auth", protocol.AuthParams{ProtocolVersion: protocol.Version, Credential: first.credential}, &hello)
+		return hello
+	}
+	first.must("host.rename", protocol.HostTitle{Title: "  " + strings.Repeat("机", 70)}, nil)
+	if got := renamed(second); got != strings.Repeat("机", 60) {
+		t.Fatalf("title sent to the other device: %q", got)
+	}
+	first.must("host.rename", protocol.HostTitle{Title: " Build box "}, nil)
+	if got := renamed(second); got != "Build box" {
+		t.Fatalf("title sent to the other device: %q", got)
+	}
+	h.stop()
+	h.start()
+	if got := hello(); got.HostTitle != "Build box" || got.HostName == "" {
+		t.Fatalf("after a restart: %+v", got)
+	}
+	again, err := h.auth(first.credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.must("host.rename", protocol.HostTitle{Title: " "}, nil)
+	if got := hello(); got.HostTitle != "" {
+		t.Fatalf("title after removing it: %q", got.HostTitle)
+	}
+}
+
 func TestPairing(t *testing.T) {
 	h := newHost(t, "")
 

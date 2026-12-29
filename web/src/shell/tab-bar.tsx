@@ -9,8 +9,7 @@ import type { NewSession, NewTerminal } from "./new-session";
 import { keepActions, tabActions } from "./session-actions";
 import { TabIcon, UnsavedMark } from "./tab-icon";
 import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
-import { tabInfo, tabTooltip } from "./tab-info";
-import { baseName } from "./text";
+import { tabInfo, tabPlace, tabTooltip } from "./tab-info";
 
 interface TabBarProps {
   pane: Pane;
@@ -124,7 +123,7 @@ export function TabBar(props: TabBarProps) {
       return {
         key: tabKey(tab),
         label: info.title,
-        description: info.detail ?? baseName(info.cwd),
+        description: tabPlace(info),
         icon: info.icon ?? "icon-[carbon--chat]",
         checked: index === props.pane.active,
         onSelect: () => {

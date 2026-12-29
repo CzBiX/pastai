@@ -2,8 +2,9 @@ import { createSignal, Show } from "solid-js";
 import type { Host } from "../state/host";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { closeDialog } from "./dialog-state";
+import { closeDialog, setDialog } from "./dialog-state";
 import { DirectoryField } from "./directory-field";
+import { HostSelect } from "./host-select";
 import { startSession } from "./sidebar-state";
 
 interface DirectoryFormProps {
@@ -12,6 +13,7 @@ interface DirectoryFormProps {
   submit: string;
   workspaces?: string[];
   action: (path: string) => Promise<unknown>;
+  onHost: (host: Host) => void;
 }
 
 /** Asks for a directory and closes the dialog once `action` succeeded with it. */
@@ -40,6 +42,7 @@ function DirectoryForm(props: DirectoryFormProps) {
         if (path().trim()) void run(path().trim());
       }}
     >
+      <HostSelect host={props.host} onChange={host => props.onHost(host)} />
       <DirectoryField
         host={props.host}
         label={props.label}
@@ -71,6 +74,7 @@ export function NewSessionForm(props: { host: Host }) {
       submit="Create"
       workspaces={props.host.list.workspaces.map(workspace => workspace.path)}
       action={path => startSession(props.host, path)}
+      onHost={host => setDialog({ kind: "session", host })}
     />
   );
 }
@@ -82,6 +86,7 @@ export function AddWorkspaceForm(props: { host: Host }) {
       label="Directory"
       submit="Add"
       action={path => props.host.request("workspaces.add", { path })}
+      onHost={host => setDialog({ kind: "workspace", host })}
     />
   );
 }

@@ -77,8 +77,5 @@ export function groupSessions(
 }
 
 /** Pinned first, then newest. */
-export function sortSessions(sessions: readonly SessionSummary[]): SessionSummary[] {
-  return sessions.toSorted(
-    (a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.modifiedAt - a.modifiedAt,
-  );
-}
+export const inOrder = (a: SessionSummary, b: SessionSummary): number =>
+  Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.modifiedAt - a.modifiedAt;

@@ -6,7 +6,11 @@ export type DialogState =
   | { kind: "delete"; host: Host; sessionId: string }
   | { kind: "session"; host: Host }
   | { kind: "workspace"; host: Host }
-  | { kind: "settings"; host: Host }
+  | { kind: "settings" }
+  /** The settings of a host. */
+  | { kind: "host"; host: Host }
+  /** Adds a host, or pairs `host` again. */
+  | { kind: "pair"; host?: Host }
   | { kind: "usage"; host: Host };
 
 /** The open dialog; one at a time. */

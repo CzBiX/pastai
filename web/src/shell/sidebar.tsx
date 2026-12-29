@@ -1,34 +1,42 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, mapArray, Show } from "solid-js";
 import type { SessionSummary } from "../protocol.gen";
+import { hosts, severalHosts } from "../state/app";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
-import { Spinner } from "../ui/spinner";
 import { UsageSummary } from "./account-usage";
 import { setDialog } from "./dialog-state";
-import { groupSessions, listSessions, sortSessions } from "./session-groups";
-import { SessionList } from "./session-row";
-import { WorkspaceGroup } from "./workspace-group";
+import { HostGroup } from "./host-group";
+import { groupSessions, inOrder, listSessions, type SessionGroups } from "./session-groups";
+import { type HostSession, SessionList } from "./session-row";
 
-/** The sessions of a daemon. `onCollapse` hides it, on a PC. */
+/** The sessions of all hosts; new ones start on `host`. `onCollapse` hides it, on a PC. */
 export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   const [query, setQuery] = createSignal("");
   const [archived, setArchived] = createSignal(false);
-  const sessions = createMemo(() => listSessions(props.host));
-  // Apart, and compared: titles of terminals change often, and must not group the sessions again.
-  const terminalDirectories = createMemo(
-    () => [...new Set(Object.values(props.host.terminals.list.terminals).map(terminal => terminal.cwd))],
-    { equals: (a, b) => a.length === b.length && a.every((path, index) => path === b[index]) },
+  const views = createMemo(
+    mapArray(hosts, host => {
+      const sessions = createMemo(() => listSessions(host));
+      // Apart, and compared: titles of terminals change often, and must not group the sessions again.
+      const terminalDirectories = createMemo(
+        () => [...new Set(Object.values(host.terminals.list.terminals).map(terminal => terminal.cwd))],
+        { equals: (a, b) => a.length === b.length && a.every((path, index) => path === b[index]) },
+      );
+      const groups = createMemo(() =>
+        groupSessions(
+          host.list.workspaces,
+          sessions(),
+          { query: query(), archived: archived() },
+          terminalDirectories(),
+        ),
+      );
+      return { host, groups };
+    }),
   );
-  const groups = createMemo(() =>
-    groupSessions(
-      props.host.list.workspaces,
-      sessions(),
-      { query: query(), archived: archived() },
-      terminalDirectories(),
-    ),
-  );
+  /** Sessions of all hosts. */
+  const together = (pick: (groups: SessionGroups) => SessionSummary[]): HostSession[] =>
+    views().flatMap(({ host, groups }) => pick(groups()).map(session => ({ host, session })));
   const searching = () => query().trim() !== "";
-  const empty = () => Object.values(groups()).every(group => group.length === 0);
+  const empty = () => views().every(({ groups }) => Object.values(groups()).every(group => group.length === 0));
   return (
     <nav class="flex min-h-0 flex-1 flex-col" aria-label="Sessions">
       <div class="flex h-10 shrink-0 items-center gap-1 px-2 touch:h-13">
@@ -67,38 +75,26 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
         />
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
-        <Show
-          when={props.host.list.loaded}
-          fallback={
-            <div class="flex justify-center p-6 text-muted">
-              <Spinner />
-            </div>
-          }
-        >
-          <Section
-            title="Needs input"
-            icon="icon-[carbon--warning] text-status-input"
-            host={props.host}
-            sessions={groups().needsInput}
-          />
-          <Section
-            title="Ready to review"
-            icon="icon-[carbon--checkmark-outline] text-status-ready"
-            host={props.host}
-            sessions={groups().ready}
-          />
-          <Section
-            title="Working"
-            icon="icon-[carbon--contrast] text-status-working"
-            host={props.host}
-            sessions={groups().working}
-          />
-          <For each={groups().workspaces} keyed={group => group.path}>
-            {group => <WorkspaceGroup host={props.host} group={group()} searching={searching()} />}
-          </For>
-          <Show when={empty()}>
-            <p class="p-6 text-center text-muted">{searching() ? "No matching sessions" : "No sessions yet"}</p>
-          </Show>
+        <Section
+          title="Needs input"
+          icon="icon-[carbon--warning] text-status-input"
+          sessions={together(groups => groups.needsInput)}
+        />
+        <Section
+          title="Ready to review"
+          icon="icon-[carbon--checkmark-outline] text-status-ready"
+          sessions={together(groups => groups.ready)}
+        />
+        <Section
+          title="Working"
+          icon="icon-[carbon--contrast] text-status-working"
+          sessions={together(groups => groups.working)}
+        />
+        <For each={views()} keyed={view => view.host.id}>
+          {view => <HostGroup host={view().host} workspaces={view().groups().workspaces} searching={searching()} />}
+        </For>
+        <Show when={searching() && empty()}>
+          <p class="p-6 text-center text-muted">No matching sessions</p>
         </Show>
       </div>
       <div class="shrink-0 border-t border-line">
@@ -107,11 +103,13 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
           <button
             type="button"
             class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-control touch:h-11"
-            onClick={() => setDialog({ kind: "settings", host: props.host })}
+            onClick={() => setDialog({ kind: "settings" })}
           >
             <span class="icon-[carbon--settings] size-4 shrink-0 text-muted" aria-hidden="true" />
             <span class="shrink-0">Settings</span>
-            <span class="min-w-0 flex-1 truncate text-right text-xs text-muted">{props.host.record.name}</span>
+            <span class="min-w-0 flex-1 truncate text-right text-xs text-muted">
+              {severalHosts() ? "" : props.host.name()}
+            </span>
           </button>
           <IconButton
             icon="icon-[carbon--folder-add]"
@@ -124,9 +122,9 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   );
 }
 
-/** Sessions of all workspaces that need the user or are at work. */
-function Section(props: { title: string; icon: string; host: Host; sessions: SessionSummary[] }) {
-  const sessions = createMemo(() => sortSessions(props.sessions));
+/** Sessions of all hosts and workspaces that need the user or are at work. */
+function Section(props: { title: string; icon: string; sessions: HostSession[] }) {
+  const sessions = createMemo(() => props.sessions.toSorted((a, b) => inOrder(a.session, b.session)));
   return (
     <Show when={sessions().length > 0}>
       <section class="mt-2 first:mt-0" aria-label={props.title}>
@@ -135,7 +133,7 @@ function Section(props: { title: string; icon: string; host: Host; sessions: Ses
           {props.title}
           <span class="text-xs font-normal">{sessions().length}</span>
         </h2>
-        <SessionList host={props.host} sessions={sessions()} first={10} mixed />
+        <SessionList sessions={sessions()} first={10} mixed />
       </section>
     </Show>
   );

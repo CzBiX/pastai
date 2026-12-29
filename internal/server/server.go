@@ -154,6 +154,34 @@ func (s *Server) unregister(c *conn) {
 	s.mu.Unlock()
 }
 
+// shortName is a name the user typed, trimmed and at most 60 characters long.
+func shortName(name string) string {
+	name = strings.TrimSpace(name)
+	if runes := []rune(name); len(runes) > 60 {
+		name = strings.TrimSpace(string(runes[:60]))
+	}
+	return name
+}
+
+// rename sets the title of this host and tells every client.
+func (s *Server) rename(title string) error {
+	title = shortName(title)
+	data, err := json.Marshal(protocol.HostTitle{Title: title})
+	if err != nil {
+		return err
+	}
+	// Held while storing too, so that clients end up with the title that was stored last.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.cfg.Store.SetHostTitle(title); err != nil {
+		return err
+	}
+	for c := range s.conns {
+		c.Send("host", data)
+	}
+	return nil
+}
+
 func (s *Server) devices(current string) ([]protocol.Device, error) {
 	stored, err := s.cfg.Store.Devices()
 	if err != nil {

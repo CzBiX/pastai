@@ -88,13 +88,27 @@ export interface Hello {
   capabilities: string[];
   daemonVersion: string;
   hostId: string;
+  /**
+   * HostName is the name of the computer.
+   */
   hostName: string;
+  /**
+   * HostTitle is what the user calls this host; empty for none.
+   */
+  hostTitle?: string;
   homeDir: string;
   deviceId: string;
   /**
    * Credential is set once, in the answer to pair.
    */
   credential?: string;
+}
+/**
+ * HostTitle renames the host. It is also the data of the "host" event, which tells
+ * every client the new title. An empty one goes back to the name of the computer.
+ */
+export interface HostTitle {
+  title: string;
 }
 export interface Device {
   id: string;

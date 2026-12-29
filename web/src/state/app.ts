@@ -34,30 +34,58 @@ function loadHosts(): HostRecord[] {
   }
 }
 
-const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(record => new Host(record, moved, notifyAttention)));
+const saveHosts = (records: HostRecord[]): void => localStorage.setItem(HOSTS, JSON.stringify(records));
+
+const connect = (record: HostRecord): Host => new Host(record, moved, notifyAttention, renamed);
+
+const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(connect));
 const [layout, setLayout] = createStore<Layout>(tabs.parseLayout(localStorage.getItem(LAYOUT)) ?? tabs.emptyLayout());
 export { hosts, layout };
+
+/** Whether things have to say which host they are on. */
+export const severalHosts = (): boolean => hosts().length > 1;
 
 export const findHost = (id: string): Host | undefined => hosts().find(host => host.id === id);
 
 /** Pairs this device with a daemon, or pairs it again after it was revoked. */
 export async function pair(url: string, token: string, deviceName: string): Promise<void> {
   const hello = await pairWith(url, token, deviceName);
-  const record: HostRecord = { id: hello.hostId, name: hello.hostName, url, credential: hello.credential! };
-  removeHost(record.id);
-  const records = [...loadHosts(), record];
-  localStorage.setItem(HOSTS, JSON.stringify(records));
-  const host = new Host(record, moved, notifyAttention);
-  setHosts(list => [...list.filter(other => other.id !== record.id), host]);
+  const record: HostRecord = {
+    id: hello.hostId,
+    name: hello.hostTitle || hello.hostName,
+    url,
+    credential: hello.credential!,
+  };
+  // A daemon that was set up anew has another id: its old entry is of no use.
+  const useless = hosts()
+    .filter(host => host.id !== record.id && host.record.url === url && host.connection.status() === "unauthorized")
+    .map(host => host.id);
+  /** Keeps the place of a host that is paired again. */
+  const place = <T extends { id: string }>(list: T[], item: T): T[] => {
+    const rest = list.filter(other => !useless.includes(other.id));
+    const at = rest.findIndex(other => other.id === item.id);
+    return at < 0 ? [...rest, item] : rest.with(at, item);
+  };
+  for (const host of hosts()) if (host.id === record.id || useless.includes(host.id)) host.close();
+  saveHosts(place(loadHosts(), record));
+  const host = connect(record);
+  setHosts(list => place(list, host));
 }
 
-/** Forgets a daemon and its credential. */
+/** Forgets a daemon, its credential and its tabs. What was not sent or saved there is kept for when it is paired again. */
 export function removeHost(id: string): void {
-  hosts()
-    .find(host => host.id === id)
-    ?.close();
-  localStorage.setItem(HOSTS, JSON.stringify(loadHosts().filter(record => record.id !== id)));
+  changeLayout(draft => {
+    const gone = draft.panes.flatMap(pane => pane.tabs.filter(tab => tab.hostId === id).map(tabs.copyTab));
+    for (const tab of gone) tabs.closeTab(draft, tab);
+  });
+  setClosingTabs(list => list.filter(({ tab }) => tab.hostId !== id));
+  findHost(id)?.close();
+  saveHosts(loadHosts().filter(record => record.id !== id));
   setHosts(list => list.filter(host => host.id !== id));
+}
+
+function renamed(host: Host): void {
+  saveHosts(loadHosts().map(record => (record.id === host.id ? { ...record, name: host.record.name } : record)));
 }
 
 /** The last preview that another tab replaced, until it is closed in another way. */
@@ -295,7 +323,7 @@ function notifyAttention(host: Host, session: SessionSummary): void {
         : "Turn finished";
   void notify({
     title: sessionTitle(session),
-    body: `${news} · ${host.record.name}`,
+    body: `${news} · ${untrack(host.name)}`,
     path,
     tag: `${path}#${session.status}-${session.modifiedAt}`,
     open: () => openSession(host.id, session.id),

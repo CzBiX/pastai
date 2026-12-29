@@ -5,7 +5,7 @@ import { IconButton } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { terminalActions } from "./session-actions";
-import { sortSessions, type WorkspaceSessions } from "./session-groups";
+import { inOrder, type WorkspaceSessions } from "./session-groups";
 import { SessionList } from "./session-row";
 import { changeSidebar, sidebar, startSession } from "./sidebar-state";
 import { TerminalRow } from "./terminal-row";
@@ -16,7 +16,11 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
   const [starting, setStarting] = createSignal(false);
   const key = () => `${props.host.id}:${props.group.path}`;
   const open = () => props.searching || !sidebar.folded[key()];
-  const sessions = createMemo(() => (open() ? sortSessions(props.group.sessions) : []));
+  const sessions = createMemo(() => {
+    if (!open()) return [];
+    const { host } = props;
+    return props.group.sessions.toSorted(inOrder).map(session => ({ host, session }));
+  });
   const terminals = createMemo(() =>
     open() && !props.searching
       ? Object.values(props.host.terminals.list.terminals).filter(terminal => terminal.cwd === props.group.path)
@@ -99,7 +103,7 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
           {terminal => <TerminalRow host={props.host} terminal={terminal()} />}
         </For>
       </ul>
-      <SessionList host={props.host} sessions={sessions()} first={props.searching ? 20 : 5} />
+      <SessionList sessions={sessions()} first={props.searching ? 20 : 5} />
     </section>
   );
 }

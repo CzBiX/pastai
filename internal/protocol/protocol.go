@@ -84,11 +84,20 @@ type Hello struct {
 	Capabilities    []string `json:"capabilities"`
 	DaemonVersion   string   `json:"daemonVersion"`
 	HostID          string   `json:"hostId"`
-	HostName        string   `json:"hostName"`
-	HomeDir         string   `json:"homeDir"`
-	DeviceID        string   `json:"deviceId"`
+	// HostName is the name of the computer.
+	HostName string `json:"hostName"`
+	// HostTitle is what the user calls this host; empty for none.
+	HostTitle string `json:"hostTitle,omitempty"`
+	HomeDir   string `json:"homeDir"`
+	DeviceID  string `json:"deviceId"`
 	// Credential is set once, in the answer to pair.
 	Credential string `json:"credential,omitempty"`
+}
+
+// HostTitle renames the host. It is also the data of the "host" event, which tells
+// every client the new title. An empty one goes back to the name of the computer.
+type HostTitle struct {
+	Title string `json:"title"`
 }
 
 type Device struct {

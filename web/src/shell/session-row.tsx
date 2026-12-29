@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import type { SessionSummary } from "../protocol.gen";
-import { isShown, sessionTitle } from "../state/app";
+import { isShown, sessionTitle, severalHosts } from "../state/app";
 import type { Host } from "../state/host";
 import { sessionTab } from "../state/layout";
 import { Menu, openContextMenu } from "../ui/menu";
@@ -11,13 +11,17 @@ import { baseName, timeAgo } from "./text";
 
 const PAGE = 20;
 
-interface SessionListProps {
+export interface HostSession {
   host: Host;
+  session: SessionSummary;
+}
+
+interface SessionListProps {
   /** In the order to show. */
-  sessions: SessionSummary[];
+  sessions: HostSession[];
   /** Rows shown before "Show more". */
   first: number;
-  /** Names the workspace in every row. */
+  /** Names the workspace, and the host when there are several, in every row. */
   mixed?: boolean;
 }
 
@@ -27,8 +31,8 @@ export function SessionList(props: SessionListProps) {
   return (
     <>
       <ul>
-        <For each={props.sessions.slice(0, limit())} keyed={session => session.id}>
-          {session => <SessionRow host={props.host} session={session()} mixed={props.mixed} />}
+        <For each={props.sessions.slice(0, limit())} keyed={({ host, session }) => `${host.id}:${session.id}`}>
+          {row => <SessionRow host={row().host} session={row().session} mixed={props.mixed} />}
         </For>
       </ul>
       <Show when={props.sessions.length > limit()}>
@@ -63,7 +67,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
     props.session.unsupported
       ? "Created by a newer omp, upgrade pastai"
       : props.mixed
-        ? baseName(props.session.cwd)
+        ? [baseName(props.session.cwd), severalHosts() ? props.host.name() : ""].filter(Boolean).join(" · ")
         : "";
   return (
     <li

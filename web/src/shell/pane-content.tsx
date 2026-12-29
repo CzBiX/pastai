@@ -2,6 +2,7 @@ import { createMemo, Match, Show, Switch, untrack } from "solid-js";
 import { FileView } from "../files/file-view";
 import { SessionView } from "../session/session-view";
 import { closeTab, findHost, openTerminalUI, tabDocument } from "../state/app";
+import type { Host } from "../state/host";
 import { copyTab, type FileTab, type Tab, tabKey, type TerminalTab } from "../state/layout";
 import { createRead } from "../state/read";
 import { TerminalView } from "../terminal/terminal-view";
@@ -15,9 +16,13 @@ export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) 
   const file = createMemo(() => (props.tab?.kind === "file" ? tabDocument(props.tab) : undefined));
   // The view of a closed tab still reads it on the way out.
   const fileTab = createMemo<FileTab | undefined>(before => (props.tab?.kind === "file" ? props.tab : before));
-  /** By key: the tab itself can change while it shows the same terminal. */
-  const terminal = createMemo(() =>
-    props.tab?.kind === "terminal" && findHost(props.tab.hostId) ? tabKey(props.tab) : undefined,
+  /** Compared: the tab itself can change while it shows the same terminal. A host that is paired again is another one. */
+  const terminal = createMemo(
+    () => {
+      const host = props.tab?.kind === "terminal" ? findHost(props.tab.hostId) : undefined;
+      return host && { host, key: tabKey(props.tab!) };
+    },
+    { equals: (a, b) => a?.host === b?.host && a?.key === b?.key },
   );
   return (
     <Switch
@@ -51,16 +56,16 @@ export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) 
         {open => <FileView tab={fileTab()!} document={open} />}
       </Match>
       <Match when={terminal()} keyed>
-        {key => <TerminalPane tab={props.tab as TerminalTab} tabKey={key} />}
+        {({ host, key }) => <TerminalPane host={host} tab={props.tab as TerminalTab} tabKey={key} />}
       </Match>
     </Switch>
   );
 }
 
-function TerminalPane(props: { tab: TerminalTab; tabKey: string }) {
+function TerminalPane(props: { host: Host; tab: TerminalTab; tabKey: string }) {
   // Taken once: while another tab takes its place, the pane still acts on this one.
   const tab = untrack(() => copyTab(props.tab) as TerminalTab);
-  const host = findHost(tab.hostId)!;
+  const host = untrack(() => props.host);
   const restart = async () => {
     if (tab.sessionId) await openTerminalUI(host, tab.sessionId);
     else await startTerminal(host, tabInfo(tab).cwd || "~", tab);

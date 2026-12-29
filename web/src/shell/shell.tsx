@@ -11,10 +11,11 @@ import { ContextMenu } from "../ui/menu";
 import { createAddress } from "./address";
 import { CloseForm } from "./close-form";
 import { ConnectionBanner } from "./connection-banner";
+import { currentHost, isRefused } from "./current-host";
 import { closeDialog } from "./dialog-state";
 import { Dialogs } from "./dialogs";
 import { createPageMeta } from "./page-meta";
-import { forgetLinkToken } from "./pair-link";
+import { forgetLinkToken, linkToken } from "./pair-link";
 import { Pairing } from "./pairing";
 import { Panes } from "./panes";
 import { Phone } from "./phone";
@@ -23,18 +24,28 @@ import { Sidebar } from "./sidebar";
 import { changeSidebar, closeDrawers, MAX_WIDTH, MIN_WIDTH, sidebar } from "./sidebar-state";
 import { focusedTab, tabInfo } from "./tab-info";
 
-/** The page around the sessions. It works with one daemon for now. */
+/** The page around the sessions. */
 export function Shell() {
   createPageMeta();
   createAddress();
-  const status = () => hosts()[0]?.connection.status();
+  /** The daemon this page came from; pair links lead to it. */
+  const own = () =>
+    hosts()
+      .find(host => host.record.url === location.origin)
+      ?.connection.status();
   // A paired browser has no use for a pair link; keeping it would undo a later revocation.
-  createEffect(status, value => {
+  createEffect(own, value => {
     if (value === "online") forgetLinkToken();
   });
+  const linked = () => linkToken() !== "" && (own() === undefined || own() === "unauthorized");
+  /** One host that answers, or may do so later, is enough to work with. */
+  const usable = () => hosts().some(host => !isRefused(host));
+  const outdated = () => !usable() && hosts().some(host => host.connection.status() === "incompatible");
   return (
-    <Switch fallback={<Pairing revoked={status() === "unauthorized"} />}>
-      <Match when={status() === "incompatible"}>
+    <Switch
+      fallback={<Pairing revoked={hosts().length > 0 && !usable()} onCancel={usable() ? forgetLinkToken : undefined} />}
+    >
+      <Match when={!linked() && outdated()}>
         <main class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
           <h1 class="text-lg font-medium">This page and pastai have different versions</h1>
           <p class="text-muted">Reload the page. If this keeps happening, upgrade pastai on your computer.</p>
@@ -43,15 +54,14 @@ export function Shell() {
           </Button>
         </main>
       </Match>
-      <Match when={status() !== "unauthorized" && hosts()[0]} keyed>
-        {host => <Workbench host={host} />}
-      </Match>
+      <Match when={!linked() && usable() && currentHost()}>{host => <Workbench host={host()} />}</Match>
     </Switch>
   );
 }
 
+/** `host` is the one new sessions start on. */
 function Workbench(props: { host: Host }) {
-  // They act on this host, so they must not outlive it.
+  // They act on a host, so they must not outlive the last one.
   onSettled(() => () => {
     closeDialog();
     closeDrawers();
@@ -110,7 +120,7 @@ function Workbench(props: { host: Host }) {
               grab={resizeFiles}
             />
             <aside class="flex max-w-[50vw] shrink-0 flex-col bg-sidebar" style={{ width: `${panel.width}px` }}>
-              <FilesPanel host={props.host} />
+              <FilesPanel />
             </aside>
           </Show>
         </div>

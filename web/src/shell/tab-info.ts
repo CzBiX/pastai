@@ -1,6 +1,6 @@
 import { untrack } from "solid-js";
 import type { SessionStatus } from "../protocol.gen";
-import { findHost, isShown, layout, sessionTitle, tabDocument } from "../state/app";
+import { findHost, isShown, layout, sessionTitle, severalHosts, tabDocument } from "../state/app";
 import type { Session } from "../state/host";
 import { findTab, type SessionTab, sessionTab, type Tab } from "../state/layout";
 import { baseName } from "./text";
@@ -30,12 +30,18 @@ export interface TabInfo {
   unsaved?: boolean;
   /** Second line of a list, and of the tooltip. */
   detail?: string;
+  /** The name of its host, when there are several. */
+  host?: string;
   /** The terminal in which omp's terminal UI has the session. */
   terminal?: string;
 }
 
 /** What a tab shows. A folded session is not in the list, so its own state answers. */
 export function tabInfo(tab: Tab): TabInfo {
+  return { ...contentInfo(tab), host: severalHosts() ? findHost(tab.hostId)?.name() : undefined };
+}
+
+function contentInfo(tab: Tab): TabInfo {
   const host = findHost(tab.hostId);
   if (tab.kind === "file") {
     return {
@@ -83,8 +89,12 @@ export function tabInfo(tab: Tab): TabInfo {
   };
 }
 
+/** Where a tab belongs, below its title. */
+export const tabPlace = ({ detail, cwd, host }: TabInfo): string =>
+  [detail ?? baseName(cwd), host].filter(Boolean).join(" · ");
+
 /** Text shown when pointing at a tab. */
-export function tabTooltip({ title, detail, cwd }: TabInfo): string {
+export function tabTooltip({ title, detail, cwd, host }: TabInfo): string {
   // The path of a file says its name.
-  return [detail?.includes(title) ? undefined : title, detail, cwd].filter(Boolean).join("\n");
+  return [detail?.includes(title) ? undefined : title, detail, cwd, host].filter(Boolean).join("\n");
 }

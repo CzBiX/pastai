@@ -117,7 +117,7 @@ export class Connection {
   readonly #setHello: (hello: Hello) => void;
   readonly #url: string;
   readonly #credential: string;
-  readonly #onOnline: () => void;
+  readonly #onOnline: (hello: Hello) => void;
   readonly #onEvent: (event: string, data: unknown) => void;
 
   #socket: WebSocket | undefined;
@@ -133,7 +133,12 @@ export class Connection {
   /** Bytes given to the current socket; less its bufferedAmount, those that left. */
   #written = 0;
 
-  constructor(base: string, credential: string, onOnline: () => void, onEvent: (event: string, data: unknown) => void) {
+  constructor(
+    base: string,
+    credential: string,
+    onOnline: (hello: Hello) => void,
+    onEvent: (event: string, data: unknown) => void,
+  ) {
     const [status, setStatus] = createSignal<ConnectionStatus>("connecting");
     const [hello, setHello] = createSignal<Hello>();
     this.status = status;
@@ -206,7 +211,7 @@ export class Connection {
       };
       this.#setHello(hello);
       this.#setStatus("online");
-      this.#onOnline();
+      this.#onOnline(hello);
     } catch (error) {
       const code = error instanceof RequestError ? error.code : "disconnected";
       if (code === "unauthorized") this.#refused("unauthorized");

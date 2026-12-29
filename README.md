@@ -21,9 +21,10 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Running sessions and terminals go on while the daemon restarts, for example into a new version
 - Desktop and phone layouts, installable as a PWA
 - Every session, file and terminal has its own address, with browser back and forward between them
+- Several hosts in one page: add them by their pairing links, name them, and see the sessions of all of them together
 - Per-device pairing, revocable at any time
 
-Web Push and multi-host support are not implemented yet; see [docs/plan.md](docs/plan.md) (in Chinese).
+Web Push and reaching a host through another one are not implemented yet; see [docs/plan.md](docs/plan.md) (in Chinese).
 
 ## Usage
 
@@ -47,7 +48,9 @@ A small supervisor process owns the omp processes and terminals and restarts the
 
 Run `bin/pastai pair` while the daemon is running and open the link it prints. Every device must be paired, including the local machine.
 
-For remote access, bring your own HTTPS reverse proxy and set its address with `--public-url`. A paired device effectively has shell access to the machine, so keep pairing links private.
+For remote access, bring your own HTTPS reverse proxy and set its address with `--public-url`. To use several computers from one page, run pastai on each and add them under Settings → Hosts. A page opened over HTTPS can only connect to hosts with an HTTPS address of their own.
+
+A paired device effectively has shell access to the machine, so keep pairing links private.
 
 | Option | Environment variable | Default | Description |
 |---|---|---|---|

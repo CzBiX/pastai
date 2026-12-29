@@ -6,6 +6,14 @@ export function parseToken(text: string): string {
   return decodeURIComponent(linked ?? text.trim());
 }
 
+/** The address and token of a whole pair link; undefined when it is something else. */
+export function parseLink(text: string): { url: string; token: string } | undefined {
+  const link = URL.parse(text.trim());
+  const token = link && parseToken(link.hash);
+  if (!token || !/^https?:$/.test(link.protocol)) return undefined;
+  return { url: link.origin, token };
+}
+
 /** Takes the token out of the address, where it must not stay. */
 function takeToken(): string {
   const token = new URLSearchParams(location.hash.slice(1)).get("pair");

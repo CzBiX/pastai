@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from
 import { RequestError } from "../lib/connection";
 import { joinPath } from "../lib/path";
 import type { GitBase, GitChangeKind, GitStatus } from "../protocol.gen";
+import { findHost } from "../state/app";
 import type { Host } from "../state/host";
 import { filePath } from "../state/layout";
 import { isMobile, isTouch } from "../state/ui";
@@ -52,15 +53,16 @@ const VIEW =
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-muted hover:bg-control hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
 
 /** The files and git changes of the directory that the focused tab works in. `onOpen` runs when a file was opened. */
-export function FilesPanel(props: { host: Host; onOpen?: () => void }) {
-  const cwd = () => (panel.root?.hostId === props.host.id ? panel.root.cwd : undefined);
+export function FilesPanel(props: { onOpen?: () => void }) {
+  const host = createMemo(() => (panel.root ? findHost(panel.root.hostId) : undefined));
   return (
     <section class="flex min-h-0 flex-1 flex-col" aria-label="Files and changes">
       <Show
-        when={cwd()}
+        when={host()}
+        keyed
         fallback={<p class="p-6 text-center text-muted">Open a session to see the files of its directory.</p>}
       >
-        {dir => <Contents host={props.host} cwd={dir()} onOpen={() => props.onOpen?.()} />}
+        {root => <Contents host={root} cwd={panel.root!.cwd} onOpen={() => props.onOpen?.()} />}
       </Show>
     </section>
   );

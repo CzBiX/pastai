@@ -1,14 +1,11 @@
-import type { JSX } from "@solidjs/web";
-import { createSignal, For, onSettled, Show } from "solid-js";
-import type { Device } from "../protocol.gen";
-import { removeHost } from "../state/app";
-import type { Host } from "../state/host";
+import { createSignal, For } from "solid-js";
+import { hosts } from "../state/app";
 import { canNotify, notificationsBlocked, notificationsOn, setNotifications } from "../state/notifications";
-import { attempt } from "../state/toast";
 import { setTheme, type Theme, theme } from "../state/ui";
-import { Spinner } from "../ui/spinner";
-import { ConfirmButton } from "./confirm-button";
-import { timeAgo } from "./text";
+import { Button } from "../ui/button";
+import { statusText } from "./current-host";
+import { setDialog } from "./dialog-state";
+import { Group } from "./settings-group";
 
 const THEMES: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
@@ -16,7 +13,7 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
-export function Settings(props: { host: Host }) {
+export function Settings() {
   return (
     <div class="flex flex-col gap-5">
       <Group title="Appearance">
@@ -40,42 +37,43 @@ export function Settings(props: { host: Host }) {
       <Group title="Notifications">
         <Notifications />
       </Group>
-      <Group title="Paired devices">
-        <Devices host={props.host} />
-      </Group>
-      <Group title="Host">
-        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt class="text-muted">Name</dt>
-          <dd class="truncate">{props.host.record.name}</dd>
-          <dt class="text-muted">Version</dt>
-          <dd class="truncate">{props.host.connection.hello()?.daemonVersion ?? "Not connected"}</dd>
-        </dl>
-        <div class="mt-3 flex justify-end">
-          <ConfirmButton
-            label="Disconnect this device"
-            question="You will need to pair again to use it."
-            confirm="Disconnect"
-            onConfirm={() => disconnect(props.host)}
-          />
-        </div>
+      <Group title="Hosts">
+        <Hosts />
       </Group>
     </div>
   );
 }
 
-async function disconnect(host: Host): Promise<void> {
-  const deviceId = host.connection.hello()?.deviceId;
-  // The daemon answers by closing the connection, or is out of reach; forget it either way.
-  if (deviceId) await host.request("devices.revoke", { deviceId }).catch(() => {});
-  removeHost(host.id);
-}
-
-function Group(props: { title: string; children: JSX.Element }) {
+/** The paired hosts; each opens its own settings. */
+function Hosts() {
   return (
-    <section>
-      <h3 class="mb-2 text-xs font-medium text-muted">{props.title}</h3>
-      {props.children}
-    </section>
+    <>
+      <ul class="divide-y divide-line rounded-lg border border-line">
+        <For each={hosts()} keyed={host => host.id}>
+          {host => (
+            <li class="p-1">
+              <button
+                type="button"
+                class="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-control"
+                onClick={() => setDialog({ kind: "host", host: host() })}
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate">{host().name()}</span>
+                  <span class="block truncate text-xs text-muted">
+                    {statusText(host())} · {host().record.url}
+                  </span>
+                </span>
+                <span class="icon-[carbon--chevron-right] size-4 shrink-0 text-muted" aria-hidden="true" />
+              </button>
+            </li>
+          )}
+        </For>
+      </ul>
+      <Button class="mt-2" onClick={() => setDialog({ kind: "pair" })}>
+        <span class="icon-[carbon--add] size-4" aria-hidden="true" />
+        Add host
+      </Button>
+    </>
   );
 }
 
@@ -105,65 +103,5 @@ function Notifications() {
         </span>
       </span>
     </label>
-  );
-}
-
-function Devices(props: { host: Host }) {
-  const [devices, setDevices] = createSignal<Device[]>();
-  const [error, setError] = createSignal("");
-  const load = async () => {
-    try {
-      const list = await props.host.request<Device[]>("devices.list");
-      setDevices(list.toSorted((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt - a.lastSeenAt));
-      setError("");
-    } catch (failure) {
-      setError((failure as Error).message);
-    }
-  };
-  const revoke = async (deviceId: string) => {
-    await attempt(props.host.request("devices.revoke", { deviceId }));
-    await load();
-  };
-  onSettled(() => void load());
-  return (
-    <Show
-      when={!error()}
-      fallback={
-        <p class="text-danger" role="alert">
-          {error()}
-        </p>
-      }
-    >
-      <Show when={devices()} fallback={<Spinner class="text-muted" />}>
-        {list => (
-          <ul class="divide-y divide-line rounded-lg border border-line">
-            <For each={list()} keyed={device => device.id}>
-              {device => (
-                <li class="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                  <span class="min-w-32 flex-1">
-                    <span class="block truncate">{device().name}</span>
-                    <span class="block text-xs text-muted">
-                      {device().current
-                        ? "This device"
-                        : device().online
-                          ? "Online"
-                          : `Last used ${timeAgo(device().lastSeenAt)}`}
-                    </span>
-                  </span>
-                  <Show when={!device().current}>
-                    <ConfirmButton
-                      label="Revoke"
-                      question="It is disconnected immediately."
-                      confirm="Revoke"
-                      onConfirm={() => revoke(device().id)}
-                    />
-                  </Show>
-                </li>
-              )}
-            </For>
-          </ul>
-        )}
-      </Show>
-    </Show>
   );
 }

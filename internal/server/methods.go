@@ -17,6 +17,8 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 	switch frame.Method {
 	case "ping":
 		c.reply(frame.ID, struct{}{})
+	case "host.rename":
+		handle(c, frame, func(p protocol.HostTitle) (any, error) { return nil, c.server.rename(p.Title) })
 	case "devices.list":
 		handle(c, frame, func(struct{}) (any, error) { return c.server.devices(c.device.ID) })
 	case "devices.revoke":

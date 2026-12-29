@@ -13,8 +13,7 @@ import { keepActions, tabActions } from "./session-actions";
 import { Sidebar } from "./sidebar";
 import { drawerOpen, filesDrawerOpen, setDrawerOpen, setFilesDrawerOpen } from "./sidebar-state";
 import { TabIcon, UnsavedMark } from "./tab-icon";
-import { focusedTab, tabInfo } from "./tab-info";
-import { baseName } from "./text";
+import { focusedTab, tabInfo, tabPlace } from "./tab-info";
 
 /** A phone shows one tab; the sidebar and the open tabs come over it. */
 export function Phone(props: { host: Host }) {
@@ -41,9 +40,7 @@ export function Phone(props: { host: Host }) {
                   <span class={["block truncate font-medium", { italic: tab().preview === true }]}>
                     {tabInfo(tab()).title}
                   </span>
-                  <span class="block truncate text-xs text-muted">
-                    {tabInfo(tab()).detail ?? baseName(tabInfo(tab()).cwd)}
-                  </span>
+                  <span class="block truncate text-xs text-muted">{tabPlace(tabInfo(tab()))}</span>
                 </span>
                 <UnsavedMark info={tabInfo(tab())} />
                 <span
@@ -86,7 +83,7 @@ export function Phone(props: { host: Host }) {
         <Sidebar host={props.host} />
       </SideDrawer>
       <SideDrawer side="right" open={filesDrawerOpen()} onOpenChange={setFilesDrawerOpen} title="Files and changes">
-        <FilesPanel host={props.host} onOpen={() => setFilesDrawerOpen(false)} />
+        <FilesPanel onOpen={() => setFilesDrawerOpen(false)} />
       </SideDrawer>
       <Sheet open={tabsOpen()} onOpenChange={setTabsOpen} title="Open tabs">
         <ul>
@@ -107,9 +104,7 @@ export function Phone(props: { host: Host }) {
                     <TabIcon info={tabInfo(tab())} reserve />
                     <span class="min-w-0">
                       <span class={["block truncate", { italic: tab().preview === true }]}>{tabInfo(tab()).title}</span>
-                      <span class="block truncate text-xs text-muted">
-                        {tabInfo(tab()).detail ?? baseName(tabInfo(tab()).cwd)}
-                      </span>
+                      <span class="block truncate text-xs text-muted">{tabPlace(tabInfo(tab()))}</span>
                     </span>
                     <UnsavedMark info={tabInfo(tab())} />
                   </button>

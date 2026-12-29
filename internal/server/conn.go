@@ -190,6 +190,9 @@ func (c *conn) handshake(ctx context.Context) bool {
 		ProtocolVersion: protocol.Version, Capabilities: []string{}, DaemonVersion: server.cfg.Version,
 		HostID: server.cfg.Store.HostID, HostName: server.hostName, HomeDir: server.homeDir,
 	}
+	if hello.HostTitle, err = server.cfg.Store.HostTitle(); err != nil {
+		return refuse(protocol.ErrorCodeInternal, err.Error())
+	}
 	var version int
 	switch frame.Method {
 	case "auth":
@@ -214,12 +217,9 @@ func (c *conn) handshake(ctx context.Context) bool {
 		if version != protocol.Version {
 			break
 		}
-		name := strings.TrimSpace(p.DeviceName)
+		name := shortName(p.DeviceName)
 		if name == "" {
 			name = "Unnamed device"
-		}
-		if runes := []rune(name); len(runes) > 60 {
-			name = string(runes[:60])
 		}
 		c.device, hello.Credential, err = server.cfg.Store.AddDevice(name)
 		if err != nil {
