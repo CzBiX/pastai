@@ -148,13 +148,13 @@ export function ImageViewer(props: { zoomed: Zoomed | undefined; onShow: (ref: s
               <IconButton
                 icon="icon-[carbon--chevron-left]"
                 label="Previous image"
-                class="absolute left-0 bg-raised"
+                class="absolute left-0 bg-raised opacity-50 can-hover:hover:opacity-100"
                 onClick={() => step(-1)}
               />
               <IconButton
                 icon="icon-[carbon--chevron-right]"
                 label="Next image"
-                class="absolute right-0 bg-raised"
+                class="absolute right-0 bg-raised opacity-50 can-hover:hover:opacity-100"
                 onClick={() => step(1)}
               />
             </Show>
@@ -176,7 +176,7 @@ export function ImageViewer(props: { zoomed: Zoomed | undefined; onShow: (ref: s
           <IconButton
             icon="icon-[carbon--close]"
             label="Close"
-            class="absolute top-[max(12px,env(safe-area-inset-top))] right-3 bg-raised"
+            class="absolute top-[max(12px,env(safe-area-inset-top))] right-3 bg-raised opacity-50 can-hover:hover:opacity-100"
             onClick={() => props.onClose()}
           />
         </Dialog.Content>
