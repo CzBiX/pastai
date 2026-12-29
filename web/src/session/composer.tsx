@@ -217,7 +217,8 @@ function Editor(props: { session: Session }) {
           <Show when={ghost.offer()}>
             <button
               type="button"
-              class="mt-2 mr-2 inline-flex h-7 shrink-0 items-center rounded-md border border-line px-1.5 text-xs text-muted hover:bg-control hover:text-fg touch:mt-0 touch:mr-0 touch:size-11 touch:justify-center touch:border-0"
+              // On touch it reaches into the toolbar's padding: the row must not grow with it.
+              class="mt-2 mr-2 inline-flex h-7 shrink-0 items-center rounded-md border border-line px-1.5 text-xs text-muted hover:bg-control hover:text-fg touch:mt-0 touch:mr-0 touch:-mb-1 touch:size-11 touch:justify-center touch:border-0"
               title={ghost.offer()}
               aria-label={ghost.offer()}
               // The text box keeps the focus.
