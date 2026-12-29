@@ -138,6 +138,7 @@ type rpcState struct {
 		LiveSteered int      `json:"liveSteered"`
 	} `json:"queuedMessages"`
 	TodoPhases   []protocol.TodoPhase `json:"todoPhases"`
+	Advisors     []protocol.Advisor   `json:"advisors"`
 	ContextUsage *struct {
 		Tokens        int64 `json:"tokens"`
 		ContextWindow int64 `json:"contextWindow"`
@@ -239,6 +240,7 @@ func (s *Session) state() protocol.SessionState {
 		}
 		st.ThinkingLevels = rpc.ThinkingLevels
 		st.PlanMode = rpc.PlanModeEnabled
+		st.Advisors = rpc.Advisors
 		st.Todo = rpc.TodoPhases
 		st.Queue.Steering = append(st.Queue.Steering, rpc.QueuedMessages.Steering...)
 		st.Queue.FollowUp = append(st.Queue.FollowUp, rpc.QueuedMessages.FollowUp...)

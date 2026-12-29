@@ -633,6 +633,26 @@ export interface UsageLimit {
 export interface LimitsResult {
   accounts: AccountLimits[];
 }
+export const AdvisorStatusRunning = "running";
+/**
+ * AdvisorStatusPaused: turned off in the list of advisors.
+ */
+export const AdvisorStatusPaused = "paused";
+export const AdvisorStatusQuotaExhausted = "quota_exhausted";
+export const AdvisorStatusError = "error";
+export const AdvisorStatusNoModel = "no_model";
+export type AdvisorStatus = typeof AdvisorStatusRunning | typeof AdvisorStatusPaused | typeof AdvisorStatusQuotaExhausted | typeof AdvisorStatusError | typeof AdvisorStatusNoModel;
+/**
+ * Advisor is a second model that reviews each turn, as get_state of omp reports it.
+ */
+export interface Advisor {
+  name: string;
+  status: AdvisorStatus;
+  /**
+   * Model is absent when the advisor does not run.
+   */
+  model?: ModelRef;
+}
 export interface SessionState {
   title: string;
   cwd: string;
@@ -658,6 +678,10 @@ export interface SessionState {
   thinking?: string;
   thinkingLevels?: string[];
   planMode?: boolean;
+  /**
+   * Advisors review the turns; empty while the advisor is off or omp does not run.
+   */
+  advisors?: Advisor[];
   queue: Queue;
   todo?: TodoPhase[];
   context?: ContextUsage;

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/fstest"
@@ -1772,6 +1774,55 @@ func TestWaitForAdvisor(t *testing.T) {
 	// The line from before the review is back.
 	intent("Saying hi")
 	c.waitStatus(protocol.SessionStatusIdle)
+}
+
+func TestAdvisorStatus(t *testing.T) {
+	h := newHost(t, "  advisor: broken/one\nadvisor:\n  enabled: true\n")
+	var healthy atomic.Bool
+	fake := fakemodel.Handler()
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if healthy.Load() {
+			fake.ServeHTTP(w, r)
+		} else {
+			http.Error(w, `{"error":{"message":"scripted failure"}}`, http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(model.Close)
+	file, err := os.OpenFile(filepath.Join(h.agentDir, "models.yml"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := fmt.Fprintf(file, "  broken:\n    baseUrl: %s/v1\n    apiKey: fake\n    api: openai-completions\n    models:\n    - id: one\n      contextWindow: 100000\n      maxTokens: 4096\n", model.URL); err != nil {
+		t.Fatal(err)
+	}
+	c := h.pair()
+	id := c.create(h.cwd)
+	status := func(want protocol.AdvisorStatus) {
+		t.Helper()
+		c.wait("advisor "+string(want), func(ev protocol.SessionEvent) bool {
+			if ev.Type != protocol.SessionEventTypeState {
+				return false
+			}
+			if want == "" {
+				return len(ev.State.Advisors) == 0
+			}
+			return len(ev.State.Advisors) == 1 && ev.State.Advisors[0].Status == want
+		})
+	}
+	advisors := c.subscribe(id, nil).State.Advisors
+	if len(advisors) != 1 || advisors[0].Status != protocol.AdvisorStatusRunning || advisors[0].Model == nil || advisors[0].Model.Provider != "broken" {
+		t.Fatalf("advisors at the start: %+v", advisors)
+	}
+	c.prompt(id, "hello")
+	status(protocol.AdvisorStatusError)
+	healthy.Store(true)
+	c.prompt(id, "again")
+	status(protocol.AdvisorStatusRunning)
+	c.prompt(id, "/advisor off")
+	status("")
+	c.prompt(id, "/advisor on")
+	status(protocol.AdvisorStatusRunning)
 }
 
 func TestPredictions(t *testing.T) {

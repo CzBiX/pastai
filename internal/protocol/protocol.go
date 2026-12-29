@@ -522,6 +522,25 @@ type LimitsResult struct {
 	Accounts []AccountLimits `json:"accounts"`
 }
 
+type AdvisorStatus string
+
+const (
+	AdvisorStatusRunning AdvisorStatus = "running"
+	// AdvisorStatusPaused: turned off in the list of advisors.
+	AdvisorStatusPaused         AdvisorStatus = "paused"
+	AdvisorStatusQuotaExhausted AdvisorStatus = "quota_exhausted"
+	AdvisorStatusError          AdvisorStatus = "error"
+	AdvisorStatusNoModel        AdvisorStatus = "no_model"
+)
+
+// Advisor is a second model that reviews each turn, as get_state of omp reports it.
+type Advisor struct {
+	Name   string        `json:"name"`
+	Status AdvisorStatus `json:"status"`
+	// Model is absent when the advisor does not run.
+	Model *ModelRef `json:"model,omitempty"`
+}
+
 type SessionState struct {
 	Title  string        `json:"title"`
 	Cwd    string        `json:"cwd"`
@@ -534,14 +553,16 @@ type SessionState struct {
 	// it ends the session is read-only here.
 	Terminal string `json:"terminal,omitempty"`
 	// ModelMissing: the session's model is unavailable; pick another to open it.
-	ModelMissing   string        `json:"modelMissing,omitempty"`
-	Model          *ModelRef     `json:"model,omitempty"`
-	Thinking       string        `json:"thinking,omitempty"`
-	ThinkingLevels []string      `json:"thinkingLevels,omitempty"`
-	PlanMode       bool          `json:"planMode,omitempty"`
-	Queue          Queue         `json:"queue"`
-	Todo           []TodoPhase   `json:"todo,omitempty"`
-	Context        *ContextUsage `json:"context,omitempty"`
+	ModelMissing   string    `json:"modelMissing,omitempty"`
+	Model          *ModelRef `json:"model,omitempty"`
+	Thinking       string    `json:"thinking,omitempty"`
+	ThinkingLevels []string  `json:"thinkingLevels,omitempty"`
+	PlanMode       bool      `json:"planMode,omitempty"`
+	// Advisors review the turns; empty while the advisor is off or omp does not run.
+	Advisors []Advisor     `json:"advisors,omitempty"`
+	Queue    Queue         `json:"queue"`
+	Todo     []TodoPhase   `json:"todo,omitempty"`
+	Context  *ContextUsage `json:"context,omitempty"`
 	// Usage covers the whole session, abandoned branches included; its CacheHit
 	// starts over at a compaction or /clear. Absent until a model answered.
 	Usage *Usage `json:"usage,omitempty"`

@@ -10,6 +10,7 @@ import { Spinner } from "../ui/spinner";
 import { BtwCard, dismissBtw } from "./btw/card";
 import { BtwHistory } from "./btw/history";
 import { createStop, send as sendDraft } from "./composer/actions";
+import { AdvisorBadge } from "./composer/advisor-badge";
 import { addImages, Attachments, hasFiles, IMAGE_TYPES } from "./composer/attachments";
 import { CompletionList, createCompletion } from "./composer/completion";
 import { ContextUsage } from "./composer/context-usage";
@@ -338,6 +339,7 @@ function Editor(props: { session: Session }) {
             <span class="truncate">{state().model?.name || "Choose model"}</span>
           </button>
           <ThinkingMenu session={props.session} class={`${PICKER} min-w-7 touch:min-w-11`} />
+          <AdvisorBadge advisors={state().advisors} />
           <Show when={state().planMode}>
             <span class="inline-flex shrink-0 items-center gap-1 px-1.5 text-accent-text" title="Plan mode">
               <span class="icon-[carbon--plan] size-4" role="img" aria-label="Plan mode" />

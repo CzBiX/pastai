@@ -599,7 +599,8 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 		s.rpc.QueuedMessages.LiveSteered = int(v.LiveSteered)
 		s.publishState()
 		s.mu.Unlock()
-	case omprpc.TodoUpdatedEvent, omprpc.TodoAutoClearEvent, omprpc.ModelChangedEvent, omprpc.ConfigUpdateEvent, omprpc.ThinkingLevelChangedEvent:
+	case omprpc.TodoUpdatedEvent, omprpc.TodoAutoClearEvent, omprpc.ModelChangedEvent, omprpc.ConfigUpdateEvent, omprpc.ThinkingLevelChangedEvent,
+		omprpc.AdvisorYieldedEvent:
 		p.refresh(ctx)
 	case omprpc.SessionInfoUpdateEvent:
 		s.mu.Lock()
@@ -628,6 +629,10 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 		s.mu.Unlock()
 		if v.Source != nil && *v.Source == "session-persistence" {
 			p.verify(protocol.MoveReasonTakenOver)
+		}
+		// It failed or ran out of quota, which can be long after the turn.
+		if v.Source != nil && *v.Source == "advisor" {
+			p.refresh(ctx)
 		}
 	case omprpc.AutoCompactionStartEvent, omprpc.ManualCompactionStartEvent:
 		s.setActivity("Compacting context")
