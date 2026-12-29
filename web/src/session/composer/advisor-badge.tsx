@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import type { Advisor, AdvisorStatus } from "../../protocol.gen";
 
@@ -24,12 +25,12 @@ function describe({ name, status, model }: Advisor): string {
 }
 
 /** Shows that a second model reviews the turns, and whether it can; nothing while the advisor is off. */
-export function AdvisorBadge(props: { advisors: Advisor[] | undefined }) {
+export function AdvisorBadge(props: { advisors: Advisor[] | undefined; class?: JSX.ClassValue }) {
   return (
     <Show when={props.advisors?.length ? props.advisors : undefined}>
       {advisors => (
         <span
-          class={["inline-flex shrink-0 items-center px-1.5", color(advisors())]}
+          class={["-ml-1 inline-flex shrink-0 items-center pr-1 touch:ml-0", color(advisors()), props.class]}
           title={advisors().map(describe).join("\n")}
         >
           <span class="icon-[carbon--view] size-4" role="img" aria-label={advisors().map(describe).join(", ")} />

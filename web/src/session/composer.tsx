@@ -347,6 +347,7 @@ function Editor(props: { session: Session }) {
             }}
           />
           <IconButton icon="icon-[carbon--image]" label="Add images" onClick={() => files.click()} />
+          {/* Laid out as in omp's status line: Opus 5 👁 · ◒ high */}
           <button
             type="button"
             title="Choose model"
@@ -355,10 +356,10 @@ function Editor(props: { session: Session }) {
             aria-haspopup="dialog"
             onClick={() => setPicking(true)}
           >
-            <span class="truncate">{state().model?.name || "Choose model"}</span>
+            <span class="truncate">{state().model?.name.replace(/^Claude /, "") || "Choose model"}</span>
           </button>
+          <AdvisorBadge advisors={state().advisors} class={{ "@max-[340px]:hidden": working() && hasContent() }} />
           <ThinkingMenu session={props.session} class={`${PICKER} min-w-7 touch:min-w-11`} />
-          <AdvisorBadge advisors={state().advisors} />
           <Show when={state().planMode}>
             <span class="inline-flex shrink-0 items-center gap-1 px-1.5 text-accent-text" title="Plan mode">
               <span class="icon-[carbon--plan] size-4" role="img" aria-label="Plan mode" />
