@@ -9,8 +9,7 @@ import { countLabel, isRunning, shownCount, tasksLabel } from "./work";
 
 /**
  * The row between the messages and the composer: on the left what the agent is doing, on the right buttons for
- * what works beside it: subagents, background tasks and services. It keeps its height, also when it is empty, so
- * that nothing moves when a turn starts or ends.
+ * what works beside it: subagents, background tasks and services. Without either it takes no room.
  */
 export function WorkStrip(props: { session: Session }) {
   const agents = () => props.session.data.agents;
@@ -20,48 +19,50 @@ export function WorkStrip(props: { session: Session }) {
   const hasWork = () => agents().length > 0 || tasks() !== undefined;
   return (
     <>
-      {/* A phone's open keyboard leaves room for the activity only. */}
-      <div
-        data-activity={active() ? "" : undefined}
-        class={[
-          "@container flex h-7 shrink-0 items-center gap-3 touch:h-11",
-          active() ? "[@media(max-height:480px)]:h-10" : "[@media(max-height:480px)]:hidden",
-        ]}
-      >
-        <Show when={active()}>
-          <Activity
-            session={props.session}
-            class="flex-1"
-            rateClass={hasWork() ? "@max-[480px]:hidden [@media(max-height:480px)]:inline" : undefined}
-          />
-        </Show>
-        <Show when={hasWork()}>
-          <div class={["ml-auto flex gap-2 [@media(max-height:480px)]:hidden", active() ? "shrink-0" : "min-w-0"]}>
-            <Show when={agents().length > 0}>
-              <Pill
-                icon="icon-[carbon--bot]"
-                label={countLabel(agents(), "subagent")}
-                count={shownCount(agents())}
-                compact={active()}
-                running={agents().some(isRunning)}
-                onClick={() => props.session.showPanel({ kind: "agents" })}
-              />
-            </Show>
-            <Show when={tasks()}>
-              {label => (
+      <Show when={active() || hasWork()}>
+        {/* A phone's open keyboard leaves room for the activity only. */}
+        <div
+          data-activity={active() ? "" : undefined}
+          class={[
+            "@container flex h-7 shrink-0 items-center gap-3 touch:h-11",
+            active() ? "[@media(max-height:480px)]:h-10" : "[@media(max-height:480px)]:hidden",
+          ]}
+        >
+          <Show when={active()}>
+            <Activity
+              session={props.session}
+              class="flex-1"
+              rateClass={hasWork() ? "@max-[480px]:hidden [@media(max-height:480px)]:inline" : undefined}
+            />
+          </Show>
+          <Show when={hasWork()}>
+            <div class={["ml-auto flex gap-2 [@media(max-height:480px)]:hidden", active() ? "shrink-0" : "min-w-0"]}>
+              <Show when={agents().length > 0}>
                 <Pill
-                  icon="icon-[carbon--terminal]"
-                  label={label()}
-                  count={shownCount(jobs())}
+                  icon="icon-[carbon--bot]"
+                  label={countLabel(agents(), "subagent")}
+                  count={shownCount(agents())}
                   compact={active()}
-                  running={jobs().some(isRunning)}
-                  onClick={() => props.session.showPanel({ kind: "jobs" })}
+                  running={agents().some(isRunning)}
+                  onClick={() => props.session.showPanel({ kind: "agents" })}
                 />
-              )}
-            </Show>
-          </div>
-        </Show>
-      </div>
+              </Show>
+              <Show when={tasks()}>
+                {label => (
+                  <Pill
+                    icon="icon-[carbon--terminal]"
+                    label={label()}
+                    count={shownCount(jobs())}
+                    compact={active()}
+                    running={jobs().some(isRunning)}
+                    onClick={() => props.session.showPanel({ kind: "jobs" })}
+                  />
+                )}
+              </Show>
+            </div>
+          </Show>
+        </div>
+      </Show>
       <WorkSheet session={props.session} />
     </>
   );

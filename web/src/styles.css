@@ -135,8 +135,8 @@
 }
 
 @layer components {
-  /* A line above what stays in place under the messages. */
-  [data-dock]::before {
+  /* A line above what stays in place over the text box, if anything does. */
+  [data-dock]:has(> * + *, * + [data-composer-box])::before {
     content: "";
     flex-shrink: 0;
     border-top: 1px solid var(--color-line);
