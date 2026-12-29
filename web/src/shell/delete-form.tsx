@@ -1,5 +1,6 @@
 import { createSignal, Show, untrack } from "solid-js";
 import type { Host } from "../state/host";
+import { sessionTab } from "../state/layout";
 import { isBusy } from "../state/session-data";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -8,7 +9,7 @@ import { tabInfo } from "./tab-info";
 
 /** Asks before a session is deleted: omp cannot bring it back. */
 export function DeleteForm(props: { host: Host; sessionId: string }) {
-  const info = () => tabInfo({ hostId: props.host.id, sessionId: props.sessionId });
+  const info = () => tabInfo(sessionTab(props.host.id, props.sessionId));
   // Taken once: the session leaves the list before the dialog is gone.
   const title = untrack(() => info().title);
   const [busy, setBusy] = createSignal(false);

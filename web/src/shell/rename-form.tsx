@@ -1,5 +1,6 @@
 import { createSignal, onSettled, Show, untrack } from "solid-js";
 import type { Host } from "../state/host";
+import { sessionTab } from "../state/layout";
 import { Button } from "../ui/button";
 import { FIELD } from "../ui/field";
 import { Spinner } from "../ui/spinner";
@@ -8,9 +9,7 @@ import { tabInfo } from "./tab-info";
 
 export function RenameForm(props: { host: Host; sessionId: string }) {
   // Taken once: a later change of the session must not replace what is being typed.
-  const [title, setTitle] = createSignal(
-    untrack(() => tabInfo({ hostId: props.host.id, sessionId: props.sessionId }).title),
-  );
+  const [title, setTitle] = createSignal(untrack(() => tabInfo(sessionTab(props.host.id, props.sessionId)).title));
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   let input!: HTMLInputElement;

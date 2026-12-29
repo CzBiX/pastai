@@ -7,8 +7,9 @@ import type {
   RestoredImage,
   RestoredMessage,
 } from "../../protocol.gen";
-import { keepSession, openSession, tabOf } from "../../state/app";
+import { keepTab, openSession, tabOf } from "../../state/app";
 import type { Attachment, Host, Session } from "../../state/host";
+import { sessionTab } from "../../state/layout";
 import { attempt, showToast } from "../../state/toast";
 
 function toAttachment({ mime, data }: RestoredImage): Attachment {
@@ -40,13 +41,13 @@ export async function fork(host: Host, sessionId: string, itemId?: string): Prom
   const copy = await attempt(host.request<ForkResult>("session.fork", { sessionId, itemId }));
   if (!copy) return false;
   openSession(host.id, copy.sessionId);
-  keepSession({ hostId: host.id, sessionId: copy.sessionId });
+  keepTab(sessionTab(host.id, copy.sessionId));
   return true;
 }
 
 /** Sends the draft, which keeps the tab, and follows it when it opened another session. */
 export async function send(session: Session, followUp: boolean): Promise<void> {
-  keepSession(tabOf(session));
+  keepTab(tabOf(session));
   const sessionId = await session.send(followUp);
   if (sessionId) openSession(session.host.id, sessionId, session);
 }

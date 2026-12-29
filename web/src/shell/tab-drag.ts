@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { Tab } from "../state/layout";
+import { copyTab, type Tab, tabKey } from "../state/layout";
 
 const TYPE = "application/x-pastai-tab";
 
@@ -9,8 +9,8 @@ export { draggedTab };
 
 export function startTabDrag(event: DragEvent, tab: Tab): void {
   event.dataTransfer!.effectAllowed = "move";
-  event.dataTransfer!.setData(TYPE, tab.sessionId);
-  setDraggedTab({ hostId: tab.hostId, sessionId: tab.sessionId });
+  event.dataTransfer!.setData(TYPE, tabKey(tab));
+  setDraggedTab(() => copyTab(tab));
 }
 
 /** To call on a drop as well: a tab that moved to another pane gets no dragend. */

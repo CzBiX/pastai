@@ -2,6 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import type { SessionSummary } from "../protocol.gen";
 import { isShown, sessionTitle } from "../state/app";
 import type { Host } from "../state/host";
+import { sessionTab } from "../state/layout";
 import { Menu, openContextMenu } from "../ui/menu";
 import { copyActions, sessionActions } from "./session-actions";
 import { goTo } from "./sidebar-state";
@@ -53,10 +54,10 @@ function MenuIcon() {
 function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolean }) {
   // A menu costs more than the rest of its row, so it is made when first opened.
   const [menuUsed, setMenuUsed] = createSignal(false);
-  const shown = () => isShown({ hostId: props.host.id, sessionId: props.session.id });
+  const shown = () => isShown(sessionTab(props.host.id, props.session.id));
   const actions = () => [
     ...sessionActions(props.host, props.session.id),
-    ...copyActions({ hostId: props.host.id, sessionId: props.session.id }),
+    ...copyActions(sessionTab(props.host.id, props.session.id)),
   ];
   const detail = () =>
     props.session.unsupported

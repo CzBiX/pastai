@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
-import { layout } from "../state/app";
+import { layout, tabOf } from "../state/app";
 import type { Session } from "../state/host";
+import { tabKey } from "../state/layout";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import { isTouch } from "../state/ui";
@@ -94,8 +95,7 @@ function Editor(props: { session: Session }) {
     const pane = layout.panes[layout.focused];
     const shown = pane?.tabs[pane.active];
     const typing = document.activeElement?.matches("input, textarea, [contenteditable]");
-    if (!isTouch() && !typing && shown?.sessionId === props.session.id && shown.hostId === props.session.host.id)
-      input.focus();
+    if (!isTouch() && !typing && shown && tabKey(shown) === tabKey(tabOf(props.session))) input.focus();
   });
 
   const send = (followUp: boolean) => {

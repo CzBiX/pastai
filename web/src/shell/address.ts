@@ -1,14 +1,14 @@
 import { createEffect, flush, untrack } from "solid-js";
-import { isShown, layout, openSession, wasReplaced } from "../state/app";
+import { isShown, layout, showTab, wasReplaced } from "../state/app";
 import { findTab } from "../state/layout";
 import { addsEntry, parsePath, tabPath, type View } from "../state/route";
 import { focusedTab } from "./tab-info";
 import { setDrawerOpen } from "./sidebar-state";
 
-/** Shows the session the address names, opening it again when it was closed. */
+/** Shows the tab the address names, opening it again when it was closed. */
 function followAddress(path = location.pathname): void {
   const tab = parsePath(path);
-  if (tab) openSession(tab.hostId, tab.sessionId);
+  if (tab) showTab(tab);
 }
 
 // Before the first render, so that the stored tab does not show up first.
@@ -58,7 +58,7 @@ window.addEventListener("popstate", () => {
     followAddress();
     flush();
   }
-  // An entry without a session cannot be shown while one is open.
+  // An entry without a tab cannot be shown while one is open.
   const path = tabPath(untrack(focusedTab));
   if (location.pathname !== path) history.replaceState(null, "", path);
 });
@@ -70,7 +70,7 @@ navigator.serviceWorker?.addEventListener("message", (event: MessageEvent<{ open
   followAddress(event.data.open);
 });
 
-/** Keeps the address at the focused session. */
+/** Keeps the address at the focused tab. */
 export function createAddress(): void {
   createEffect(currentView, (view, before) => {
     const path = tabPath(view.tab);

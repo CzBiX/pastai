@@ -1,6 +1,6 @@
 import { createMemo, Show } from "solid-js";
 import { SessionView } from "../session/session-view";
-import { closeSession } from "../state/app";
+import { closeTab } from "../state/app";
 import type { Tab } from "../state/layout";
 import { Button } from "../ui/button";
 import { tabSession } from "./tab-info";
@@ -27,8 +27,8 @@ export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) 
           >
             {tab => (
               <>
-                <p>This session's host is not paired.</p>
-                <Button onClick={() => closeSession(tab())}>Close</Button>
+                <p>The host of this tab is not paired.</p>
+                <Button onClick={() => closeTab(tab())}>Close</Button>
               </>
             )}
           </Show>

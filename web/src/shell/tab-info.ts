@@ -2,9 +2,7 @@ import { untrack } from "solid-js";
 import type { SessionStatus } from "../protocol.gen";
 import { findHost, isShown, layout, sessionTitle } from "../state/app";
 import type { Session } from "../state/host";
-import type { Tab } from "../state/layout";
-
-export const tabKey = (tab: Tab): string => `${tab.hostId}:${tab.sessionId}`;
+import type { SessionTab, Tab } from "../state/layout";
 
 /** The tab in front of the focused pane. */
 export function focusedTab(): Tab | undefined {
@@ -12,8 +10,8 @@ export function focusedTab(): Tab | undefined {
   return pane.tabs[pane.active];
 }
 
-/** The live state behind a tab. Opening it is not something to track. */
-export function tabSession(tab: Tab): Session | undefined {
+/** The live state behind the tab of a session. Opening it is not something to track. */
+export function tabSession(tab: SessionTab): Session | undefined {
   const host = findHost(tab.hostId);
   const { sessionId } = tab;
   return host && untrack(() => host.session(sessionId));

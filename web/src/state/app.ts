@@ -2,19 +2,8 @@ import { createSignal, createStore, snapshot } from "solid-js";
 import { pair as pairWith } from "../lib/connection";
 import type { SessionEvent, SessionSummary } from "../protocol.gen";
 import { Host, type HostRecord, type Session } from "./host";
-import {
-  closeTab,
-  emptyLayout,
-  findTab,
-  isOnlyTab,
-  keepTab,
-  type Layout,
-  moveTab,
-  openTab,
-  parseLayout,
-  splitTab,
-  type Tab,
-} from "./layout";
+import * as tabs from "./layout";
+import { findTab, type Layout, sessionTab, type Tab, tabKey } from "./layout";
 import { notify } from "./notifications";
 import { tabPath } from "./route";
 import { isMobile } from "./ui";
@@ -32,7 +21,7 @@ function loadHosts(): HostRecord[] {
 }
 
 const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(record => new Host(record, moved, notifyAttention)));
-const [layout, setLayout] = createStore<Layout>(parseLayout(localStorage.getItem(LAYOUT)) ?? emptyLayout());
+const [layout, setLayout] = createStore<Layout>(tabs.parseLayout(localStorage.getItem(LAYOUT)) ?? tabs.emptyLayout());
 export { hosts, layout };
 
 export const findHost = (id: string): Host | undefined => hosts().find(host => host.id === id);
@@ -61,8 +50,7 @@ export function removeHost(id: string): void {
 let replaced: Tab | undefined;
 
 /** Whether a tab is gone because another session took its place, not because it was closed. */
-export const wasReplaced = (tab: Tab): boolean =>
-  replaced?.hostId === tab.hostId && replaced.sessionId === tab.sessionId;
+export const wasReplaced = (tab: Tab): boolean => replaced !== undefined && tabKey(replaced) === tabKey(tab);
 
 export function changeLayout(change: (layout: Layout) => void): void {
   replaced = undefined;
@@ -72,34 +60,36 @@ export function changeLayout(change: (layout: Layout) => void): void {
   });
 }
 
-export const tabOf = (session: Session): Tab => ({ hostId: session.host.id, sessionId: session.id });
+export const tabOf = (session: Session): Tab => sessionTab(session.host.id, session.id);
 
-/** Shows a session. When it has no tab yet it gets a preview, which stays only once a message or an answer is sent. */
-export function openSession(hostId: string, sessionId: string, after?: Session): void {
+/** Whether closing a tab would lose what was typed there. */
+const losesInput = (tab: Tab): boolean => findHost(tab.hostId)?.losesInput(tab.sessionId) ?? false;
+
+/** Lets go of what a closed tab showed. */
+const release = (tab: Tab): void => findHost(tab.hostId)?.release(tab.sessionId);
+
+/** Shows a tab. When it is not open yet it gets a preview, which the next one replaces unless it is kept. */
+export function showTab(tab: Tab, after?: Tab): void {
   changeLayout(draft => {
-    replaced = openTab(
-      draft,
-      { hostId, sessionId },
-      {
-        after: after && tabOf(after),
-        preview: true,
-        mustKeep: tab => findHost(tab.hostId)?.losesInput(tab.sessionId) ?? false,
-      },
-    );
+    replaced = tabs.openTab(draft, tab, { after, preview: true, mustKeep: losesInput });
   });
-  if (replaced) findHost(replaced.hostId)?.release(replaced.sessionId);
+  if (replaced) release(replaced);
 }
 
-export const keepSession = (tab: Tab): void => changeLayout(draft => keepTab(draft, tab));
+/** Shows a session. Its preview stays only once a message or an answer is sent. */
+export const openSession = (hostId: string, sessionId: string, after?: Session): void =>
+  showTab(sessionTab(hostId, sessionId), after && tabOf(after));
 
-export function closeSession(tab: Tab): void {
-  changeLayout(draft => closeTab(draft, tab));
-  findHost(tab.hostId)?.release(tab.sessionId);
+export const keepTab = (tab: Tab): void => changeLayout(draft => tabs.keepTab(draft, tab));
+
+export function closeTab(tab: Tab): void {
+  changeLayout(draft => tabs.closeTab(draft, tab));
+  release(tab);
 }
 
-export const splitSession = (tab: Tab): void => changeLayout(draft => splitTab(draft, tab));
-export const moveSession = (tab: Tab, pane: string, index: number): void =>
-  changeLayout(draft => moveTab(draft, tab, pane, index));
+export const splitTab = (tab: Tab): void => changeLayout(draft => tabs.splitTab(draft, tab));
+export const moveTab = (tab: Tab, pane: string, index: number): void =>
+  changeLayout(draft => tabs.moveTab(draft, tab, pane, index));
 
 /** Whether a tab is on screen. */
 export function isShown(tab: Tab): boolean {
@@ -116,21 +106,19 @@ function moved(from: Session, event: SessionEvent): void {
   const tab = tabOf(from);
   const { newSessionId } = event;
   const deleted = event.reason === "deleted";
-  if (newSessionId && (!deleted || isOnlyTab(layout, tab))) {
+  if (newSessionId && (!deleted || tabs.isOnlyTab(layout, tab))) {
     const background = !isShown(tab);
-    changeLayout(draft =>
-      openTab(draft, { hostId: from.host.id, sessionId: newSessionId }, { after: tab, background }),
-    );
+    changeLayout(draft => tabs.openTab(draft, sessionTab(from.host.id, newSessionId), { after: tab, background }));
   }
   if (deleted) {
     from.setDraft("");
-    closeSession(tab);
+    closeTab(tab);
   }
 }
 
 /** Only sessions open in a tab notify; the others show up in the sidebar. */
 function notifyAttention(host: Host, session: SessionSummary): void {
-  const tab = { hostId: host.id, sessionId: session.id };
+  const tab = sessionTab(host.id, session.id);
   if (!findTab(layout, tab)) return;
   const path = tabPath(tab);
   const news =

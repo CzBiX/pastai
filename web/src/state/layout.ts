@@ -1,10 +1,17 @@
-/** The tabs of the page: panes side by side, each with its own tabs. */
-export interface Tab {
+/** What all tabs have. */
+interface AnyTab {
   hostId: string;
-  sessionId: string;
-  /** Only looked at: the next session opened in its pane takes its place. At most one per pane. */
+  /** Only looked at: the next tab opened in its pane takes its place. At most one per pane. */
   preview?: boolean;
 }
+
+export interface SessionTab extends AnyTab {
+  kind: "session";
+  sessionId: string;
+}
+
+/** What a tab shows. */
+export type Tab = SessionTab;
 
 export interface Pane {
   id: string;
@@ -24,7 +31,19 @@ export interface Layout {
 
 export const emptyLayout = (): Layout => ({ panes: [{ id: "1", tabs: [], active: 0, size: 1 }], focused: 0 });
 
-const isTab = (tab: Tab, other: Tab) => tab.hostId === other.hostId && tab.sessionId === other.sessionId;
+export const sessionTab = (hostId: string, sessionId: string): SessionTab => ({ kind: "session", hostId, sessionId });
+
+/** Tells tabs apart. */
+export const tabKey = (tab: Tab): string => `${tab.hostId}:${tab.sessionId}`;
+
+const isTab = (tab: Tab, other: Tab) => tabKey(tab) === tabKey(other);
+
+/** A tab apart from the layout it is in: what is read from there changes with it. */
+export function copyTab(tab: Tab): Tab {
+  const copy = { ...tab };
+  delete copy.preview;
+  return copy;
+}
 
 export function findTab(layout: Layout, tab: Tab): { pane: number; index: number } | undefined {
   for (const [pane, { tabs }] of layout.panes.entries()) {
@@ -64,15 +83,14 @@ export function openTab(layout: Layout, tab: Tab, options: OpenOptions = {}): Ta
   if (existing) {
     if (!options.preview) keepTab(layout, tab);
   } else {
-    const { hostId, sessionId } = tab;
     const old = options.preview ? target.tabs.findIndex(other => other.preview) : -1;
     if (old >= 0) {
-      const preview = { hostId: target.tabs[old]!.hostId, sessionId: target.tabs[old]!.sessionId };
+      const preview = copyTab(target.tabs[old]!);
       if (options.mustKeep?.(preview)) keepTab(layout, preview);
       else replaced = preview;
     }
     index = beside ? beside.index + 1 : replaced ? old + 1 : target.tabs.length;
-    target.tabs.splice(index, 0, options.preview ? { hostId, sessionId, preview: true } : { hostId, sessionId });
+    target.tabs.splice(index, 0, options.preview ? { ...copyTab(tab), preview: true } : copyTab(tab));
     if (index <= target.active && target.tabs.length > 1) target.active++;
   }
   if (!options.background) {
@@ -138,6 +156,8 @@ export function parseLayout(json: string | null): Layout | undefined {
   if (!json) return undefined;
   try {
     const layout = JSON.parse(json) as Layout;
+    // Layouts stored when there were only sessions do not name the kind.
+    for (const { tabs } of layout.panes) for (const tab of tabs) tab.kind ??= "session";
     const valid =
       layout.panes.length > 0 &&
       layout.panes[layout.focused] !== undefined &&

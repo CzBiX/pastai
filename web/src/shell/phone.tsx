@@ -1,20 +1,21 @@
 import { createSignal, For, Show } from "solid-js";
-import { closeSession, findHost, layout } from "../state/app";
+import { closeTab, layout, showTab } from "../state/app";
 import type { Host } from "../state/host";
+import { tabKey } from "../state/layout";
 import { Button, IconButton } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Sheet, SideDrawer } from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
 import { createNewSession } from "./new-session";
 import { PaneContent } from "./pane-content";
-import { copyActions, keepActions, sessionActions } from "./session-actions";
+import { keepActions, tabActions } from "./session-actions";
 import { Sidebar } from "./sidebar";
-import { drawerOpen, goTo, setDrawerOpen } from "./sidebar-state";
+import { drawerOpen, setDrawerOpen } from "./sidebar-state";
 import { StatusIcon } from "./status-icon";
-import { focusedTab, tabInfo, tabKey } from "./tab-info";
+import { focusedTab, tabInfo } from "./tab-info";
 import { baseName } from "./text";
 
-/** A phone shows one session; the sidebar and the open tabs come over it. */
+/** A phone shows one tab; the sidebar and the open tabs come over it. */
 export function Phone(props: { host: Host }) {
   const [tabsOpen, setTabsOpen] = createSignal(false);
   const tabs = () => layout.panes.flatMap(pane => pane.tabs);
@@ -30,7 +31,7 @@ export function Phone(props: { host: Host }) {
                 type="button"
                 class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left"
                 aria-haspopup="dialog"
-                aria-label={`${tabInfo(tab()).title}, switch session`}
+                aria-label={`${tabInfo(tab()).title}, switch tab`}
                 onClick={() => setTabsOpen(true)}
               >
                 <Show when={tabInfo(tab()).status !== "idle"}>
@@ -49,27 +50,22 @@ export function Phone(props: { host: Host }) {
                   {tabs().length}
                 </span>
               </button>
-              <Show when={findHost(tab().hostId)}>
-                {host => (
-                  <Menu
-                    label="Session actions"
-                    items={[
-                      ...sessionActions(host(), tab().sessionId),
-                      ...copyActions(tab()),
-                      ...keepActions(tab()),
-                      {
-                        label: "Close",
-                        icon: "icon-[carbon--close]",
-                        separated: true,
-                        onSelect: () => closeSession(tab()),
-                      },
-                    ]}
-                    class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted"
-                  >
-                    <span class="icon-[carbon--overflow-menu-vertical] size-5" aria-hidden="true" />
-                  </Menu>
-                )}
-              </Show>
+              <Menu
+                label="Tab actions"
+                items={[
+                  ...tabActions(tab()),
+                  ...keepActions(tab()),
+                  {
+                    label: "Close",
+                    icon: "icon-[carbon--close]",
+                    separated: true,
+                    onSelect: () => closeTab(tab()),
+                  },
+                ]}
+                class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted"
+              >
+                <span class="icon-[carbon--overflow-menu-vertical] size-5" aria-hidden="true" />
+              </Menu>
             </>
           )}
         </Show>
@@ -80,7 +76,7 @@ export function Phone(props: { host: Host }) {
       <SideDrawer open={drawerOpen()} onOpenChange={setDrawerOpen} title="Sessions">
         <Sidebar host={props.host} />
       </SideDrawer>
-      <Sheet open={tabsOpen()} onOpenChange={setTabsOpen} title="Open sessions">
+      <Sheet open={tabsOpen()} onOpenChange={setTabsOpen} title="Open tabs">
         <ul>
           <For each={tabs()} keyed={tabKey}>
             {tab => {
@@ -92,7 +88,7 @@ export function Phone(props: { host: Host }) {
                     class="flex min-h-13 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left"
                     aria-current={current() ? "true" : undefined}
                     onClick={() => {
-                      goTo(tab().hostId, tab().sessionId);
+                      showTab(tab());
                       setTabsOpen(false);
                     }}
                   >
@@ -108,7 +104,7 @@ export function Phone(props: { host: Host }) {
                     class="size-11"
                     onClick={() => {
                       if (tabs().length === 1) setTabsOpen(false);
-                      closeSession(tab());
+                      closeTab(tab());
                     }}
                   />
                 </li>

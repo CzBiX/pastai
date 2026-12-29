@@ -8,11 +8,11 @@ import {
   moveTab,
   openTab,
   parseLayout,
+  sessionTab,
   splitTab,
-  type Tab,
 } from "./layout";
 
-const tab = (sessionId: string): Tab => ({ hostId: "h", sessionId });
+const tab = (sessionId: string) => sessionTab("h", sessionId);
 const show = (layout: Layout) =>
   layout.panes
     .map((pane, index) => {
@@ -119,6 +119,9 @@ test("the only tab is the last one of all panes", () => {
 test("only a sound stored layout is used", () => {
   const layout = open("a");
   expect(parseLayout(JSON.stringify(layout))).toEqual(layout);
+  // As stored before tabs had a kind.
+  const old = JSON.stringify(layout).replace(`"kind":"session",`, "");
+  expect(parseLayout(old)).toEqual(layout);
   for (const bad of [
     null,
     "",

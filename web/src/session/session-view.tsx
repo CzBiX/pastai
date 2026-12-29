@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
-import { closeSession, tabOf } from "../state/app";
+import { closeTab, tabOf } from "../state/app";
 import type { Session } from "../state/host";
 import { attempt } from "../state/toast";
 import { Button } from "../ui/button";
@@ -80,7 +80,7 @@ function Failure(props: { session: Session; message: string; class: string }) {
       <p>{props.message}</p>
       <div class="flex gap-2">
         <Button onClick={() => void props.session.subscribe()}>Retry</Button>
-        <Button onClick={() => closeSession(tabOf(props.session))}>Close</Button>
+        <Button onClick={() => closeTab(tabOf(props.session))}>Close</Button>
       </div>
     </div>
   );

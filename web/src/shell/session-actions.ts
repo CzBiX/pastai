@@ -1,7 +1,7 @@
 import { fork } from "../session/composer/actions";
-import { isShown, keepSession, layout } from "../state/app";
+import { findHost, isShown, keepTab, layout } from "../state/app";
 import type { Host } from "../state/host";
-import { findTab, type Tab } from "../state/layout";
+import { copyTab, findTab, type SessionTab, sessionTab, type Tab } from "../state/layout";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import type { MenuItem } from "../ui/menu";
@@ -15,7 +15,7 @@ const afterMenu = (open: () => void) => setTimeout(open, 50);
 /** What can be done with a session, for its menus. */
 export function sessionActions(host: Host, sessionId: string): MenuItem[] {
   const summary = host.list.sessions[sessionId];
-  const tab = { hostId: host.id, sessionId };
+  const tab = sessionTab(host.id, sessionId);
   const info = tabInfo(tab);
   const busy = isBusy(info) || info.status === "starting";
   const update = (change: { archived?: boolean; read?: boolean }) =>
@@ -79,9 +79,15 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
   ];
 }
 
-/** Keeps the tab of a session that is only previewed. */
+/** What can be done with what a tab shows. */
+export function tabActions(tab: Tab): MenuItem[] {
+  const host = findHost(tab.hostId);
+  return host ? [...sessionActions(host, tab.sessionId), ...copyActions(tab)] : [];
+}
+
+/** Keeps a tab that is only previewed. */
 export function keepActions(tab: Tab): MenuItem[] {
-  const { hostId, sessionId } = tab;
+  const kept = copyTab(tab);
   const found = findTab(layout, tab);
   if (!found || !layout.panes[found.pane]!.tabs[found.index]!.preview) return [];
   return [
@@ -89,13 +95,13 @@ export function keepActions(tab: Tab): MenuItem[] {
       label: "Keep open",
       icon: "icon-[carbon--pin]",
       separated: true,
-      onSelect: () => keepSession({ hostId, sessionId }),
+      onSelect: () => keepTab(kept),
     },
   ];
 }
 
 /** Shows where the session of a tab works, and copies that or its id. */
-export function copyActions(tab: Tab): MenuItem[] {
+export function copyActions(tab: SessionTab): MenuItem[] {
   const { cwd } = tabInfo(tab);
   const copy = (text: string) =>
     void attempt(navigator.clipboard.writeText(text).then(() => showToast("info", "Copied")));

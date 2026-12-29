@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
+import { sessionTab } from "./layout";
 import { addsEntry, parsePath, tabPath, type View } from "./route";
 
-const tab = (sessionId: string) => ({ hostId: "h", sessionId });
+const tab = (sessionId: string) => sessionTab("h", sessionId);
 
 test("an address names its session", () => {
   expect(tabPath(tab("a"))).toBe("/h/h/session/a");
-  const odd = { hostId: "h/1", sessionId: "ä b?#%" };
+  const odd = sessionTab("h/1", "ä b?#%");
   expect(parsePath(tabPath(odd))).toEqual(odd);
   expect(parsePath("/h/h/session/a/")).toEqual(tab("a"));
 });

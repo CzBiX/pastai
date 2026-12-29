@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { changeLayout, layout, moveSession } from "../state/app";
+import { changeLayout, layout, moveTab } from "../state/app";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
 import { createNewSession } from "./new-session";
@@ -67,7 +67,7 @@ export function Panes(props: { host: Host }) {
                   if (!dragged) return;
                   event.preventDefault();
                   endTabDrag();
-                  moveSession(dragged, pane().id, pane().tabs.length);
+                  moveTab(dragged, pane().id, pane().tabs.length);
                 }}
               >
                 <TabBar
