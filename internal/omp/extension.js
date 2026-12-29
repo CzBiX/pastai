@@ -71,8 +71,37 @@ function watchWakes(pi) {
   });
 }
 
+// Reports the generation speed that the composer of omp's terminal UI shows
+// (AgentSession.tokenRate). RPC only knows the average of the last finished message.
+const RATE = "pastai-rate";
+const RATE_INTERVAL = 1000;
+let metering = false;
+
+async function reportRate(ctx) {
+  const agents = await import("@oh-my-pi/pi-coding-agent/registry/agent-registry");
+  let sent;
+  while (true) {
+    // Looked up every time: the process can move to another session.
+    const rate = agents.AgentRegistry.global().get(agents.MAIN_AGENT_ID)?.session?.tokenRate.rate();
+    const text = rate ? rate.toFixed(1) : undefined;
+    if (text !== sent) ctx.ui.setStatus(RATE, (sent = text));
+    await new Promise(resolve => setTimeout(resolve, RATE_INTERVAL).unref());
+  }
+}
+
+function watchRate(pi) {
+  pi.on("session_start", (_event, ctx) => {
+    // Subagents load the extension too.
+    if (metering || !ctx.hasUI) return;
+    metering = true;
+    // Not awaited: it goes on until the process ends.
+    reportRate(ctx).catch(error => ctx.ui.setStatus(RATE, String(error)));
+  });
+}
+
 export default function (pi) {
   watchWakes(pi);
+  watchRate(pi);
   let running;
   const cancel = () => {
     running?.abort();

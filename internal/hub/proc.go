@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -64,6 +65,8 @@ type proc struct {
 	// Guarded by session.mu.
 	// wakes is what a paused run waits for, once the extension reported it.
 	wakes *wakes
+	// rate is the generation speed the extension reported last.
+	rate float64
 	// predictLater: a prediction was asked for before the session settled.
 	predictLater bool
 	// predictedAfter is the reply the last prediction was asked for.
@@ -193,6 +196,7 @@ func (p *proc) bind(ctx context.Context, picked string) error {
 		return err
 	}
 	s.publishState()
+	s.publishRate()
 	return nil
 }
 
@@ -871,6 +875,10 @@ func (p *proc) request(value omprpc.ExtensionUiRequestVariant) {
 			p.setWakes(deref(v.StatusText))
 			return
 		}
+		if v.StatusKey == omp.RateStatus {
+			p.setRate(deref(v.StatusText))
+			return
+		}
 		if v.StatusKey != omp.PredictCommand {
 			return
 		}
@@ -966,6 +974,22 @@ func (p *proc) setWakes(text string) {
 		s.intents.waiting = waitLine(p.wakes)
 		s.publishState()
 	}
+}
+
+// setRate takes the extension's report of the generation speed.
+func (p *proc) setRate(text string) {
+	s := p.session
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p.rate = 0
+	if text != "" {
+		rate, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			p.hub.cfg.Log.Warn("read the generation speed", "session", s.id, "text", text)
+		}
+		p.rate = rate
+	}
+	s.publishRate()
 }
 
 // predict asks omp for the user's next message, unless the last turn did not

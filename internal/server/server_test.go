@@ -1368,6 +1368,28 @@ func TestIntent(t *testing.T) {
 	c.waitStatus(protocol.SessionStatusIdle)
 }
 
+func TestRate(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "slow: 200")
+	c.wait("a rate while the reply streams", func(ev protocol.SessionEvent) bool {
+		if ev.Type == protocol.SessionEventTypeState && ev.State.Status == protocol.SessionStatusIdle {
+			t.Fatal("the reply ended without a rate")
+		}
+		return ev.Type == protocol.SessionEventTypeRate && ev.Rate > 0
+	})
+	if s := h.pair().subscribe(id, nil); s.Rate <= 0 {
+		t.Fatalf("rate after connecting: %v", s.Rate)
+	}
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	if s := c.subscribe(id, nil); s.Rate != 0 {
+		t.Fatalf("rate without a process: %v", s.Rate)
+	}
+}
+
 func TestWaitForAgents(t *testing.T) {
 	h := newHost(t, "")
 	c := h.pair()

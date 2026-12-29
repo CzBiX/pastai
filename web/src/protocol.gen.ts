@@ -513,6 +513,11 @@ export interface Snapshot {
   live?: Live;
   tools?: ToolRun[];
   requests?: Request[];
+  /**
+   * Rate is how many tokens per second the model generates, or last did; 0
+   * when unknown.
+   */
+  rate?: number /* float64 */;
 }
 export interface SubscribeParams {
   sessionId: string;
@@ -561,10 +566,14 @@ export const SessionEventTypeNotice = "notice";
  */
 export const SessionEventTypeEditorText = "editor_text";
 /**
+ * SessionEventTypeRate changes the generation speed; no rate when it is unknown.
+ */
+export const SessionEventTypeRate = "rate";
+/**
  * SessionEventTypeMoved: the conversation continues in another session.
  */
 export const SessionEventTypeMoved = "moved";
-export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeMoved;
+export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeMoved;
 /**
  * SessionEvent is the data of the "session" event.
  */
@@ -572,6 +581,7 @@ export interface SessionEvent {
   sessionId: string;
   seq: number /* int64 */;
   type: SessionEventType;
+  rate?: number /* float64 */;
   items?: Item[];
   page?: Page;
   live?: Live;

@@ -23,6 +23,8 @@ export interface SessionData {
   /** Tool results by tool call id. */
   results: Record<string, Item>;
   requests: Request[];
+  /** Tokens per second the model generates, or last did; 0 when unknown. */
+  rate: number;
 }
 
 /** Whether a turn is going on, perhaps waiting for the user. */
@@ -55,6 +57,7 @@ export function emptySession(): SessionData {
     tools: {},
     results: {},
     requests: [],
+    rate: 0,
   };
 }
 
@@ -76,6 +79,7 @@ export function applySnapshot(data: SessionData, snapshot: Snapshot): void {
   data.live = snapshot.live ?? null;
   data.tools = Object.fromEntries((snapshot.tools ?? []).map(tool => [tool.toolCallId, tool]));
   data.requests = snapshot.requests ?? [];
+  data.rate = snapshot.rate ?? 0;
 }
 
 export function prependPage(data: SessionData, page: Page): void {
@@ -122,6 +126,9 @@ export function applyEvent(data: SessionData, event: SessionEvent): boolean {
     case "state":
       data.state = event.state!;
       if (event.state!.status !== "working" && event.state!.status !== "needs_input") data.tools = {};
+      break;
+    case "rate":
+      data.rate = event.rate ?? 0;
       break;
     case "request":
       data.requests.push(event.request!);

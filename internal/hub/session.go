@@ -85,6 +85,7 @@ type Session struct {
 	shells    map[string]omp.ShellRun
 	requests  []*protocol.Request
 	sentState []byte
+	sentRate  float64
 	usedAt    time.Time
 }
 
@@ -270,6 +271,24 @@ func (s *Session) publishState() {
 	s.hub.touch()
 }
 
+// rate is the generation speed the process reported last. Callers hold mu.
+func (s *Session) rate() float64 {
+	if s.proc == nil {
+		return 0
+	}
+	return s.proc.rate
+}
+
+// publishRate sends the generation speed when it changed. It is no part of the
+// state: it changes every second, and the session list does not show it. Callers
+// hold mu.
+func (s *Session) publishRate() {
+	if rate := s.rate(); rate != s.sentRate {
+		s.sentRate = rate
+		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRate, Rate: rate})
+	}
+}
+
 func (s *Session) publishChange(change omp.Change) {
 	if change.Reset {
 		page := s.tr.Page("", pageSize)
@@ -380,7 +399,7 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	}
 	snap := &protocol.Snapshot{
 		Cursor: protocol.Cursor{Epoch: s.epoch, Seq: s.seq},
-		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live,
+		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(),
 	}
 	for _, tool := range s.tools {
 		snap.Tools = append(snap.Tools, *tool)
@@ -702,6 +721,7 @@ func (s *Session) detach() {
 	}
 	s.publishChange(s.load())
 	s.publishState()
+	s.publishRate()
 }
 
 func (s *Session) setLive(live *protocol.Live) {

@@ -441,6 +441,9 @@ type Snapshot struct {
 	Live     *Live        `json:"live,omitempty"`
 	Tools    []ToolRun    `json:"tools,omitempty"`
 	Requests []Request    `json:"requests,omitempty"`
+	// Rate is how many tokens per second the model generates, or last did; 0
+	// when unknown.
+	Rate float64 `json:"rate,omitempty"`
 }
 
 type SubscribeParams struct {
@@ -476,6 +479,8 @@ const (
 	SessionEventTypeNotice      SessionEventType = "notice"
 	// SessionEventTypeEditorText puts text into the composer.
 	SessionEventTypeEditorText SessionEventType = "editor_text"
+	// SessionEventTypeRate changes the generation speed; no rate when it is unknown.
+	SessionEventTypeRate SessionEventType = "rate"
 	// SessionEventTypeMoved: the conversation continues in another session.
 	SessionEventTypeMoved SessionEventType = "moved"
 )
@@ -486,6 +491,7 @@ type SessionEvent struct {
 	Seq       int64            `json:"seq"`
 	Type      SessionEventType `json:"type"`
 
+	Rate      float64       `json:"rate,omitempty"`
 	Items     []Item        `json:"items,omitempty"`
 	Page      *Page         `json:"page,omitempty"`
 	Live      *Live         `json:"live,omitempty"`

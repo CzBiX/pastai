@@ -13,6 +13,7 @@ import { ContextUsage } from "./composer/context-usage";
 import { createGhost } from "./composer/ghost";
 import { ModelPicker } from "./composer/model-picker";
 import { QueueList } from "./composer/queue";
+import { Stats } from "./composer/stats";
 import { ThinkingMenu } from "./composer/thinking-menu";
 import { TodoStrip } from "./composer/todo";
 
@@ -314,6 +315,7 @@ function Editor(props: { session: Session }) {
           </Show>
         </div>
       </div>
+      <Stats session={props.session} />
       <ModelPicker session={props.session} open={picking()} onOpenChange={setPicking} />
     </div>
   );
