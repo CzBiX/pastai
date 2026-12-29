@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +17,7 @@ import (
 
 	"pastai/internal/omp"
 	"pastai/internal/protocol"
+	"pastai/internal/supervisor"
 )
 
 const (
@@ -34,9 +34,11 @@ const (
 // process went, so no frame is shown in the wrong session.
 type proc struct {
 	hub      *Hub
-	client   *omprpc.Client
+	client   *client
 	stopping atomic.Bool
 	finished chan struct{}
+	// saved gets a value when the supervisor was given the state.
+	saved chan struct{}
 
 	gate sync.Mutex
 	// session changes only under gate.
@@ -87,15 +89,12 @@ func (h *Hub) spawn(ctx context.Context, cwd string, args ...string) (*proc, err
 	if h.extension != "" {
 		args = append(args, "--extension", h.extension)
 	}
-	cmd := exec.Command(h.cfg.Omp, args...)
-	cmd.Dir, cmd.Env = cwd, h.cfg.Env
-	stderr := &tail{}
-	cmd.Stderr = stderr
 	ctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
-	client, err := omprpc.Start(ctx, cmd)
+	process := h.cfg.Processes.Start(supervisor.Spec{Path: h.cfg.Omp, Args: args, Dir: cwd, Env: h.cfg.Env})
+	client, err := connect(ctx, process, nil)
 	if err != nil {
-		if text := stderr.String(); text != "" {
+		if text := process.Stderr(); text != "" {
 			return nil, &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "omp failed to start: " + text}
 		}
 		return nil, err
@@ -105,32 +104,14 @@ func (h *Hub) spawn(ctx context.Context, cwd string, args ...string) (*proc, err
 		client.Close()
 		return nil, rpcError(err)
 	}
+	return newProc(h, client), nil
+}
+
+func newProc(h *Hub, client *client) *proc {
 	return &proc{
-		hub: h, client: client, finished: make(chan struct{}),
+		hub: h, client: client, finished: make(chan struct{}), saved: make(chan struct{}, 1),
 		toolSentAt: map[string]time.Time{}, toolLate: map[string]omprpc.ToolExecutionUpdateEvent{}, settled: true, activeAt: time.Now(),
-	}, nil
-}
-
-// tail keeps the end of what is written to it.
-type tail struct {
-	mu   sync.Mutex
-	data []byte
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.data = append(t.data, p...)
-	if len(t.data) > 2048 {
-		t.data = t.data[len(t.data)-2048:]
 	}
-	return len(p), nil
-}
-
-func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return strings.TrimSpace(string(t.data))
 }
 
 func (p *proc) getState(ctx context.Context) (rpcState, error) {
@@ -268,7 +249,9 @@ func (p *proc) run() {
 	timer := time.NewTimer(deltaInterval)
 	timer.Stop()
 	late := time.NewTimer(toolInterval)
-	late.Stop()
+	if len(p.toolLate) == 0 {
+		late.Stop()
+	}
 	for {
 		select {
 		case frame, ok := <-p.client.Frames():
@@ -379,6 +362,7 @@ func (p *proc) verify(reason protocol.MoveReason) {
 		}
 		old.publish(moved)
 		old.mu.Unlock()
+		p.client.mark()
 		p.hub.touch()
 		return
 	}
@@ -641,6 +625,10 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 			s.mu.Unlock()
 		}
 	case omprpc.UnknownNotification:
+		if v.Type == markType {
+			p.save(markOffset(v.Raw))
+			return
+		}
 		p.hub.cfg.Log.Warn("unknown omp frame", "type", v.Type, "err", v.Err)
 	}
 }

@@ -678,6 +678,8 @@ func (s *Session) attach(ctx context.Context, p *proc) error {
 		p.client.Close()
 		return rpcError(err)
 	}
+	// From here on the process outlives the daemon.
+	p.save(p.client.begin)
 	go p.run()
 	return nil
 }
@@ -976,7 +978,12 @@ func (s *Session) Answer(p protocol.AnswerParams) error {
 	s.proc.activeAt = time.Now()
 	s.removeRequest(at)
 	s.mu.Unlock()
-	return client.Send(response)
+	if err := client.Send(response); err != nil {
+		return err
+	}
+	// A restarted daemon must not ask again.
+	client.mark()
+	return nil
 }
 
 // removeRequest withdraws a request everywhere. Callers hold mu.
@@ -1050,7 +1057,7 @@ func (s *Session) Models(ctx context.Context, m protocol.ModelsParams) (protocol
 	return pickModels(picker, catalog, m)
 }
 
-func (s *Session) modelClient(ctx context.Context) (*omprpc.Client, error) {
+func (s *Session) modelClient(ctx context.Context) (*client, error) {
 	p, err := s.ensure(ctx)
 	if err == nil {
 		return p.client, nil

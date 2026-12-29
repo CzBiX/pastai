@@ -10,12 +10,14 @@ pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A
 ## Architecture & Data Flow
 
 ```
-browser ── WebSocket /ws ── server ── hub ── omp --mode rpc-ui (one process per active session)
+browser ── WebSocket /ws ── server ── hub ── supervisor ── omp --mode rpc-ui (one process per active session)
                               │        ├──── omp session JSONL (read-only: list, history)
                               └────────┴──── store (SQLite)
 ```
 
-Go dependencies: `cmd/*` → `server` → `hub` → `omp`, `store` → `protocol`. Never import upward.
+Go dependencies: `cmd/*` → `server` → `hub` → `omp`, `store`, `supervisor` → `protocol`. Never import upward.
+
+`pastai serve` is the supervisor. It owns the omp processes and runs the daemon (server and hub) as a child, which it can replace while omp goes on.
 
 - **Request**: `Host.request` / `Session.call` (web) → `ClientFrame` → `conn.serve` (`internal/server/methods.go`) → `Hub`/`Session` method → `ServerFrame` with the same id. Requests of one client run concurrently, and keep running after it disconnects (`context.WithoutCancel`).
 - **Event**: omp frame → `proc.handle` → mutate `hub.Session` → `Session.publish` → `ServerFrame{event}` → `applyEvent` (`web/src/state/session-data.ts`) → store → components.
@@ -26,6 +28,8 @@ Invariants:
 
 - omp owns session content. Never write its session files and never store history or titles in SQLite.
 - The session id is omp's own. When omp changes id (fork, branch, takeover), the process follows the new session and the old one publishes `moved`.
+- A daemon restart or crash must not interrupt omp. State of a session that omp cannot be asked for (streamed message, running tools, open requests) belongs in `saved` (`internal/hub/restore.go`), or it is lost on a restart. When such state changes outside of a frame, call `client.mark()`.
+- The supervisor outlives upgrades of the daemon: keep it small and unaware of the omp protocol, and raise `linkVersion` when old and new cannot work together.
 - Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it, or when a new session is shown: its model and settings come from omp.
 - Bash commands are presented by omp's native addon through a helper process (`internal/omp/shellview.go`), which is not a session. It is an internal interface of omp: when it fails, the original command is shown.
 - Every omp process loads an omp extension (`internal/omp/extension.js`), which uses internal modules of omp. It predicts the next message (the result is read from the session entries) names the background work a paused run waits for, and reports the generation speed (both sent with `setStatus`).
@@ -36,11 +40,12 @@ Invariants:
 
 | Path | Purpose |
 |---|---|
-| `cmd/pastai` | Daemon and CLI: `serve` (default), `pair [--new]`, `version` |
+| `cmd/pastai` | Daemon and CLI: `serve` (default), `daemon start`/`restart`/`stop`/`status`, `pair [--new]`, `version` |
 | `cmd/devhost` | Dev daemon: fake model, throwaway agent directory |
 | `internal/protocol` | Wire types; source of the TypeScript types |
 | `internal/server` | HTTP, WebSocket, auth, uploads, method dispatch |
 | `internal/hub` | omp processes, live session state, session list |
+| `internal/supervisor` | Keeps omp processes across daemon restarts; restarts the daemon |
 | `internal/omp` | Reads omp files, directories, shell environment |
 | `internal/store` | SQLite: devices, workspaces, read/archive marks |
 | `internal/fakemodel` | Scripted OpenAI-compatible model for tests and dev |
@@ -60,6 +65,7 @@ just check      # formatting, go vet, staticcheck, tsc, oxlint
 just test       # go test ./... + vitest run
 just dev        # devhost on 127.0.0.1:7718 + Vite on localhost:5174; open the Vite URL with the printed #pair= token
 just run        # real daemon on 127.0.0.1:7717 + Vite on localhost:5173: your omp config, models and sessions
+just restart    # rebuild and restart the daemon of `just run`; its sessions go on
 ```
 
 - `just dev` needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). It does not touch your real omp sessions.
@@ -133,10 +139,11 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 
 ## Important Files
 
-- `cmd/pastai/main.go`: startup, flags, admin socket (`pastai.sock`, also the single-instance lock)
+- `cmd/pastai/main.go`: startup, flags, pairing socket (`pastai.sock`); `daemon.go`: `serve` and `daemon` commands
+- `internal/supervisor/supervisor.go`: daemon restarts, control socket (`supervisor.sock`) and single-instance lock; `keeper.go`: omp processes and their unsaved output
 - `internal/protocol/protocol.go`: the whole wire protocol
 - `internal/server/methods.go`: every RPC method; `conn.go`: handshake, send queues, uploads
-- `internal/hub/session.go`: session state and commands; `proc.go`: omp process and frames; `hub.go`: list and lifecycle
+- `internal/hub/session.go`: session state and commands; `proc.go`: omp process and frames; `client.go`: RPC connection that survives restarts; `restore.go`: saved state; `hub.go`: list and lifecycle
 - `internal/omp/transcript.go`, `entry.go`, `list.go`: omp's JSONL format, conversion and listing
 - `web/src/main.tsx` → `app.tsx` → `shell/shell.tsx`: web entry
 - `web/src/lib/connection.ts`, `web/src/state/host.ts`: transport and session client

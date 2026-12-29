@@ -30,7 +30,8 @@ omp 的集成开发工具：Go daemon 管理 omp 会话、终端、文件和 git
 ```mermaid
 flowchart LR
   UI[Solid 2 PWA] <-->|HTTPS + WebSocket| D[Go daemon]
-  D <-->|rpc-ui JSONL| O[omp 每会话一个进程]
+  D <-->|rpc-ui JSONL| V[supervisor]
+  V <--> O[omp 每会话一个进程]
   D <--> P[PTY 终端]
   D --> G[git / 文件]
   D --> S[(SQLite 设备与配置)]
@@ -149,7 +150,22 @@ flowchart LR
 - 只在需要时启动进程，例如发消息、改模型、显示新会话。查看历史不启动进程。
 - **恢复会话**：先启动 omp，再用 `switch_session` 打开会话，不用 `--resume`。实测会话原来的模型不可用时，`--resume` 会直接退出；`switch_session` 只返回错误，让用户选择模型后带 `provider` 和 `modelId` 重试即可打开。
 - **运行环境**：launchd / systemd 不加载用户的 shell 配置。启动 omp 和终端前，daemon 先解析登录 shell 的环境，否则可能缺少 `PATH` 和 API key。
-- **daemon 退出**：omp 进程随之退出，运行中的任务中断。再次打开时显示“已中断”，由用户点“继续”，对应 RPC 的 `resume`。不自动继续。已用假模型测通。
+- **daemon 重启或崩溃**：omp 进程继续运行，见“supervisor”。
+- **完全停止**（`pastai daemon stop`，或 supervisor 退出）：omp 进程随之退出，运行中的任务中断。再次打开时显示“已中断”，由用户点“继续”，对应 RPC 的 `resume`。不自动继续。已用假模型测通。
+
+### supervisor
+
+参考 paseo：supervisor 是父进程，daemon 是它可以随时替换的子进程。paseo 的 supervisor 重启时只保留终端，这里保留 omp 进程，因为 agent 中断的代价更大。
+
+- `pastai serve` 启动 supervisor，supervisor 再启动 daemon 和 omp。它持有 omp 的 stdin 和 stdout，通过继承的管道与 daemon 收发，不监听网络端口。
+- supervisor 不解析 omp 协议，只转发字节，所以升级 pastai 时通常不用换它。两者不兼容时，新 daemon 拒绝启动，并提示先停止再启动。
+- **接管**：daemon 每处理约 64 KB 输出，就把只存在于内存的状态（正在输出的消息、运行中的工具、待回答的请求、`/btw` 等）交给 supervisor，并注明对应的输出位置；回答请求后和正常退出前也会交一次。supervisor 保留该位置之后的输出。新 daemon 读入状态，再处理保留的输出，所以主动重启和崩溃走同一条路径。
+- 位置靠 daemon 在 omp 的帧之间插入标记帧得到，因为 SDK 不提供字节位置。
+- 请求 ID 每次启动换前缀，避免把给旧 daemon 的应答当成自己的。
+- 还没打开会话的 omp 进程（启动中，或原模型不可用、等待换模型）不接管，直接停止。
+- daemon 崩溃后自动重启，间隔从 1 秒逐次加倍到 30 秒；第一次就启动失败则整体退出。新版本启动失败时，omp 进程仍保留，继续重试。
+- 管理命令是 `pastai daemon start|restart|stop|status`，通过数据目录里的 `supervisor.sock` 控制。`restart` 沿用原来的参数，运行同一路径下当前的二进制。
+- 已在运行的 omp 不随 `restart` 升级，空闲回收后再启动时才用新版本。
 
 ### 会话标识与标签页
 
@@ -355,7 +371,8 @@ Solid 2、Kobalte 弹窗、Tailwind 4 已一起构建，并在 Chromium 中验�
 第 1 期验收：
 
 - 手机锁屏再打开，不丢消息。
-- 杀掉 daemon 再启动，已配对设备无需重新配对；历史完整，中断的会话显示“已中断”并能继续。
+- 重启 daemon 或 daemon 崩溃，已配对设备无需重新配对；运行中的会话不中断，待回答的请求仍在。
+- 完全停止后再启动，历史完整，中断的会话显示“已中断”并能继续。
 - 查看历史会话不启动 omp 进程；压缩过的会话能看到压缩前的消息。
 - 审批等待期间断线重连，请求仍在；两台设备同时回答时只生效一次。
 - 会话原来的模型不可用时，可以换模型后继续。

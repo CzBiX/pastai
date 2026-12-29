@@ -63,6 +63,9 @@ func (s *Session) setBtw(topic *protocol.BtwTopic) {
 	}
 	s.btw = topic
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeBtw, Btw: topic})
+	if s.proc != nil {
+		s.proc.client.mark()
+	}
 }
 
 // AskBtw asks a side question. It runs beside the conversation, also during a turn.

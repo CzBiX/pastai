@@ -26,6 +26,7 @@ import (
 	"pastai/internal/protocol"
 	"pastai/internal/server"
 	"pastai/internal/store"
+	"pastai/internal/supervisor"
 )
 
 // host is a daemon with its own data and omp agent directory.
@@ -36,10 +37,12 @@ type host struct {
 	data     string
 	model    *httptest.Server
 
-	hub *hub.Hub
-	api *server.Server
-	web *httptest.Server
-	db  *store.Store
+	keeper    *supervisor.Keeper
+	processes *supervisor.Client
+	hub       *hub.Hub
+	api       *server.Server
+	web       *httptest.Server
+	db        *store.Store
 }
 
 func newHost(t *testing.T, config string) *host {
@@ -68,6 +71,13 @@ func newHost(t *testing.T, config string) *host {
 
 func (h *host) start() {
 	h.t.Helper()
+	if h.keeper == nil {
+		h.keeper = supervisor.NewKeeper()
+	}
+	processes, err := h.keeper.Connect()
+	if err != nil {
+		h.t.Fatal(err)
+	}
 	path, _ := exec.LookPath("omp")
 	db, err := store.Open(filepath.Join(h.data, "pastai.db"))
 	if err != nil {
@@ -75,15 +85,24 @@ func (h *host) start() {
 	}
 	log := slog.New(slog.NewTextHandler(h.t.Output(), nil))
 	env := append(os.Environ(), "PI_CODING_AGENT_DIR="+h.agentDir)
-	h.db = db
+	h.db, h.processes = db, processes
 	h.hub = hub.New(hub.Config{
-		Omp: path, Env: env, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, Data: h.data, IdleTimeout: time.Hour, Log: log,
+		Omp: path, Env: env, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, Data: h.data, IdleTimeout: time.Hour, Log: log,
 	})
 	h.api = server.New(server.Config{Hub: h.hub, Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log})
 	h.web = httptest.NewServer(h.api.Handler())
 }
 
+// stop also stops the supervisor, and with it omp.
 func (h *host) stop() {
+	h.stopDaemon()
+	if h.keeper != nil {
+		h.keeper.Close()
+		h.keeper = nil
+	}
+}
+
+func (h *host) stopDaemon() {
 	if h.hub == nil {
 		return
 	}
@@ -1231,6 +1250,113 @@ func TestInterruptedSessionContinues(t *testing.T) {
 		return ev.Type == protocol.SessionEventTypeItems && ev.Items[0].Kind == protocol.ItemKindContinue
 	})
 	c.waitStatus(protocol.SessionStatusIdle)
+}
+
+// restartDaemon replaces the daemon but not the supervisor.
+func (h *host) restartDaemon(crash bool) {
+	h.t.Helper()
+	if crash {
+		// Nothing more is saved.
+		h.processes.Close()
+	}
+	h.stopDaemon()
+	h.start()
+}
+
+func TestDaemonRestartKeepsSessions(t *testing.T) {
+	for name, crash := range map[string]bool{"restart": false, "crash": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newHost(t, "tools:\n  approvalMode: always-ask\n")
+			c := h.pair()
+			writing, asking, draft := c.create(h.cwd), c.create(h.cwd), c.create(h.cwd)
+			c.prompt(asking, "bash: echo approved")
+			request := c.waitRequest()
+			c.prompt(writing, "slow: 80")
+			c.wait("text", func(ev protocol.SessionEvent) bool {
+				return ev.SessionID == writing && ev.Type == protocol.SessionEventTypeDelta
+			})
+
+			for range 2 {
+				h.restartDaemon(crash)
+				c, _ = h.auth(c.credential)
+				if snap := c.subscribe(asking, nil); snap.State.Status != protocol.SessionStatusNeedsInput ||
+					len(snap.Requests) != 1 || snap.Requests[0].ID != request.ID {
+					t.Fatalf("asking session after a restart: %+v, requests %+v", snap.State, snap.Requests)
+				}
+			}
+			if snap := c.subscribe(draft, nil); !snap.State.Running {
+				t.Error("the draft lost its process")
+			}
+			snap := c.subscribe(writing, nil)
+			if snap.State.Status != protocol.SessionStatusWorking || snap.Live == nil {
+				t.Fatalf("writing session after a restart: %+v, live %v", snap.State, snap.Live)
+			}
+			text := snap.Live.Blocks[0].Text
+			var final string
+			c.wait("the reply", func(ev protocol.SessionEvent) bool {
+				if ev.SessionID != writing {
+					return false
+				}
+				if ev.Type == protocol.SessionEventTypeDelta {
+					text += ev.Text
+				}
+				for _, item := range ev.Items {
+					if item.Kind == protocol.ItemKindAssistant {
+						final = item.Blocks[0].Text
+					}
+				}
+				return final != ""
+			})
+			if text != final {
+				t.Errorf("streamed over two restarts:\n%q\nwant\n%q", text, final)
+			}
+
+			c.must("session.answer", protocol.AnswerParams{SessionID: asking, RequestID: request.ID, Value: ptr("Approve")}, nil)
+			c.waitText(protocol.ItemKindAssistant, "tool said")
+			c.waitStatus(protocol.SessionStatusIdle)
+			h.restartDaemon(crash)
+			c, _ = h.auth(c.credential)
+			if snap := c.subscribe(asking, nil); snap.State.Status != protocol.SessionStatusIdle || !snap.State.Running || len(snap.Requests) != 0 {
+				t.Errorf("answered session after a restart: %+v, requests %+v", snap.State, snap.Requests)
+			}
+			c.prompt(asking, "again")
+			c.waitText(protocol.ItemKindAssistant, "echo: again")
+		})
+	}
+}
+
+func TestDaemonRestartKeepsTools(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "bash: echo first; sleep 3; echo second")
+	tool := c.wait("output", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeTool && strings.Contains(ev.Tool.Text, "first")
+	}).Tool
+	h.restartDaemon(false)
+	c, _ = h.auth(c.credential)
+	snap := c.subscribe(id, nil)
+	if len(snap.Tools) != 1 || snap.Tools[0].StartedAt != tool.StartedAt || !strings.Contains(snap.Tools[0].Text, "first") {
+		t.Fatalf("running tools after a restart: %+v, before: %+v", snap.Tools, tool)
+	}
+	c.waitText(protocol.ItemKindAssistant, "second")
+	c.waitStatus(protocol.SessionStatusIdle)
+}
+
+func TestDaemonRestartKeepsBtw(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "/btw slow: 60")
+	c.wait("answer", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeBtwDelta })
+	h.restartDaemon(true)
+	c, _ = h.auth(c.credential)
+	if snap := c.subscribe(id, nil); snap.Btw == nil {
+		t.Fatal("the side question is gone")
+	}
+	c.wait("the end of the answer", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeBtw && ev.Btw.Turns[0].Status == protocol.BtwStatusComplete
+	})
 }
 
 func TestMissingModel(t *testing.T) {

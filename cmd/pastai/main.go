@@ -21,18 +21,26 @@ import (
 	"pastai/internal/omp"
 	"pastai/internal/server"
 	"pastai/internal/store"
+	"pastai/internal/supervisor"
 	"pastai/web"
 )
 
 var version = "dev"
 
 const usage = `Usage:
-  pastai [serve] [options]  Start the daemon
-  pastai pair [--new]       Show the current pairing links; --new replaces them
+  pastai [serve] [options]         Run in the foreground
+  pastai daemon start [options]    Run in the background
+  pastai daemon restart            Restart the daemon; omp sessions keep running
+  pastai daemon stop               Stop the daemon and all omp sessions
+  pastai daemon status [--json]    Show whether the daemon runs, and where
+  pastai pair [--new]              Show the current pairing links; --new replaces them
   pastai version
 
 Options:
 `
+
+// daemonCommand is how the supervisor runs the daemon.
+const daemonCommand = "internal-daemon"
 
 func main() {
 	args := os.Args[1:]
@@ -43,7 +51,11 @@ func main() {
 	var err error
 	switch command {
 	case "serve":
+		err = supervise(args)
+	case daemonCommand:
 		err = serve(args)
+	case "daemon":
+		err = manage(args)
 	case "pair":
 		err = pair(args)
 	case "version":
@@ -64,29 +76,59 @@ func env(name, fallback string) string {
 	return fallback
 }
 
+// dataDir returns the data directory, creating it when needed.
 func dataDir() (string, error) {
-	if dir := os.Getenv("PASTAI_HOME"); dir != "" {
-		return filepath.Abs(dir)
+	dir := os.Getenv("PASTAI_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		dir = filepath.Join(home, ".pastai")
 	}
-	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".pastai"), err
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return dir, os.MkdirAll(dir, 0o700)
 }
 
-func serve(args []string) error {
+type options struct {
+	listen    string
+	publicURL string
+	idle      time.Duration
+}
+
+// parseOptions reads the options of the daemon; it exits when they are wrong.
+func parseOptions(args []string) (options, error) {
+	var o options
 	flags := flag.NewFlagSet("pastai", flag.ExitOnError)
 	flags.Usage = func() {
 		fmt.Fprint(flags.Output(), usage)
 		flags.PrintDefaults()
 	}
-	listen := flags.String("listen", env("PASTAI_LISTEN", "127.0.0.1:7717"), "listen address (PASTAI_LISTEN)")
-	publicURL := flags.String("public-url", env("PASTAI_PUBLIC_URL", ""), "HTTPS address of the reverse proxy, used in pairing links (PASTAI_PUBLIC_URL)")
-	idle := flags.Duration("idle-timeout", 10*time.Minute, "how long a session is idle before its omp process stops")
+	flags.StringVar(&o.listen, "listen", env("PASTAI_LISTEN", "127.0.0.1:7717"), "listen address (PASTAI_LISTEN)")
+	flags.StringVar(&o.publicURL, "public-url", env("PASTAI_PUBLIC_URL", ""), "HTTPS address of the reverse proxy, used in pairing links (PASTAI_PUBLIC_URL)")
+	flags.DurationVar(&o.idle, "idle-timeout", 10*time.Minute, "how long a session is idle before its omp process stops")
 	_ = flags.Parse(args)
 	if flags.NArg() > 0 {
-		return fmt.Errorf("unexpected argument: %s", flags.Arg(0))
+		return o, fmt.Errorf("unexpected argument: %s", flags.Arg(0))
+	}
+	return o, nil
+}
+
+// serve is the daemon. The supervisor starts it, and starts it again when it ends.
+func serve(args []string) error {
+	o, err := parseOptions(args)
+	if err != nil {
+		return err
+	}
+	processes, err := supervisor.Inherited()
+	if err != nil {
+		return err
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
@@ -94,15 +136,12 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
 	admin, err := listenAdmin(filepath.Join(dir, "pastai.sock"))
 	if err != nil {
 		return err
 	}
 	defer admin.Close()
-	listener, err := net.Listen("tcp", *listen)
+	listener, err := net.Listen("tcp", o.listen)
 	if err != nil {
 		return err
 	}
@@ -127,12 +166,12 @@ func serve(args []string) error {
 	defer db.Close()
 
 	sessions := hub.New(hub.Config{
-		Omp: ompPath, Env: environ, Dirs: omp.ResolveDirs(omp.Getenv(environ), home),
-		Store: db, Data: dir, IdleTimeout: *idle, Log: log,
+		Omp: ompPath, Env: environ, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(environ), home),
+		Store: db, Data: dir, IdleTimeout: o.idle, Log: log,
 	})
 	api := server.New(server.Config{Hub: sessions, Store: db, Web: web.FS(), Version: version, Log: log})
 
-	meta := links{Public: strings.TrimRight(*publicURL, "/"), Local: localURL(listener.Addr().(*net.TCPAddr))}
+	meta := links{Public: strings.TrimRight(o.publicURL, "/"), Local: localURL(listener.Addr().(*net.TCPAddr))}
 	adminMux := http.NewServeMux()
 	adminMux.Handle("/token", api.AdminHandler())
 	adminMux.HandleFunc("GET /links", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(meta) })
@@ -143,11 +182,14 @@ func serve(args []string) error {
 	go func() { failed <- webServer.Serve(listener) }()
 
 	fmt.Printf("pastai is listening on %s\n", meta.Local)
+	processes.Ready(supervisor.Info{Version: version, URL: meta.Local})
 
 	select {
 	case <-ctx.Done():
 		err = nil
 	case err = <-failed:
+	case <-processes.Done():
+		err = errors.New("the supervisor is gone")
 	}
 	// A second signal kills at once.
 	stop()

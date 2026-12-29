@@ -23,6 +23,7 @@ import (
 	"pastai/internal/omp"
 	"pastai/internal/protocol"
 	"pastai/internal/store"
+	"pastai/internal/supervisor"
 )
 
 const (
@@ -40,9 +41,11 @@ type Config struct {
 	// Omp is the omp executable.
 	Omp string
 	// Env is the environment of omp processes.
-	Env   []string
-	Dirs  omp.Dirs
-	Store *store.Store
+	Env []string
+	// Processes runs the omp processes. The hub closes it.
+	Processes *supervisor.Client
+	Dirs      omp.Dirs
+	Store     *store.Store
 	// Data is the directory for files of the daemon.
 	Data string
 	// IdleTimeout stops the process of a settled session.
@@ -95,24 +98,33 @@ func New(cfg Config) *Hub {
 	} else {
 		h.extension = path
 	}
+	h.restore()
 	h.refresh()
 	go h.loop()
 	return h
 }
 
-// Close stops every omp process.
+// Close leaves the omp processes to the next hub.
 func (h *Hub) Close() {
-	h.cancel()
-	<-h.done
 	h.mu.Lock()
 	h.closing = true
 	sessions := slices.Collect(maps.Values(h.sessions))
 	h.mu.Unlock()
-	var group sync.WaitGroup
+	var saving, ending sync.WaitGroup
 	for _, s := range sessions {
-		group.Go(s.stop)
+		s.mu.Lock()
+		p := s.proc
+		s.mu.Unlock()
+		if p != nil {
+			saving.Go(p.release)
+			ending.Go(func() { <-p.finished })
+		}
 	}
-	group.Wait()
+	saving.Wait()
+	h.cancel()
+	<-h.done
+	h.cfg.Processes.Close()
+	ending.Wait()
 	h.shell.Close()
 }
 
