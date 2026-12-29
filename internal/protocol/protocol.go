@@ -488,6 +488,8 @@ type AccountLimits struct {
 	Provider string       `json:"provider"`
 	Name     string       `json:"name,omitempty"`
 	Limits   []UsageLimit `json:"limits"`
+	// FetchedAt is when omp got the limits from the provider; 0 when unknown.
+	FetchedAt int64 `json:"fetchedAt,omitempty"`
 }
 
 type UsageLimit struct {

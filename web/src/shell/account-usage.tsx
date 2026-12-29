@@ -1,10 +1,11 @@
 import { createEffect, For, onSettled, Show } from "solid-js";
 import type { AccountLimits, UsageLimit } from "../protocol.gen";
 import type { Host } from "../state/host";
+import { Button } from "../ui/button";
 import { levelColor, Meter, share } from "../ui/meter";
 import { Spinner } from "../ui/spinner";
 import { setDialog } from "./dialog-state";
-import { timeUntil } from "./text";
+import { timeAgo, timeUntil } from "./text";
 
 /** omp keeps its answers for five minutes, so asking more often shows nothing new. */
 const MAX_AGE = 5 * 60_000;
@@ -100,6 +101,8 @@ function AccountSummary(props: { name: string; limits: UsageLimit[] }) {
   );
 }
 
+const fullTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+
 /** All limits of all accounts, in a dialog. */
 export function UsageDetails(props: { host: Host }) {
   const usage = () => props.host.usage;
@@ -116,12 +119,23 @@ export function UsageDetails(props: { host: Host }) {
           <section>
             <h3 class="flex items-baseline gap-2">
               <span class="shrink-0 font-medium">{account().provider}</span>
-              <span class="min-w-0 truncate text-xs text-muted">{account().name}</span>
+              <span class="min-w-0 flex-1 truncate text-xs text-muted">{account().name}</span>
+              <Show when={account().fetchedAt}>
+                {at => (
+                  <span class="shrink-0 text-xs text-muted" title={fullTime.format(at())}>
+                    Updated {timeAgo(at())}
+                  </span>
+                )}
+              </Show>
             </h3>
             <LimitRows limits={account().limits} />
           </section>
         )}
       </For>
+      <Button class="self-end" disabled={usage().loading()} onClick={() => void usage().refresh()}>
+        <span class={["icon-[carbon--renew] size-4", { "animate-spin": usage().loading() }]} aria-hidden="true" />
+        Refresh
+      </Button>
     </div>
   );
 }

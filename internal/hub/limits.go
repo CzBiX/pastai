@@ -28,8 +28,9 @@ func (h *Hub) Limits(ctx context.Context) (protocol.LimitsResult, error) {
 func parseLimits(data []byte) (protocol.LimitsResult, error) {
 	var report struct {
 		Reports []struct {
-			Provider string `json:"provider"`
-			Limits   []struct {
+			Provider  string  `json:"provider"`
+			FetchedAt float64 `json:"fetchedAt"`
+			Limits    []struct {
 				Label  string `json:"label"`
 				Window struct {
 					ID       string  `json:"id"`
@@ -53,7 +54,7 @@ func parseLimits(data []byte) (protocol.LimitsResult, error) {
 	}
 	result := protocol.LimitsResult{Accounts: []protocol.AccountLimits{}}
 	for _, r := range report.Reports {
-		account := protocol.AccountLimits{Provider: r.Provider, Name: r.Metadata.Email}
+		account := protocol.AccountLimits{Provider: r.Provider, Name: r.Metadata.Email, FetchedAt: int64(r.FetchedAt)}
 		if account.Name == "" {
 			account.Name = r.Metadata.AccountID
 		}

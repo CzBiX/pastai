@@ -583,6 +583,10 @@ export interface AccountLimits {
   provider: string;
   name?: string;
   limits: UsageLimit[];
+  /**
+   * FetchedAt is when omp got the limits from the provider; 0 when unknown.
+   */
+  fetchedAt?: number /* int64 */;
 }
 export interface UsageLimit {
   label: string;
