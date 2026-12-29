@@ -1,16 +1,26 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
+import { mentionQuery, SCOPES } from "../../lib/mention";
 import type { CommandsResult, SlashCommand } from "../../protocol.gen";
 import type { Session } from "../../state/host";
 import { closeOnBack } from "../../ui/close-on-back";
 import { Spinner } from "../../ui/spinner";
+import { createMentions } from "./mentions";
+import type { TextBox } from "./text-box";
 
 interface Option {
+  key: string;
   label: string;
-  /** Aliases or the argument hint. */
+  /** Aliases or the argument hint, or where a mention is. */
   detail?: string;
   description?: string;
-  /** The draft after choosing it. */
-  text: string;
+  icon?: string;
+  /** Said at the end of the row. */
+  note?: string;
+  /** Said above it. */
+  heading?: string;
+  /** The text box has it already, so Enter sends. */
+  typed: boolean;
+  choose: () => void;
 }
 
 /** The state of the list, for the text box and the list itself. */
@@ -18,14 +28,15 @@ export interface Completion {
   listId: string;
   optionId: (index: number) => string;
   open: () => boolean;
-  loading: () => boolean;
-  failed: () => boolean;
+  /** Said in place of the list. */
+  status: () => { text: string; loading?: boolean } | undefined;
   /** The command to show arguments of: its name is typed and they follow. */
   usage: () => SlashCommand | undefined;
   options: () => Option[];
   /** Index of the highlighted option, -1 for none. */
   active: () => number;
-  choose: (option: Option) => void;
+  /** Set while an `@` or `^` is completed. */
+  mentions: () => ReturnType<typeof createMentions> | undefined;
   /** Lists messages to put into the draft, until it changes. */
   pick: (messages: string[]) => void;
   picking: () => boolean;
@@ -59,22 +70,29 @@ function search<T>(list: T[], names: (entry: T) => string[], query: string): T[]
 
 const namesOf = (command: SlashCommand) => [command.name, ...(command.aliases ?? [])];
 
-/** Completes a slash command, and its subcommand, while it is the only text of the draft. */
-export function createCompletion(session: () => Session): Completion {
+/**
+ * Completes a slash command, and its subcommand, while it is the only text of the
+ * draft, and what is mentioned with an `@` or `^` anywhere in it.
+ */
+export function createCompletion(session: () => Session, box: TextBox): Completion {
   const id = createUniqueId();
   const isCommand = createMemo(() => session().draft().startsWith("/"));
   const [focused, setFocused] = createSignal(false);
   // These start over with another session or command.
   const [commands, setCommands] = createSignal<SlashCommand[] | undefined>(() => void session());
   const [failed, setFailed] = createSignal<boolean>(() => (isCommand(), false));
-  const [dismissed, setDismissed] = createSignal<boolean>(() => (isCommand(), false));
   const [picks, setPicks] = createSignal<string[] | undefined>(() => void session().draft());
+  const typed = createMemo(() => mentionQuery(session().draft(), box.caret()));
+  const mentionStart = createMemo(() => typed()?.from);
+  // Another command or mention is offered again.
+  const [dismissed, setDismissed] = createSignal<boolean>(() => (session(), isCommand(), mentionStart(), false));
+  const mentions = createMentions(session, box, typed, () => focused() && !dismissed() && !picks());
 
   const query = createMemo(() => {
     const [, name, space, sub] = /^\/(\S*)( ?)(\S*)$/.exec(session().draft()) ?? [];
     return name === undefined ? undefined : { name, sub: space ? sub! : undefined };
   });
-  const listening = () => focused() && !dismissed() && query() !== undefined;
+  const listening = () => focused() && !dismissed() && !mentions.active() && query() !== undefined;
   const missing = createMemo(() =>
     listening() && !commands() && !failed() && session().host.connection.status() === "online" ? session() : undefined,
   );
@@ -95,8 +113,23 @@ export function createCompletion(session: () => Session): Completion {
     return typed?.sub === undefined ? undefined : commands()?.find(entry => namesOf(entry).includes(typed.name));
   });
   const options = createMemo((): Option[] => {
+    const inDraft = (text: string) => ({
+      key: text,
+      typed: !picks() && text.trim() === session().draft(),
+      choose: () => {
+        setPicks(undefined);
+        session().setDraft(text);
+      },
+    });
     const messages = picks();
-    if (messages) return messages.map(text => ({ label: text, text }));
+    if (messages) return messages.map(text => ({ label: text, ...inDraft(text) }));
+    if (mentions.active()) {
+      return mentions.items().map(mention => ({
+        ...mention,
+        typed: mentions.isTyped(mention),
+        choose: () => mentions.choose(mention),
+      }));
+    }
     const typed = query();
     if (!typed) return [];
     if (typed.sub === undefined) {
@@ -104,29 +137,33 @@ export function createCompletion(session: () => Session): Completion {
         label: `/${entry.name}`,
         detail: [...(entry.aliases ?? []).map(alias => `/${alias}`), entry.hint].filter(Boolean).join(" "),
         description: entry.description,
-        text: `/${entry.name} `,
+        ...inDraft(`/${entry.name} `),
       }));
     }
     return search(command()?.subcommands ?? [], entry => [entry.name], typed.sub).map(entry => ({
       label: entry.name,
       description: entry.description,
-      text: `/${typed.name} ${entry.name} `,
+      ...inDraft(`/${typed.name} ${entry.name} `),
     }));
   });
-  const [active, setActive] = createSignal<number>(() => {
-    if (picks()) return options().findIndex(option => option.text === session().draft());
+  /** The option the user moved to; it stays while more are found for the same text. */
+  const [moved, setMoved] = createSignal<string | undefined>(() => (session().draft(), picks(), undefined));
+  const active = createMemo(() => {
+    const at = options().findIndex(option => option.key === moved());
+    if (at >= 0) return at;
+    if (picks()) return options().findIndex(option => option.key === session().draft());
     // A finished command name may be sent as it is, so no subcommand is chosen for the user.
-    return options().length > 0 && query()?.sub !== "" ? 0 : -1;
+    return options().length > 0 && (mentions.active() || query()?.sub !== "") ? 0 : -1;
   });
 
-  const loading = () => listening() && missing() !== undefined;
-  const open = () => (picks() ? focused() : listening()) && options().length > 0;
-  const choose = (option: Option) => {
-    setPicks(undefined);
-    session().setDraft(option.text);
+  const open = () => (picks() ? focused() : mentions.active() || listening()) && options().length > 0;
+  const status = () => {
+    if (mentions.active()) return mentions.note();
+    if (listening() && failed()) return { text: "Could not load the commands; you can still type and send one" };
+    return listening() && missing() ? { text: "Loading commands", loading: true } : undefined;
   };
 
-  const dismissible = () => open() || loading();
+  const dismissible = () => open() || status() !== undefined;
   const dismiss = () => {
     if (picks()) setPicks(undefined);
     else setDismissed(true);
@@ -140,13 +177,14 @@ export function createCompletion(session: () => Session): Completion {
       return false;
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const count = options().length;
-      setActive(at => (event.key === "ArrowDown" ? (at + 1) % count : at <= 0 ? count - 1 : at - 1));
+      const at = active();
+      setMoved(options()[event.key === "ArrowDown" ? (at + 1) % count : at <= 0 ? count - 1 : at - 1]!.key);
     } else if (event.key === "Tab") {
-      choose(options()[Math.max(0, active())]!);
+      options()[Math.max(0, active())]!.choose();
     } else if (event.key === "Enter") {
       const option = options()[active()];
-      if (!option || (!picks() && option.text.trim() === session().draft())) return false;
-      choose(option);
+      if (!option || option.typed) return false;
+      option.choose();
     } else {
       return false;
     }
@@ -158,13 +196,12 @@ export function createCompletion(session: () => Session): Completion {
     listId: id,
     optionId: (index: number) => `${id}-${index}`,
     open,
-    loading,
-    failed: () => listening() && failed(),
+    status,
     usage: () =>
       listening() && query()?.sub === "" && options().length === 0 && command()?.hint ? command() : undefined,
     options,
     active,
-    choose,
+    mentions: () => (mentions.active() ? mentions : undefined),
     pick: messages => setPicks(messages),
     picking: () => picks() !== undefined,
     focused,
@@ -178,43 +215,44 @@ const PANEL = "absolute inset-x-0 bottom-full z-20 mb-2 rounded-lg border border
 export function CompletionList(props: { completion: Completion }) {
   let list: HTMLDivElement | undefined;
   createEffect(
-    () => props.completion.active(),
-    active => {
-      list?.children[active]?.scrollIntoView({ block: "nearest" });
+    () => [props.completion.active(), props.completion.options()] as const,
+    ([active]) => {
+      const option = list?.querySelectorAll('[role="option"]')[active];
+      // With its heading, which is above it.
+      (active === 0 ? option?.parentElement?.firstElementChild : option)?.scrollIntoView({ block: "nearest" });
     },
   );
-  return (
-    <>
-      <Show when={props.completion.loading()}>
-        <p class={[PANEL, "flex items-center gap-2 px-3 py-2 text-muted"]} role="status">
-          <Spinner />
-          Loading commands
+  const status = () => (
+    <Show when={props.completion.status()}>
+      {status => (
+        <p class="flex items-center gap-2 px-3 py-2 text-muted" role="status">
+          <Show when={status().loading}>
+            <Spinner />
+          </Show>
+          {status().text}
         </p>
-      </Show>
-      <Show when={props.completion.failed()}>
-        <p class={[PANEL, "px-3 py-2 text-muted"]} role="status">
-          Could not load the commands; you can still type and send one
-        </p>
-      </Show>
-      <Show when={props.completion.usage()}>
-        {command => (
-          <p class={[PANEL, "px-3 py-2 text-muted"]}>
-            <span class="font-medium text-fg">/{command().name}</span> {command().hint}
-          </p>
-        )}
-      </Show>
-      <Show when={props.completion.open()}>
-        <div
-          ref={el => (list = el)}
-          id={props.completion.listId}
-          role="listbox"
-          aria-label={props.completion.picking() ? "Suggested messages" : "Commands"}
-          class={[PANEL, "max-h-[min(40dvh,320px)] overflow-y-auto overscroll-contain p-1"]}
-          // The text box keeps the focus.
-          onMouseDown={event => event.preventDefault()}
-        >
-          <For each={props.completion.options()} keyed={option => option.text}>
-            {(option, index) => (
+      )}
+    </Show>
+  );
+  const options = () => (
+    <Show when={props.completion.open()}>
+      <div
+        ref={el => (list = el)}
+        id={props.completion.listId}
+        role="listbox"
+        aria-label={
+          props.completion.picking() ? "Suggested messages" : props.completion.mentions() ? "Mentions" : "Commands"
+        }
+        class="max-h-[min(40dvh,320px)] overflow-y-auto overscroll-contain p-1"
+      >
+        <For each={props.completion.options()} keyed={option => option.key}>
+          {(option, index) => (
+            <>
+              <Show when={option().heading}>
+                <p class="px-2 pt-1.5 pb-0.5 text-xs text-muted" role="presentation">
+                  {option().heading}
+                </p>
+              </Show>
               <div
                 id={props.completion.optionId(index())}
                 role="option"
@@ -223,20 +261,82 @@ export function CompletionList(props: { completion: Completion }) {
                   "flex cursor-default flex-col justify-center rounded-md px-2 py-1.5 select-none can-hover:hover:bg-control touch:min-h-11",
                   { "bg-control": props.completion.active() === index() },
                 ]}
-                onClick={() => props.completion.choose(option())}
+                onClick={() => option().choose()}
               >
-                <span class="flex min-w-0 gap-2">
-                  <span class={props.completion.picking() ? "min-w-0 break-words" : "shrink-0 font-medium"}>
+                <span class="flex min-w-0 items-center gap-2">
+                  <Show when={option().icon}>
+                    {icon => <span class={[icon(), "size-4 shrink-0 text-muted"]} aria-hidden="true" />}
+                  </Show>
+                  <span
+                    class={
+                      props.completion.picking()
+                        ? "min-w-0 break-words"
+                        : option().icon
+                          ? "max-w-full min-w-0 shrink-[0.2] truncate"
+                          : "shrink-0 font-medium"
+                    }
+                  >
                     {option().label}
                   </span>
-                  <span class="truncate text-muted">{option().detail}</span>
+                  <span class="min-w-0 flex-1 truncate text-muted">{option().detail}</span>
+                  <Show when={option().note}>
+                    <span class="shrink-0 text-xs text-muted">{option().note}</span>
+                  </Show>
                 </span>
                 <Show when={option().description}>
                   <span class="truncate text-xs text-muted">{option().description}</span>
                 </Show>
               </div>
+            </>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+  return (
+    <>
+      <Show when={props.completion.usage()}>
+        {command => (
+          <p class={[PANEL, "px-3 py-2 text-muted"]}>
+            <span class="font-medium text-fg">/{command().name}</span> {command().hint}
+          </p>
+        )}
+      </Show>
+      <Show when={props.completion.open() || props.completion.status()}>
+        <div
+          class={PANEL}
+          // The text box keeps the focus.
+          onMouseDown={event => event.preventDefault()}
+        >
+          <Show when={props.completion.mentions()}>
+            {mentions => (
+              <div
+                class="flex gap-1 overflow-x-auto border-b border-line p-1"
+                role="group"
+                aria-label="What to mention"
+              >
+                <For each={SCOPES}>
+                  {scope => (
+                    <button
+                      type="button"
+                      tabindex="-1"
+                      class={[
+                        "h-7 shrink-0 rounded-md px-2 text-xs touch:h-11 touch:px-3",
+                        mentions().scope() === scope.id ? "bg-control text-fg" : "text-muted hover:text-fg",
+                      ]}
+                      aria-pressed={mentions().scope() === scope.id ? "true" : "false"}
+                      title={scope.namespace && `@${scope.namespace}:`}
+                      onClick={() => mentions().setScope(scope.id)}
+                    >
+                      {scope.label}
+                    </button>
+                  )}
+                </For>
+              </div>
             )}
-          </For>
+          </Show>
+          {status()}
+          {options()}
         </div>
       </Show>
     </>

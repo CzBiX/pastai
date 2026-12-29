@@ -16,7 +16,7 @@ func TestPickModels(t *testing.T) {
 		{"provider":"a","id":"2","name":"A2"},
 		{"provider":"b","id":"2","name":"B2"}]}`
 	const catalog = `{"models":[
-		{"provider":"a","id":"1","contextWindow":1000,"int":51.6,"reasoning":true,"input":["text","image"],"cost":{"input":3,"output":15}},
+		{"provider":"a","id":"1","contextWindow":1000,"int":51.6,"reasoning":true,"thinking":{"efforts":["low","high"]},"input":["text","image"],"cost":{"input":3,"output":15}},
 		{"provider":"a","id":"2","reasoning":true,"input":["text"],"cost":{"input":0,"output":0}},
 		{"provider":"b","id":"1","input":["text","image"],"cost":{"input":-1,"output":-1}},
 		{"provider":"b","id":"2","input":["text"]},
@@ -58,7 +58,7 @@ func TestPickModels(t *testing.T) {
 	}
 	want := []protocol.ModelRow{
 		{Provider: "b", ID: "1", Name: "B1", Current: true, Roles: []string{"default"}},
-		{Provider: "a", ID: "1", Name: "A1", Window: 1000, Intelligence: 52, Price: &protocol.ModelPrice{Input: 3, Output: 15}},
+		{Provider: "a", ID: "1", Name: "A1", Window: 1000, Efforts: []string{"low", "high"}, Intelligence: 52, Price: &protocol.ModelPrice{Input: 3, Output: 15}},
 	}
 	if !reflect.DeepEqual(got.Rows[:2], want) {
 		t.Errorf("rows: %+v", got.Rows[:2])

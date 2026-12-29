@@ -43,8 +43,9 @@ type Files struct {
 	// preparing runs before the last check of a write, in tests.
 	preparing func()
 
-	mu     sync.Mutex
-	listed listing
+	mu      sync.Mutex
+	listed  listing
+	changes changes
 }
 
 func New(cfg Config) *Files { return &Files{git: cfg.Git} }

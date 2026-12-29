@@ -33,7 +33,7 @@ type listing struct {
 
 func (f *Files) forget() {
 	f.mu.Lock()
-	f.listed = listing{}
+	f.listed, f.changes = listing{}, changes{}
 	f.mu.Unlock()
 }
 

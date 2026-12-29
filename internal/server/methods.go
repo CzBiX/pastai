@@ -390,6 +390,8 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		handle(c, frame, func(p protocol.FileParams) (any, error) { return files.List(connected, p) })
 	case "files.search":
 		handle(c, frame, func(p protocol.FileSearchParams) (any, error) { return files.Search(connected, p) })
+	case "files.mention":
+		handle(c, frame, func(p protocol.FileSearchParams) (any, error) { return files.Mention(connected, p) })
 	case "files.read":
 		handle(c, frame, func(p protocol.FileReadParams) (any, error) { return files.Read(p) })
 	case "files.image":
@@ -407,6 +409,8 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		handle(c, frame, func(p protocol.FileWriteParams) (any, error) { return files.Write(p) })
 	case "git.status":
 		handle(c, frame, func(p protocol.GitStatusParams) (any, error) { return git.Status(connected, p) })
+	case "git.refs":
+		handle(c, frame, func(p protocol.GitRefsParams) (any, error) { return git.Refs(connected, p) })
 	case "git.commit":
 		handle(c, frame, func(p protocol.TerminalCreateParams) (any, error) { return c.commit(connected, p) })
 	case "git.diff":

@@ -947,6 +947,8 @@ type ModelRow struct {
 	OverContext bool `json:"overContext,omitempty"`
 	// Window is the size of the context in tokens.
 	Window int `json:"window,omitempty"`
+	// Efforts are the thinking levels that a mention of the model can ask for.
+	Efforts []string `json:"efforts,omitempty"`
 	// Intelligence is omp's score of the model.
 	Intelligence int `json:"intelligence,omitempty"`
 	// Price is absent when it is zero or unknown; omp does not tell which.
@@ -1111,6 +1113,22 @@ type FileSearchResult struct {
 	Truncated bool `json:"truncated,omitempty"`
 }
 
+// FileMention is a file or directory that a message can name with an @.
+type FileMention struct {
+	// Path is relative to the directory of the session, or starts as the query does.
+	Path      string `json:"path"`
+	Directory bool   `json:"directory,omitempty"`
+	// Changed: it has uncommitted changes.
+	Changed bool `json:"changed,omitempty"`
+}
+
+type FileMentionResult struct {
+	// Entries has the best match first.
+	Entries []FileMention `json:"entries"`
+	// Truncated: there is more than was listed or searched.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
 type FileReadParams struct {
 	Cwd  string `json:"cwd"`
 	Path string `json:"path"`
@@ -1181,6 +1199,30 @@ const (
 type GitStatusParams struct {
 	Cwd  string  `json:"cwd"`
 	Base GitBase `json:"base,omitempty"`
+}
+
+type GitRefsParams struct {
+	Cwd string `json:"cwd"`
+}
+
+type GitCommit struct {
+	// Hash is abbreviated.
+	Hash    string `json:"hash"`
+	Subject string `json:"subject"`
+}
+
+// GitRefs is what a message can refer to in a repository; the newest come first.
+type GitRefs struct {
+	// Branch is the current one, empty for a detached head.
+	Branch string `json:"branch,omitempty"`
+	// Base is the default branch, unless it is the current one.
+	Base     string      `json:"base,omitempty"`
+	Branches []string    `json:"branches"`
+	Tags     []string    `json:"tags"`
+	Commits  []GitCommit `json:"commits"`
+	// Changed counts tracked files with uncommitted changes, Staged those with staged ones.
+	Changed int `json:"changed,omitempty"`
+	Staged  int `json:"staged,omitempty"`
 }
 
 type GitChangeKind string

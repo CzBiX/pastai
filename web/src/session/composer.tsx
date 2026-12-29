@@ -17,6 +17,7 @@ import { ContextUsage } from "./composer/context-usage";
 import { createGhost } from "./composer/ghost";
 import { ModelPicker } from "./composer/model-picker";
 import { QueueList } from "./composer/queue";
+import { createTextBox } from "./composer/text-box";
 import { ThinkingMenu } from "./composer/thinking-menu";
 import { dollars } from "./figures";
 
@@ -83,8 +84,9 @@ function Editor(props: { session: Session }) {
   const session = () => props.session;
   const state = () => props.session.data.state;
   const { stopping, stop } = createStop();
-  const completion = createCompletion(session);
-  const ghost = createGhost(session, completion, () => input);
+  const box = createTextBox(() => input);
+  const completion = createCompletion(session, box);
+  const ghost = createGhost(session, completion, box);
   const [picking, setPicking] = createSignal(false);
   const [browsingBtw, setBrowsingBtw] = createSignal(false);
   const [dropping, setDropping] = createSignal(false);
@@ -108,7 +110,7 @@ function Editor(props: { session: Session }) {
     draft => {
       if (input.value !== draft) {
         input.value = draft;
-        ghost.onCaret();
+        box.onCaret();
       }
       if (!AUTOSIZES) {
         input.style.height = "auto";
@@ -266,24 +268,28 @@ function Editor(props: { session: Session }) {
               }
               enterkeyhint={isTouch() ? "enter" : "send"}
               placeholder={
-                ghost.text() !== undefined ? "" : working() ? "Steer the current turn" : "Message omp, / for commands"
+                ghost.text() !== undefined
+                  ? ""
+                  : working()
+                    ? "Steer the current turn"
+                    : "Message omp, @ files, / commands"
               }
               class="field-sizing-content min-h-9 touch:min-h-10 max-h-[min(35dvh,320px)] w-full resize-none overflow-y-auto bg-transparent px-3 pt-3 pb-1 text-base outline-none placeholder:text-muted"
               onInput={() => ghost.onInput()}
               onKeyDown={onKeyDown}
-              onKeyUp={() => ghost.onCaret()}
-              onSelect={() => ghost.onCaret()}
-              onPointerUp={() => ghost.onCaret()}
+              onKeyUp={() => box.onCaret()}
+              onSelect={() => box.onCaret()}
+              onPointerUp={() => box.onCaret()}
               onScroll={() => shade && (shade.scrollTop = input.scrollTop)}
               onCompositionStart={() => ghost.setComposing(true)}
               onCompositionEnd={() => {
                 ghost.setComposing(false);
-                ghost.onCaret();
+                box.onCaret();
               }}
               onPaste={onPaste}
               onFocus={() => {
                 completion.setFocused(true);
-                ghost.onCaret();
+                box.onCaret();
               }}
               onBlur={() => completion.setFocused(false)}
             />

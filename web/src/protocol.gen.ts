@@ -1163,6 +1163,10 @@ export interface ModelRow {
    */
   window?: number /* int */;
   /**
+   * Efforts are the thinking levels that a mention of the model can ask for.
+   */
+  efforts?: string[];
+  /**
    * Intelligence is omp's score of the model.
    */
   intelligence?: number /* int */;
@@ -1334,6 +1338,30 @@ export interface FileSearchResult {
    */
   truncated?: boolean;
 }
+/**
+ * FileMention is a file or directory that a message can name with an @.
+ */
+export interface FileMention {
+  /**
+   * Path is relative to the directory of the session, or starts as the query does.
+   */
+  path: string;
+  directory?: boolean;
+  /**
+   * Changed: it has uncommitted changes.
+   */
+  changed?: boolean;
+}
+export interface FileMentionResult {
+  /**
+   * Entries has the best match first.
+   */
+  entries: FileMention[];
+  /**
+   * Truncated: there is more than was listed or searched.
+   */
+  truncated?: boolean;
+}
 export interface FileReadParams {
   cwd: string;
   path: string;
@@ -1414,6 +1442,37 @@ export type GitBase = typeof GitBaseHead | typeof GitBaseBranch;
 export interface GitStatusParams {
   cwd: string;
   base?: GitBase;
+}
+export interface GitRefsParams {
+  cwd: string;
+}
+export interface GitCommit {
+  /**
+   * Hash is abbreviated.
+   */
+  hash: string;
+  subject: string;
+}
+/**
+ * GitRefs is what a message can refer to in a repository; the newest come first.
+ */
+export interface GitRefs {
+  /**
+   * Branch is the current one, empty for a detached head.
+   */
+  branch?: string;
+  /**
+   * Base is the default branch, unless it is the current one.
+   */
+  base?: string;
+  branches: string[];
+  tags: string[];
+  commits: GitCommit[];
+  /**
+   * Changed counts tracked files with uncommitted changes, Staged those with staged ones.
+   */
+  changed?: number /* int */;
+  staged?: number /* int */;
 }
 export const GitChangeKindAdded = "added";
 export const GitChangeKindModified = "modified";

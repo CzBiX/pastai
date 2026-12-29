@@ -30,13 +30,16 @@ func pickModels(picker, catalog []byte, m protocol.ModelsParams) (protocol.Model
 	}
 	type key struct{ provider, id string }
 	type model struct {
-		Provider      string              `json:"provider"`
-		ID            string              `json:"id"`
-		ContextWindow float64             `json:"contextWindow"`
-		Int           float64             `json:"int"`
-		Reasoning     bool                `json:"reasoning"`
-		Input         []string            `json:"input"`
-		Cost          protocol.ModelPrice `json:"cost"`
+		Provider      string  `json:"provider"`
+		ID            string  `json:"id"`
+		ContextWindow float64 `json:"contextWindow"`
+		Int           float64 `json:"int"`
+		Reasoning     bool    `json:"reasoning"`
+		Thinking      struct {
+			Efforts []string `json:"efforts"`
+		} `json:"thinking"`
+		Input []string            `json:"input"`
+		Cost  protocol.ModelPrice `json:"cost"`
 	}
 	var available struct {
 		Models []model `json:"models"`
@@ -79,6 +82,9 @@ func pickModels(picker, catalog []byte, m protocol.ModelsParams) (protocol.Model
 			out.Roles = append(out.Roles, role.Label)
 		}
 		out.Window, out.Intelligence = int(facts.ContextWindow), int(math.Round(facts.Int))
+		if facts.Reasoning {
+			out.Efforts = facts.Thinking.Efforts
+		}
 		if price := facts.Cost; price.Input >= 0 && price.Output >= 0 && price.Input+price.Output > 0 {
 			out.Price = &price
 		}

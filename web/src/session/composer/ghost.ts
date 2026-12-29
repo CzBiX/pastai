@@ -4,6 +4,7 @@ import type { PredictWordResult } from "../../protocol.gen";
 import type { Session } from "../../state/host";
 import { isTouch } from "../../state/ui";
 import type { Completion } from "./completion";
+import type { TextBox } from "./text-box";
 
 /** Text shown behind the caret that a key or button inserts. */
 export interface Ghost {
@@ -16,15 +17,12 @@ export interface Ghost {
   takePrediction: () => boolean;
   onKeyDown: (event: KeyboardEvent) => boolean;
   onInput: () => void;
-  /** The caret may have moved. */
-  onCaret: () => void;
   setComposing: (composing: boolean) => void;
 }
 
 /** Offers the predicted next message and completes words, as omp's composer does. */
-export function createGhost(session: () => Session, completion: Completion, input: () => HTMLTextAreaElement): Ghost {
-  /** -1 while text is selected. */
-  const [caret, setCaret] = createSignal(0);
+export function createGhost(session: () => Session, completion: Completion, box: TextBox): Ghost {
+  const { element: input, caret } = box;
   const [composing, setComposing] = createSignal(false);
   const [word, setWord] = createSignal<Word | undefined>(() => void session());
   let space: Space | undefined;
@@ -96,21 +94,11 @@ export function createGhost(session: () => Session, completion: Completion, inpu
     },
   );
 
-  const insert = (text: string) => {
-    const box = input();
-    box.focus();
-    // Unlike a change of the value, this can be undone.
-    if (!document.execCommand("insertText", false, text)) {
-      box.setRangeText(text, box.selectionStart, box.selectionEnd, "end");
-      onInput();
-    }
-  };
   const takePrediction = () => {
     const rest = prediction();
     if (rest !== undefined) {
-      const box = input();
-      box.setSelectionRange(box.value.length, box.value.length);
-      insert(rest);
+      const end = input().value.length;
+      box.replace(end, end, rest);
       return true;
     }
     if (!listable()) return false;
@@ -125,24 +113,20 @@ export function createGhost(session: () => Session, completion: Completion, inpu
     session()
       .call("acceptWord", { text: before, suffix })
       .catch(() => {});
-    insert(withSpace ? `${suffix} ` : suffix);
+    box.replace(caret(), caret(), withSpace ? `${suffix} ` : suffix);
     if (withSpace) space = { draft: input().value, end: input().selectionStart };
     return true;
   };
 
-  const onCaret = () => {
-    const box = input();
-    setCaret(box.selectionStart === box.selectionEnd ? box.selectionStart : -1);
-  };
   const onInput = () => {
-    const box = input();
+    const element = input();
     if (space) {
-      const at = settleSpace(space, box.value, box.selectionStart);
+      const at = settleSpace(space, element.value, element.selectionStart);
       space = undefined;
-      if (at !== undefined) box.setRangeText("", at, at + 1, "preserve");
+      if (at !== undefined) element.setRangeText("", at, at + 1, "preserve");
     }
-    session().setDraft(box.value);
-    onCaret();
+    session().setDraft(element.value);
+    box.onCaret();
   };
   const onKeyDown = (event: KeyboardEvent): boolean => {
     if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
@@ -165,7 +149,6 @@ export function createGhost(session: () => Session, completion: Completion, inpu
     takePrediction,
     onKeyDown,
     onInput,
-    onCaret,
     setComposing,
   };
 }
