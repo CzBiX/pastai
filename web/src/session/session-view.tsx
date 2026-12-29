@@ -8,6 +8,7 @@ import { Composer } from "./composer";
 import { RequestPanel } from "./request-panel";
 import { Transcript } from "./transcript";
 import { WorkStrip } from "./work/strip";
+import { TodoStrip } from "./work/todo";
 
 /** One session: its messages, the questions omp waits on, and the composer. */
 export function SessionView(props: { session: Session }) {
@@ -53,6 +54,7 @@ export function SessionView(props: { session: Session }) {
           data-dock
           class="mx-auto flex max-h-[65%] w-full max-w-chat shrink-0 flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))]"
         >
+          <Show when={!state().heldElsewhere && state().todo}>{phases => <TodoStrip phases={phases()} />}</Show>
           <WorkStrip session={props.session} />
           <Show when={state().status === "interrupted" && !state().heldElsewhere && !state().modelMissing}>
             <div class="flex items-center gap-2 rounded-lg bg-control p-2 pl-3">

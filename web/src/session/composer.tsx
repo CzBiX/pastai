@@ -17,7 +17,6 @@ import { createGhost } from "./composer/ghost";
 import { ModelPicker } from "./composer/model-picker";
 import { QueueList } from "./composer/queue";
 import { ThinkingMenu } from "./composer/thinking-menu";
-import { TodoStrip } from "./composer/todo";
 import { dollars } from "./figures";
 
 /** The input of a session, with what waits to be sent and the settings of the next turn. */
@@ -158,7 +157,6 @@ function Editor(props: { session: Session }) {
       <Show when={props.session.data.btw}>
         {topic => <BtwCard session={props.session} topic={topic()} onHistory={() => setBrowsingBtw(true)} />}
       </Show>
-      <Show when={state().todo}>{phases => <TodoStrip phases={phases()} />}</Show>
       <QueueList session={props.session} onEdit={() => input.focus()} />
       <Show when={state().modelMissing}>
         {message => (
