@@ -1,4 +1,5 @@
 import { createMemo, Match, Show, Switch } from "solid-js";
+import { DiscardForm } from "../files/discard-form";
 import { Sheet } from "../ui/sheet";
 import { UsageDetails } from "./account-usage";
 import { DeleteForm } from "./delete-form";
@@ -17,6 +18,7 @@ const TITLES: Record<Exclude<DialogState["kind"], "pair">, string> = {
   settings: "Settings",
   host: "Host",
   usage: "Usage",
+  discard: "Discard changes",
 };
 
 function titleOf(state: DialogState): string {
@@ -52,6 +54,9 @@ export function Dialogs() {
             <Match when={state.kind === "host" && state}>{target => <HostSettings host={target().host} />}</Match>
             <Match when={state.kind === "pair" && state}>{target => <PairHostForm host={target().host} />}</Match>
             <Match when={state.kind === "usage" && state}>{target => <UsageDetails host={target().host} />}</Match>
+            <Match when={state.kind === "discard" && state}>
+              {target => <DiscardForm host={target().host} root={target().root} changes={target().changes} />}
+            </Match>
           </Switch>
         )}
       </Show>

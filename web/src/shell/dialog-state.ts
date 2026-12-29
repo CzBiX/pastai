@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import type { GitChange } from "../protocol.gen";
 import type { Host } from "../state/host";
 
 export type DialogState =
@@ -11,7 +12,9 @@ export type DialogState =
   | { kind: "host"; host: Host }
   /** Adds a host, or pairs `host` again. */
   | { kind: "pair"; host?: Host }
-  | { kind: "usage"; host: Host };
+  | { kind: "usage"; host: Host }
+  /** Discards unstaged changes in the repository at `root`. */
+  | { kind: "discard"; host: Host; root: string; changes: GitChange[] };
 
 /** The open dialog; one at a time. */
 export const [dialog, setDialog] = createSignal<DialogState>();

@@ -99,9 +99,13 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
     const status = current()?.status;
     return new Map(status?.changes.map(change => [joinPath(status.root!, change.path), change.kind]));
   });
-  const shownFile = () => {
+  const shownTab = () => {
     const tab = focusedTab();
-    return tab?.kind === "file" && tab.hostId === props.host.id ? filePath(tab) : undefined;
+    return tab?.kind === "file" && tab.hostId === props.host.id ? tab : undefined;
+  };
+  const shownFile = () => {
+    const tab = shownTab();
+    return tab && filePath(tab);
   };
   createEffect(searchWanted, wanted => {
     if (!wanted || !input) return;
@@ -168,6 +172,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
                     cwd={props.cwd}
                     status={status()}
                     current={shownFile()}
+                    currentPart={shownTab()?.part}
                     onOpen={() => props.onOpen()}
                   />
                 )}
@@ -221,7 +226,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
           )}
         </Show>
       </Show>
-      <Show when={current()?.status?.repository && current()?.status}>
+      <Show when={panel.view === "changes" && current()?.status?.repository && current()?.status}>
         {status => <CommitBar host={props.host} cwd={props.cwd} status={status()} onOpen={() => props.onOpen()} />}
       </Show>
     </>

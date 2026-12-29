@@ -179,6 +179,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
               host={props.document.host}
               cwd={props.tab.cwd}
               path={props.document.path}
+              part={props.tab.part}
               unsaved={state().unsaved}
               onSelect={setSelection}
             />

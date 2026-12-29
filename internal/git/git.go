@@ -1,5 +1,5 @@
-// Package git reads what changed in a repository by running git. It never
-// changes a repository, and the user's configuration never changes the output.
+// Package git reads what changed in a repository by running git, and stages,
+// unstages and discards changes. The user's configuration never changes the output.
 package git
 
 import (
@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"pastai/internal/protocol"
@@ -18,6 +20,8 @@ import (
 
 const (
 	timeout = 20 * time.Second
+	// writeTimeout is longer: a filter can have large files to store.
+	writeTimeout = 2 * time.Minute
 	// maxOutput bounds what is kept of the answer of a git command.
 	maxOutput = 64 << 20
 )
@@ -32,6 +36,8 @@ type Config struct {
 type Git struct {
 	path string
 	env  []string
+	// writing keeps changes from failing at each other's lock of the index.
+	writing sync.Mutex
 }
 
 // keptVariables are those of git that say where its configuration is. Others
@@ -100,6 +106,8 @@ type command struct {
 	dir   string
 	stdin []byte
 	limit int
+	// writes: it changes the repository.
+	writes bool
 }
 
 // run returns the output of git, and whether it was cut at the limit.
@@ -107,7 +115,11 @@ func (g *Git) run(ctx context.Context, c command, args ...string) ([]byte, bool,
 	if g.path == "" {
 		return nil, false, errNotInstalled
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	limit := timeout
+	if c.writes {
+		limit = writeTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	running, stop := context.WithCancel(ctx)
 	defer stop()
@@ -118,6 +130,11 @@ func (g *Git) run(ctx context.Context, c command, args ...string) ([]byte, bool,
 	cmd.Dir, cmd.Env = c.dir, g.env
 	// A filter or file system monitor that git started may keep its output open.
 	cmd.WaitDelay = time.Second
+	if c.writes {
+		// Killed at once it would leave its lock of the index behind.
+		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+		cmd.WaitDelay = 5 * time.Second
+	}
 	if c.stdin != nil {
 		cmd.Stdin = bytes.NewReader(c.stdin)
 	}
@@ -180,12 +197,18 @@ func (g *Git) open(ctx context.Context, cwd string) (repository, error) {
 	return repository{root: root, prefix: prefix}, nil
 }
 
-// Root is the top directory of the repository a directory belongs to.
-func (g *Git) Root(ctx context.Context, cwd string) (string, error) {
+// require opens the repository of a directory that must be in one.
+func (g *Git) require(ctx context.Context, cwd string) (repository, error) {
 	repo, err := g.open(ctx, cwd)
 	if errors.Is(err, errNotRepository) {
-		return "", &protocol.Error{Code: protocol.ErrorCodeBadRequest, Message: "This directory is not in a git repository"}
+		return repo, &protocol.Error{Code: protocol.ErrorCodeBadRequest, Message: "This directory is not in a git repository"}
 	}
+	return repo, err
+}
+
+// Root is the top directory of the repository a directory belongs to.
+func (g *Git) Root(ctx context.Context, cwd string) (string, error) {
+	repo, err := g.require(ctx, cwd)
 	return repo.root, err
 }
 

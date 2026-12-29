@@ -19,19 +19,30 @@ const (
 type change struct {
 	path              string
 	staged, untracked bool
+	// index and tree are the letters of git for what is staged and what is not.
+	index, tree byte
+	// repository: it is another one that git does not track.
+	repository bool
+}
+
+func (c change) conflicted() bool {
+	return c.index == 'U' || c.tree == 'U' || c.index == c.tree && (c.index == 'A' || c.index == 'D')
 }
 
 func (g *Git) changed(ctx context.Context, repo repository) ([]change, error) {
-	out, _, err := g.run(ctx, command{dir: repo.root}, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+	out, _, err := g.run(ctx, command{dir: repo.root},
+		"status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=untracked")
 	if err != nil {
 		return nil, err
 	}
 	var changed []change
 	for _, field := range split(out) {
 		if len(field) > 3 {
+			path, repository := strings.CutSuffix(field[3:], "/")
 			untracked := field[0] == '?'
 			changed = append(changed, change{
-				path: strings.TrimSuffix(field[3:], "/"), untracked: untracked, staged: !untracked && field[0] != ' ',
+				path: path, untracked: untracked, staged: !untracked && field[0] != ' ',
+				index: field[0], tree: field[1], repository: repository,
 			})
 		}
 	}

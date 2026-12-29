@@ -1443,6 +1443,24 @@ export interface GitStatusParams {
   cwd: string;
   base?: GitBase;
 }
+/**
+ * GitPart is one side of the uncommitted changes.
+ */
+export const GitPartStaged = "staged";
+export const GitPartUnstaged = "unstaged";
+export type GitPart = typeof GitPartStaged | typeof GitPartUnstaged;
+/**
+ * GitPathsParams names changes to stage, unstage or discard. A path that has
+ * no such change any more is left alone.
+ */
+export interface GitPathsParams {
+  cwd: string;
+  /**
+   * Paths are relative to the root of the repository. None stages everything
+   * but conflicts, or unstages everything; discarding needs them.
+   */
+  paths?: string[];
+}
 export interface GitRefsParams {
   cwd: string;
 }
@@ -1499,6 +1517,13 @@ export interface GitChange {
    */
   repository?: boolean;
 }
+export interface GitChangeList {
+  changes: GitChange[];
+  /**
+   * Total counts the changes, also those left out of Changes.
+   */
+  total: number /* int */;
+}
 /**
  * GitStatus describes the whole repository, also when the directory is only a part of it.
  */
@@ -1536,6 +1561,12 @@ export interface GitStatus {
    * Total counts the changes, also those left out of Changes.
    */
   total: number /* int */;
+  /**
+   * Staged and Unstaged divide the uncommitted changes; a file can be in both.
+   * They are only set when something is staged and Base is the head.
+   */
+  staged?: GitChangeList;
+  unstaged?: GitChangeList;
 }
 /**
  * GitDiffParams names a file as FileParams does. Its repository can be another one than that of Cwd.
@@ -1544,6 +1575,10 @@ export interface GitDiffParams {
   cwd: string;
   path: string;
   base?: GitBase;
+  /**
+   * Part leaves out the other uncommitted changes; it does nothing with GitBaseBranch.
+   */
+  part?: GitPart;
 }
 export interface GitDiff {
   repository: boolean;

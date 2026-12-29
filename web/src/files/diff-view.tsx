@@ -2,7 +2,7 @@ import { defaultRangeExtractor } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { RequestError } from "../lib/connection";
 import { createVirtualizer } from "../lib/virtual";
-import type { GitDiff } from "../protocol.gen";
+import type { GitDiff, GitPart } from "../protocol.gen";
 import type { Host } from "../state/host";
 import { Spinner } from "../ui/spinner";
 import "./code.css";
@@ -22,6 +22,7 @@ const MAX_KEPT = 1000;
 
 interface Loaded {
   diff: GitDiff;
+  part: GitPart | undefined;
   lines: PatchLine[];
 }
 
@@ -31,6 +32,8 @@ export function DiffView(props: {
   cwd: string;
   /** Absolute. */
   path: string;
+  /** Leaves out the other uncommitted changes. */
+  part: GitPart | undefined;
   /** Something is typed that git does not see. */
   unsaved: boolean;
   onSelect: (selection: CodeSelection | undefined) => void;
@@ -38,23 +41,27 @@ export function DiffView(props: {
   const [loaded, setLoaded] = createSignal<Loaded>();
   const [error, setError] = createSignal("");
   createRefresh(
-    () => ({ host: props.host, cwd: props.cwd, path: props.path, base: panel.base }),
-    async ({ host, cwd, path, base }, isCurrent) => {
+    () => ({ host: props.host, cwd: props.cwd, path: props.path, base: panel.base, part: props.part }),
+    async ({ host, cwd, path, base, part }, isCurrent) => {
       try {
-        const diff = await host.request<GitDiff>("git.diff", { cwd, path, base });
+        const diff = await host.request<GitDiff>("git.diff", { cwd, path, base, part });
         if (!isCurrent()) return;
         setError("");
-        const before = untrack(loaded)?.diff;
+        const before = untrack(loaded);
         // The same patch again must not draw it again.
-        if (JSON.stringify(before) !== JSON.stringify(diff)) setLoaded({ diff, lines: parsePatch(diff.patch ?? "") });
+        if (before?.part !== part || JSON.stringify(before?.diff) !== JSON.stringify(diff))
+          setLoaded({ diff, part, lines: parsePatch(diff.patch ?? "") });
       } catch (failure) {
         if (isCurrent() && failure instanceof RequestError && failure.code !== "disconnected")
           setError(failure.message);
       }
     },
   );
-  const against = () =>
-    loaded()?.diff.defaultBranch ? `Changes since ${loaded()!.diff.defaultBranch}` : "Uncommitted changes";
+  const against = () => {
+    const { diff, part } = loaded()!;
+    if (diff.defaultBranch) return `changes since ${diff.defaultBranch}`;
+    return part ? `${part} changes` : "uncommitted changes";
+  };
   /** Why there is no patch to show. */
   const instead = () => {
     const { diff, lines } = loaded()!;
@@ -63,7 +70,7 @@ export function DiffView(props: {
     if (diff.binary) return "The binary file changed.";
     if (lines.length > 0 || diff.oldPath) return undefined;
     if (diff.patch) return "The file is empty.";
-    return diff.defaultBranch ? `No changes since ${diff.defaultBranch}` : "No uncommitted changes";
+    return `No ${against()}`;
   };
   return (
     <Show
@@ -78,7 +85,7 @@ export function DiffView(props: {
     >
       <Show when={instead() === undefined} fallback={<p class="p-6 text-center text-muted">{instead()}</p>}>
         <p class="flex shrink-0 flex-wrap gap-x-3 border-b border-line px-3 py-1 text-xs text-muted">
-          <span>{against()}</span>
+          <span class="inline-block first-letter:uppercase">{against()}</span>
           <Show when={loaded()!.diff.oldPath}>
             {path => <span class="min-w-0 break-words">Renamed from {path()}</span>}
           </Show>

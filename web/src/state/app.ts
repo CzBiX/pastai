@@ -1,6 +1,6 @@
 import { createSignal, createStore, snapshot, untrack } from "solid-js";
 import { pair as pairWith } from "../lib/connection";
-import type { SessionEvent, SessionSummary, Terminal } from "../protocol.gen";
+import type { GitPart, SessionEvent, SessionSummary, Terminal } from "../protocol.gen";
 import type { FileDocument } from "./document";
 import { Host, type HostRecord, type Session } from "./host";
 import * as tabs from "./layout";
@@ -167,13 +167,22 @@ export function openFile(hostId: string, cwd: string, path: string, view?: FileV
   if (document && line) document.goTo(line);
 }
 
-export const setFileView = (tab: FileTab, view: FileView | undefined): void =>
+/** Shows what changed in a file, or only what is staged or not. */
+export function openDiff(hostId: string, cwd: string, path: string, part?: GitPart): void {
+  const tab = fileTab(hostId, cwd, path, "diff");
+  showTab(tab);
+  setFileView(tab, "diff", part);
+}
+
+export const setFileView = (tab: FileTab, view: FileView | undefined, part?: GitPart): void =>
   changeLayout(draft => {
     const found = findTab(draft, tab);
     const shown = found && draft.panes[found.pane]!.tabs[found.index]!;
     if (shown?.kind !== "file") return;
     if (view) shown.view = view;
     else delete shown.view;
+    if (part) shown.part = part;
+    else delete shown.part;
   });
 
 /** Shows a session while a tab beside it stays on screen, if there is more than one pane. */

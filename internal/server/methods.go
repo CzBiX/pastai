@@ -415,6 +415,12 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		handle(c, frame, func(p protocol.TerminalCreateParams) (any, error) { return c.commit(connected, p) })
 	case "git.diff":
 		handle(c, frame, func(p protocol.GitDiffParams) (any, error) { return git.Diff(connected, p) })
+	case "git.stage":
+		handle(c, frame, func(p protocol.GitPathsParams) (any, error) { return nil, git.Stage(ctx, p) })
+	case "git.unstage":
+		handle(c, frame, func(p protocol.GitPathsParams) (any, error) { return nil, git.Unstage(ctx, p) })
+	case "git.discard":
+		handle(c, frame, func(p protocol.GitPathsParams) (any, error) { return nil, git.Discard(ctx, p) })
 	default:
 		c.fail(frame.ID, &protocol.Error{Code: protocol.ErrorCodeBadRequest, Message: "Unknown method: " + frame.Method})
 	}

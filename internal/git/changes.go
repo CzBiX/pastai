@@ -138,11 +138,11 @@ func (g *Git) Status(ctx context.Context, p protocol.GitStatusParams) (protocol.
 	}
 
 	out, _, err := g.run(ctx, command{dir: repo.root},
-		"status", "--porcelain=v2", "-z", "--branch", "--ahead-behind", "--untracked-files=all", "--no-renames")
+		"status", "--porcelain=v2", "-z", "--branch", "--ahead-behind", "--untracked-files=all", "--no-renames", "--ignore-submodules=untracked")
 	if err != nil {
 		return status, err
 	}
-	untracked, conflicted := readStatus(&status, split(out))
+	untracked, conflicted, staged := readStatus(&status, split(out))
 	out, _, err = g.run(ctx, command{dir: repo.root}, diffArgs("--raw", "--numstat", "-z", b.tree, "--")...)
 	if err != nil {
 		return status, err
@@ -158,12 +158,8 @@ func (g *Git) Status(ctx context.Context, p protocol.GitStatusParams) (protocol.
 		// It may also be there as deleted, when git no longer tracks it.
 		changes[name] = protocol.GitChange{Path: name, Kind: protocol.GitChangeKindUntracked, Repository: repository}
 	}
-	for _, change := range changes {
-		status.Changes = append(status.Changes, change)
-	}
-	slices.SortFunc(status.Changes, func(a, b protocol.GitChange) int { return strings.Compare(a.Path, b.Path) })
-	status.Total = len(status.Changes)
-	status.Changes = status.Changes[:min(status.Total, maxChanges)]
+	list := listChanges(changes)
+	status.Changes, status.Total = list.Changes, list.Total
 
 	counted := 0
 	for i := range status.Changes {
@@ -175,13 +171,49 @@ func (g *Git) Status(ctx context.Context, p protocol.GitStatusParams) (protocol.
 			break
 		}
 		change.Added, change.Binary = countLines(filepath.Join(repo.root, change.Path))
+		changes[change.Path] = *change
 	}
+	if !staged || b.branch {
+		return status, nil
+	}
+
+	out, _, err = g.run(ctx, command{dir: repo.root}, diffArgs("--cached", "--raw", "--numstat", "-z", b.tree, "--")...)
+	if err != nil {
+		return status, err
+	}
+	inIndex := readChanges(split(out))
+	out, _, err = g.run(ctx, command{dir: repo.root}, diffArgs("--raw", "--numstat", "-z", "--")...)
+	if err != nil {
+		return status, err
+	}
+	inTree := readChanges(split(out))
+	for path := range conflicted {
+		delete(inIndex, path)
+		inTree[path] = changes[path]
+	}
+	for _, path := range untracked {
+		name := strings.TrimSuffix(path, "/")
+		inTree[name] = changes[name]
+	}
+	first, second := listChanges(inIndex), listChanges(inTree)
+	status.Staged, status.Unstaged = &first, &second
 	return status, nil
 }
 
+// listChanges sorts changes by path, and names only so many of them.
+func listChanges(changes map[string]protocol.GitChange) protocol.GitChangeList {
+	list := make([]protocol.GitChange, 0, len(changes))
+	for _, change := range changes {
+		list = append(list, change)
+	}
+	slices.SortFunc(list, func(a, b protocol.GitChange) int { return strings.Compare(a.Path, b.Path) })
+	return protocol.GitChangeList{Changes: list[:min(len(list), maxChanges)], Total: len(list)}
+}
+
 // readStatus takes the branch from the fields of git status, and returns the
-// untracked and conflicted paths. Untracked repositories end with a slash.
-func readStatus(status *protocol.GitStatus, fields []string) (untracked []string, conflicted map[string]bool) {
+// untracked and conflicted paths, and whether anything is staged. Untracked
+// repositories end with a slash.
+func readStatus(status *protocol.GitStatus, fields []string) (untracked []string, conflicted map[string]bool, staged bool) {
 	conflicted = map[string]bool{}
 	for _, field := range fields {
 		kind, rest, _ := strings.Cut(field, " ")
@@ -204,6 +236,9 @@ func readStatus(status *protocol.GitStatus, fields []string) (untracked []string
 				status.Ahead, _ = strconv.Atoi(strings.TrimPrefix(ahead, "+"))
 				status.Behind, _ = strconv.Atoi(strings.TrimPrefix(behind, "-"))
 			}
+		case "1":
+			// 1 <XY> …; there are no renames.
+			staged = staged || !strings.HasPrefix(rest, ".")
 		case "?":
 			untracked = append(untracked, rest)
 		case "u":
@@ -213,7 +248,7 @@ func readStatus(status *protocol.GitStatus, fields []string) (untracked []string
 			}
 		}
 	}
-	return untracked, conflicted
+	return untracked, conflicted, staged
 }
 
 // readChanges reads the fields of git diff --raw --numstat -z.
@@ -339,13 +374,25 @@ func (g *Git) Diff(ctx context.Context, p protocol.GitDiffParams) (protocol.GitD
 		diff.DefaultBranch = b.defaultBranch
 	}
 
-	untracked, err := g.lists(ctx, repo, "--others", path)
-	if err != nil {
-		return diff, err
+	// against is what the file is compared with, and which side of it: the index or the working tree.
+	against, staged := []string{b.tree}, false
+	if !b.branch {
+		switch p.Part {
+		case protocol.GitPartStaged:
+			against, staged = []string{"--cached", b.tree}, true
+		case protocol.GitPartUnstaged:
+			against = nil
+		}
+	}
+	untracked := false
+	if !staged {
+		if untracked, err = g.lists(ctx, repo, "--others", path); err != nil {
+			return diff, err
+		}
 	}
 	args := diffArgs("--no-index", "--", os.DevNull, path)
 	if !untracked {
-		if info, err := os.Stat(filepath.Join(repo.root, path)); err == nil && info.IsDir() {
+		if info, err := os.Stat(filepath.Join(repo.root, path)); !staged && err == nil && info.IsDir() {
 			if submodule, err := g.lists(ctx, repo, "--cached", path); err != nil {
 				return diff, err
 			} else if !submodule {
@@ -357,7 +404,8 @@ func (g *Git) Diff(ctx context.Context, p protocol.GitDiffParams) (protocol.GitD
 			}
 		}
 		// Only with both paths does git see that a file was renamed.
-		out, _, err := g.run(ctx, command{dir: repo.root}, diffArgs("--name-status", "-z", "--diff-filter=R", b.tree, "--")...)
+		out, _, err := g.run(ctx, command{dir: repo.root},
+			diffArgs(slices.Concat([]string{"--name-status", "-z", "--diff-filter=R"}, against, []string{"--"})...)...)
 		if err != nil {
 			return diff, err
 		}
@@ -366,7 +414,7 @@ func (g *Git) Diff(ctx context.Context, p protocol.GitDiffParams) (protocol.GitD
 				diff.OldPath = renames[1]
 			}
 		}
-		args = diffArgs(b.tree, "--", path)
+		args = diffArgs(slices.Concat(against, []string{"--", path})...)
 		if diff.OldPath != "" {
 			args = append(args, diff.OldPath)
 		}

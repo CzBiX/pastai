@@ -1,4 +1,5 @@
 import { insidePath, joinPath, relativePath } from "../lib/path";
+import type { GitPart } from "../protocol.gen";
 
 /** What all tabs have. */
 interface AnyTab {
@@ -22,6 +23,8 @@ export interface FileTab extends AnyTab {
   /** Relative to the workspace, or absolute when it is not in there. */
   path: string;
   view?: FileView;
+  /** The changes its diff is limited to. */
+  part?: GitPart;
 }
 
 export interface TerminalTab extends AnyTab {

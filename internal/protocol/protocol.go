@@ -1201,6 +1201,23 @@ type GitStatusParams struct {
 	Base GitBase `json:"base,omitempty"`
 }
 
+// GitPart is one side of the uncommitted changes.
+type GitPart string
+
+const (
+	GitPartStaged   GitPart = "staged"
+	GitPartUnstaged GitPart = "unstaged"
+)
+
+// GitPathsParams names changes to stage, unstage or discard. A path that has
+// no such change any more is left alone.
+type GitPathsParams struct {
+	Cwd string `json:"cwd"`
+	// Paths are relative to the root of the repository. None stages everything
+	// but conflicts, or unstages everything; discarding needs them.
+	Paths []string `json:"paths,omitempty"`
+}
+
 type GitRefsParams struct {
 	Cwd string `json:"cwd"`
 }
@@ -1249,6 +1266,12 @@ type GitChange struct {
 	Repository bool `json:"repository,omitempty"`
 }
 
+type GitChangeList struct {
+	Changes []GitChange `json:"changes"`
+	// Total counts the changes, also those left out of Changes.
+	Total int `json:"total"`
+}
+
 // GitStatus describes the whole repository, also when the directory is only a part of it.
 type GitStatus struct {
 	// Repository is false outside of one; nothing else is set then.
@@ -1270,6 +1293,10 @@ type GitStatus struct {
 	Changes       []GitChange `json:"changes"`
 	// Total counts the changes, also those left out of Changes.
 	Total int `json:"total"`
+	// Staged and Unstaged divide the uncommitted changes; a file can be in both.
+	// They are only set when something is staged and Base is the head.
+	Staged   *GitChangeList `json:"staged,omitempty"`
+	Unstaged *GitChangeList `json:"unstaged,omitempty"`
 }
 
 // GitDiffParams names a file as FileParams does. Its repository can be another one than that of Cwd.
@@ -1277,6 +1304,8 @@ type GitDiffParams struct {
 	Cwd  string  `json:"cwd"`
 	Path string  `json:"path"`
 	Base GitBase `json:"base,omitempty"`
+	// Part leaves out the other uncommitted changes; it does nothing with GitBaseBranch.
+	Part GitPart `json:"part,omitempty"`
 }
 
 type GitDiff struct {
