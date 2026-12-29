@@ -211,12 +211,12 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			return nil, s.Delete(ctx)
 		})
 	case "session.fork":
-		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+		handle(c, frame, func(p protocol.ForkParams) (any, error) {
 			s, err := h.Session(p.SessionID)
 			if err != nil {
 				return nil, err
 			}
-			return s.Fork(ctx)
+			return s.Fork(ctx, p.ItemID)
 		})
 	case "session.rewind":
 		handle(c, frame, func(p protocol.ItemParams) (any, error) {

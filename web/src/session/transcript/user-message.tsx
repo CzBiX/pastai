@@ -54,9 +54,8 @@ export function UserMessage(props: { row: Row }) {
 
 /** Goes back to before a message, which returns to the composer; what followed it stays as a branch. */
 function Restart(props: { item: Item }) {
-  const { session, busy } = useContext(TranscriptContext);
+  const { session, locked } = useContext(TranscriptContext);
   const [rewinding, setRewinding] = createSignal(false);
-  const state = () => session.data.state;
   const restart = async (button: HTMLElement) => {
     // The button leaves the page with its message.
     const composer = button.closest("[data-session]")?.querySelector<HTMLElement>("[data-composer]");
@@ -69,13 +68,7 @@ function Restart(props: { item: Item }) {
     <IconButton
       icon="icon-[carbon--restart]"
       label="Restart from here"
-      disabled={
-        rewinding() ||
-        busy() ||
-        session.sending() !== undefined ||
-        state().status === "starting" ||
-        state().heldElsewhere === true
-      }
+      disabled={rewinding() || locked()}
       onClick={event => void restart(event.currentTarget)}
     />
   );

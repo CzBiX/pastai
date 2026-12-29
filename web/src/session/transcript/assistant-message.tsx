@@ -1,5 +1,7 @@
-import { createMemo, For, Match, Show, Switch, useContext } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
 import type { Item } from "../../protocol.gen";
+import { IconButton } from "../../ui/button";
+import { fork } from "../composer/actions";
 import { BranchSwitches } from "./branch-switch";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
@@ -42,6 +44,7 @@ export function AssistantMessage(props: { row: Row }) {
                 <CopyButton label="Copy reply" class="-ml-1.5 touch:-ml-3.5" text={() => blockText(answer())} />
               )}
             </Show>
+            <Fork item={props.row.item!} class={props.row.answer ? undefined : "-ml-1.5 touch:-ml-3.5"} />
             <time class="pr-1" title={fullTime(props.row.item!.time)}>
               {shortTime(props.row.item!.time)}
             </time>
@@ -50,6 +53,26 @@ export function AssistantMessage(props: { row: Row }) {
         </div>
       </Show>
     </div>
+  );
+}
+
+/** Copies the session up to the end of this turn into a new one. */
+function Fork(props: { item: Item; class?: string }) {
+  const { session, locked } = useContext(TranscriptContext);
+  const [forking, setForking] = createSignal(false);
+  const start = async () => {
+    setForking(true);
+    await fork(session.host, session.id, props.item.id);
+    setForking(false);
+  };
+  return (
+    <IconButton
+      icon="icon-[carbon--fork]"
+      label="Fork from here"
+      class={props.class}
+      disabled={forking() || locked()}
+      onClick={() => void start()}
+    />
   );
 }
 

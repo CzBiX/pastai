@@ -720,6 +720,64 @@ func TestForkMovesToNewSession(t *testing.T) {
 	}
 }
 
+// A fork at a reply ends with it, tool results included.
+func TestForkAtReply(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	say := func(text string) {
+		t.Helper()
+		c.prompt(id, text)
+		c.waitText(protocol.ItemKindAssistant, "echo: "+text)
+		c.waitStatus(protocol.SessionStatusIdle)
+	}
+	say("first")
+	say("second")
+	items := c.subscribe(id, nil).Page.Items
+
+	question := protocol.ForkParams{SessionID: id, ItemID: items[2].ID}
+	if err := c.call("session.fork", question, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
+		t.Fatalf("at a user message: %v", err)
+	}
+	c.prompt(id, "slow: 40")
+	c.waitStatus(protocol.SessionStatusWorking)
+	at := protocol.ForkParams{SessionID: id, ItemID: items[1].ID}
+	if err := c.call("session.fork", at, nil); err == nil || err.Code != protocol.ErrorCodeSessionBusy {
+		t.Fatalf("while busy: %v", err)
+	}
+	c.waitStatus(protocol.SessionStatusIdle)
+
+	// omp starts for it.
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	var fork protocol.ForkResult
+	c.must("session.fork", at, &fork)
+	if fork.SessionID == "" || fork.SessionID == id {
+		t.Fatalf("fork: %+v", fork)
+	}
+	if left := c.subscribe(fork.SessionID, nil).Page.Items; len(left) != 2 || left[1].Blocks[0].Text != "echo: first" {
+		t.Errorf("fork: %s", mustJSON(t, left))
+	}
+	if left := c.subscribe(id, nil).Page.Items; len(left) != 6 {
+		t.Errorf("original after fork: %d items", len(left))
+	}
+	id = fork.SessionID
+	say("other")
+
+	// A reply that calls a tool keeps the result.
+	c.prompt(id, "bash: echo kept")
+	c.waitText(protocol.ItemKindToolResult, "kept")
+	c.waitStatus(protocol.SessionStatusIdle)
+	items = c.subscribe(id, nil).Page.Items
+	result := slices.IndexFunc(items, func(item protocol.Item) bool { return item.Kind == protocol.ItemKindToolResult })
+	c.must("session.fork", protocol.ForkParams{SessionID: id, ItemID: items[result-1].ID}, &fork)
+	if left := c.subscribe(fork.SessionID, nil).Page.Items; len(left) != result+1 {
+		t.Errorf("fork at a tool call: %s", mustJSON(t, left))
+	}
+}
+
 func TestDelete(t *testing.T) {
 	h := newHost(t, "")
 	c := h.pair()

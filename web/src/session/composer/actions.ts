@@ -1,7 +1,14 @@
 import { createSignal } from "solid-js";
-import type { AbortResult, DequeueResult, QueueParams, RestoredImage, RestoredMessage } from "../../protocol.gen";
+import type {
+  AbortResult,
+  DequeueResult,
+  ForkResult,
+  QueueParams,
+  RestoredImage,
+  RestoredMessage,
+} from "../../protocol.gen";
 import { keepSession, openSession, tabOf } from "../../state/app";
-import type { Attachment, Session } from "../../state/host";
+import type { Attachment, Host, Session } from "../../state/host";
 import { attempt, showToast } from "../../state/toast";
 
 function toAttachment({ mime, data }: RestoredImage): Attachment {
@@ -24,6 +31,16 @@ export async function rewind(session: Session, itemId: string): Promise<boolean>
   for (const { url } of session.attachments()) URL.revokeObjectURL(url);
   session.setDraft(message.text);
   session.setAttachments((message.images ?? []).map(toAttachment));
+  return true;
+}
+
+/** Copies a session, up to a reply if one is given, and opens the copy; false when that failed. */
+export async function fork(host: Host, sessionId: string, itemId?: string): Promise<boolean> {
+  showToast("info", "Forking session…");
+  const copy = await attempt(host.request<ForkResult>("session.fork", { sessionId, itemId }));
+  if (!copy) return false;
+  openSession(host.id, copy.sessionId);
+  keepSession({ hostId: host.id, sessionId: copy.sessionId });
   return true;
 }
 

@@ -1,5 +1,5 @@
-import type { ForkResult } from "../protocol.gen";
-import { isShown, keepSession, layout, openSession } from "../state/app";
+import { fork } from "../session/composer/actions";
+import { isShown, keepSession, layout } from "../state/app";
 import type { Host } from "../state/host";
 import { findTab, type Tab } from "../state/layout";
 import { isBusy } from "../state/session-data";
@@ -47,12 +47,7 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
       description: busy ? "Available when the session is idle" : undefined,
       disabled: busy,
       onSelect: async () => {
-        showToast("info", "Forking session…");
-        const fork = await attempt(host.request<ForkResult>("session.fork", { sessionId }));
-        if (!fork) return;
-        openSession(host.id, fork.sessionId);
-        keepSession({ hostId: host.id, sessionId: fork.sessionId });
-        setDrawerOpen(false);
+        if (await fork(host, sessionId)) setDrawerOpen(false);
       },
     },
     ...(summary?.unread

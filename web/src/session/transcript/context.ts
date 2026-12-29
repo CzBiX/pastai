@@ -7,6 +7,8 @@ export interface TranscriptState {
   session: Session;
   /** The agent works or waits for an answer. */
   busy: () => boolean;
+  /** The session cannot go back or be copied now. */
+  locked: () => boolean;
   /** What there is to show of the message being streamed. */
   liveBlocks: () => readonly Block[];
   /** The newest tool call, which is open until someone toggles it, or the next call or a message follows. */

@@ -751,6 +751,12 @@ type RenameParams struct {
 	Title string `json:"title"`
 }
 
+type ForkParams struct {
+	SessionID string `json:"sessionId"`
+	// ItemID is the reply the copy ends with; empty copies the whole session.
+	ItemID string `json:"itemId,omitempty"`
+}
+
 type ForkResult struct {
 	SessionID string `json:"sessionId"`
 }

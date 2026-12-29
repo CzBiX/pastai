@@ -150,6 +150,11 @@ function SessionTranscript(props: { session: Session }) {
   const state: TranscriptState = {
     session,
     busy,
+    locked: () =>
+      busy() ||
+      session.sending() !== undefined ||
+      data.state.status === "starting" ||
+      data.state.heldElsewhere === true,
     liveBlocks,
     latestCall,
     isOpen: (key, initial = false) => opened[key] ?? initial,

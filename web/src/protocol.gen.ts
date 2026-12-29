@@ -877,6 +877,13 @@ export interface RenameParams {
    */
   title: string;
 }
+export interface ForkParams {
+  sessionId: string;
+  /**
+   * ItemID is the reply the copy ends with; empty copies the whole session.
+   */
+  itemId?: string;
+}
 export interface ForkResult {
   sessionId: string;
 }

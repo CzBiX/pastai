@@ -793,7 +793,7 @@ var ownCommands = map[string]func(context.Context, *Session, *proc) (protocol.Pr
 		return protocol.PromptResult{Local: true}, rpcError(err)
 	},
 	"fork": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
-		fork, err := s.Fork(ctx)
+		fork, err := s.Fork(ctx, "")
 		return protocol.PromptResult{Local: true, SessionID: fork.SessionID}, err
 	},
 	"delete": deleteAndContinue,
@@ -1179,14 +1179,25 @@ func (s *Session) Rename(ctx context.Context, title string) error {
 	return rpcError(p.generateTitle(ctx, true))
 }
 
-// Fork copies the session and moves the process to the copy.
-func (s *Session) Fork(ctx context.Context) (protocol.ForkResult, error) {
+// Fork copies the session, up to a reply if itemID names one, and moves the
+// process to the copy.
+func (s *Session) Fork(ctx context.Context, itemID string) (protocol.ForkResult, error) {
 	p, err := s.ensure(ctx)
 	if err != nil {
 		return protocol.ForkResult{}, err
 	}
+	var command omprpc.ForkCommand
+	if itemID != "" {
+		s.mu.Lock()
+		item := s.tr.Item(itemID)
+		s.mu.Unlock()
+		if item == nil || item.Kind != protocol.ItemKindAssistant {
+			return protocol.ForkResult{}, &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Message not found"}
+		}
+		command.EntryID = &itemID
+	}
 	id, err := p.switching(ctx, func() error {
-		_, err := p.client.Fork(ctx, omprpc.ForkCommand{})
+		_, err := p.client.Fork(ctx, command)
 		return rpcError(err)
 	})
 	return protocol.ForkResult{SessionID: id}, err
