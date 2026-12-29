@@ -419,21 +419,23 @@ export interface SessionUsage {
    */
   cacheHit?: number /* float64 */;
 }
-export interface LimitsParams {
-  /**
-   * Provider is a model's provider, e.g. "anthropic".
-   */
-  provider: string;
-}
 /**
  * AccountLimits are the usage limits of one account at a provider.
  */
 export interface AccountLimits {
+  /**
+   * Provider is a model's provider, e.g. "anthropic".
+   */
+  provider: string;
   name?: string;
   limits: UsageLimit[];
 }
 export interface UsageLimit {
   label: string;
+  /**
+   * Window is omp's id of the period the limit is for, e.g. "5h" or "monthly".
+   */
+  window?: string;
   /**
    * Used is a share: 1 is all of the limit.
    */

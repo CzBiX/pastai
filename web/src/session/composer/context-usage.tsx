@@ -1,15 +1,14 @@
 import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show } from "solid-js";
-import type { AccountLimits, LimitsResult, SessionUsage } from "../../protocol.gen";
-import { timeUntil } from "../../shell/text";
-import type { Host, Session } from "../../state/host";
+import { createSignal, For, Show } from "solid-js";
+import type { SessionUsage } from "../../protocol.gen";
+import { ProviderLimits } from "../../shell/account-usage";
+import type { Session } from "../../state/host";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/spinner";
+import { levelColor, Meter, share } from "../../ui/meter";
 
 const number = new Intl.NumberFormat();
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
-const share = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
 const preciseShare = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 export const dollars = (value: number) =>
   value.toLocaleString(undefined, {
@@ -19,9 +18,6 @@ export const dollars = (value: number) =>
     // A cheap session would show as $0.00.
     maximumFractionDigits: value < 0.1 ? 4 : 2,
   });
-
-/** Color of a gauge by how much of it is used (0 to 1). */
-const levelColor = (used: number, calm: string) => (used >= 0.95 ? "text-danger" : used >= 0.8 ? "text-warning" : calm);
 
 /** How full the model's context is: a ring; behind it the session's usage, the account's limits and compaction. */
 export function ContextUsage(props: {
@@ -87,7 +83,7 @@ export function ContextUsage(props: {
               </Show>
             </div>
             <Show when={used() !== undefined}>
-              <Bar used={used()!} />
+              <Meter used={used()!} class="mt-1.5 block" />
             </Show>
             <p class="mt-1 text-xs text-muted tabular-nums">
               {number.format(tokens())}
@@ -96,7 +92,7 @@ export function ContextUsage(props: {
           </section>
           <Show when={state().usage}>{usage => <Spent usage={usage()} />}</Show>
           <Show when={state().model?.provider}>
-            {provider => <Limits host={props.session.host} provider={provider()} />}
+            {provider => <ProviderLimits host={props.session.host} provider={provider()} />}
           </Show>
           <Button
             class="w-full"
@@ -111,17 +107,6 @@ export function ContextUsage(props: {
         </Popover.Content>
       </Popover.Portal>
     </Popover>
-  );
-}
-
-function Bar(props: { used: number }) {
-  return (
-    <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-control-strong" aria-hidden="true">
-      <div
-        class={["h-full rounded-full bg-current", levelColor(props.used, "text-accent-text")]}
-        style={{ width: `${Math.min(1, props.used) * 100}%` }}
-      />
-    </div>
   );
 }
 
@@ -156,71 +141,5 @@ function Spent(props: { usage: SessionUsage }) {
         </For>
       </dl>
     </section>
-  );
-}
-
-/** The last answers, shown while a new one is on its way: it takes seconds. */
-const knownLimits = new Map<string, AccountLimits[]>();
-
-/** The usage limits of the model's provider; nothing when it has none. */
-function Limits(props: { host: Host; provider: string }) {
-  const [accounts, setAccounts] = createSignal<AccountLimits[]>();
-  const [failed, setFailed] = createSignal(false);
-  createEffect(
-    () => [props.host, props.provider] as const,
-    ([host, provider]) => {
-      const key = `${host.id}:${provider}`;
-      let current = true;
-      setFailed(false);
-      setAccounts(knownLimits.get(key));
-      host.request<LimitsResult>("usage.limits", { provider }).then(
-        result => {
-          knownLimits.set(key, result.accounts);
-          if (current) setAccounts(result.accounts);
-        },
-        () => current && setFailed(true),
-      );
-      return () => {
-        current = false;
-      };
-    },
-  );
-  return (
-    <Show when={accounts()?.length !== 0}>
-      <section class="border-t border-line pt-3">
-        <h3 class="flex items-center gap-2 font-medium">
-          Account limits
-          <Show when={!accounts() && !failed()}>
-            <Spinner class="text-muted" />
-          </Show>
-        </h3>
-        <Show when={failed() && !accounts()}>
-          <p class="mt-1 text-xs text-muted">Could not be loaded</p>
-        </Show>
-        <For each={accounts() ?? []} keyed={false}>
-          {account => (
-            <div class="mt-1 text-xs tabular-nums">
-              <Show when={accounts()!.length > 1 && account().name}>
-                <p class="truncate text-muted">{account().name}</p>
-              </Show>
-              <For each={account().limits} keyed={false}>
-                {limit => (
-                  <div class="mt-1.5">
-                    <div class="flex justify-between gap-2">
-                      <span class="min-w-0 truncate">{limit().label}</span>
-                      <span class="shrink-0 text-muted">
-                        <span class={levelColor(limit().used, "text-fg")}>{share.format(limit().used)}</span>
-                        <Show when={limit().resetsAt}>{at => <> · resets {timeUntil(at())}</>}</Show>
-                      </span>
-                    </div>
-                    <Bar used={limit().used} />
-                  </div>
-                )}
-              </For>
-            </div>
-          )}
-        </For>
-      </section>
-    </Show>
   );
 }

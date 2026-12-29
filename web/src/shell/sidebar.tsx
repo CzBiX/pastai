@@ -3,6 +3,7 @@ import type { SessionSummary } from "../protocol.gen";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
+import { UsageSummary } from "./account-usage";
 import { setDialog } from "./dialog-state";
 import { groupSessions, listSessions, sortSessions } from "./session-groups";
 import { SessionList } from "./session-row";
@@ -90,21 +91,24 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
           </Show>
         </Show>
       </div>
-      <div class="flex shrink-0 items-center gap-1 border-t border-line p-2">
-        <button
-          type="button"
-          class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-control touch:h-11"
-          onClick={() => setDialog({ kind: "settings", host: props.host })}
-        >
-          <span class="icon-[carbon--settings] size-4 shrink-0 text-muted" aria-hidden="true" />
-          <span class="shrink-0">Settings</span>
-          <span class="min-w-0 flex-1 truncate text-right text-xs text-muted">{props.host.record.name}</span>
-        </button>
-        <IconButton
-          icon="icon-[carbon--folder-add]"
-          label="Add workspace"
-          onClick={() => setDialog({ kind: "workspace", host: props.host })}
-        />
+      <div class="shrink-0 border-t border-line p-2">
+        <UsageSummary host={props.host} />
+        <div class="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-control touch:h-11"
+            onClick={() => setDialog({ kind: "settings", host: props.host })}
+          >
+            <span class="icon-[carbon--settings] size-4 shrink-0 text-muted" aria-hidden="true" />
+            <span class="shrink-0">Settings</span>
+            <span class="min-w-0 flex-1 truncate text-right text-xs text-muted">{props.host.record.name}</span>
+          </button>
+          <IconButton
+            icon="icon-[carbon--folder-add]"
+            label="Add workspace"
+            onClick={() => setDialog({ kind: "workspace", host: props.host })}
+          />
+        </div>
       </div>
     </nav>
   );

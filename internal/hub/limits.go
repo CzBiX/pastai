@@ -9,18 +9,15 @@ import (
 	"pastai/internal/protocol"
 )
 
-// Limits asks omp how much of a provider's usage limits its accounts used.
-func (h *Hub) Limits(ctx context.Context, provider string) (protocol.LimitsResult, error) {
-	if provider == "" {
-		return protocol.LimitsResult{}, badRequest("Provider missing")
-	}
+// Limits asks omp how much of their providers' usage limits its accounts used.
+func (h *Hub) Limits(ctx context.Context) (protocol.LimitsResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, h.cfg.Omp, "usage", "--json", "--provider="+provider)
+	cmd := exec.CommandContext(ctx, h.cfg.Omp, "usage", "--json")
 	cmd.Env = h.cfg.Env
 	out, err := cmd.Output()
 	if err != nil {
-		h.cfg.Log.Warn("read usage limits", "provider", provider, "err", err)
+		h.cfg.Log.Warn("read usage limits", "err", err)
 		return protocol.LimitsResult{}, &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "omp could not read the usage limits"}
 	}
 	return parseLimits(out)
@@ -31,9 +28,11 @@ func (h *Hub) Limits(ctx context.Context, provider string) (protocol.LimitsResul
 func parseLimits(data []byte) (protocol.LimitsResult, error) {
 	var report struct {
 		Reports []struct {
-			Limits []struct {
+			Provider string `json:"provider"`
+			Limits   []struct {
 				Label  string `json:"label"`
 				Window struct {
+					ID       string  `json:"id"`
 					ResetsAt float64 `json:"resetsAt"`
 				} `json:"window"`
 				Amount struct {
@@ -54,12 +53,12 @@ func parseLimits(data []byte) (protocol.LimitsResult, error) {
 	}
 	result := protocol.LimitsResult{Accounts: []protocol.AccountLimits{}}
 	for _, r := range report.Reports {
-		account := protocol.AccountLimits{Name: r.Metadata.Email}
+		account := protocol.AccountLimits{Provider: r.Provider, Name: r.Metadata.Email}
 		if account.Name == "" {
 			account.Name = r.Metadata.AccountID
 		}
 		for _, l := range r.Limits {
-			limit := protocol.UsageLimit{Label: l.Label, ResetsAt: int64(l.Window.ResetsAt)}
+			limit := protocol.UsageLimit{Label: l.Label, Window: l.Window.ID, ResetsAt: int64(l.Window.ResetsAt)}
 			switch a := l.Amount; {
 			case a.UsedFraction != nil:
 				limit.Used = *a.UsedFraction

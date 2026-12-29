@@ -368,19 +368,18 @@ type SessionUsage struct {
 	CacheHit float64 `json:"cacheHit,omitempty"`
 }
 
-type LimitsParams struct {
-	// Provider is a model's provider, e.g. "anthropic".
-	Provider string `json:"provider"`
-}
-
 // AccountLimits are the usage limits of one account at a provider.
 type AccountLimits struct {
-	Name   string       `json:"name,omitempty"`
-	Limits []UsageLimit `json:"limits"`
+	// Provider is a model's provider, e.g. "anthropic".
+	Provider string       `json:"provider"`
+	Name     string       `json:"name,omitempty"`
+	Limits   []UsageLimit `json:"limits"`
 }
 
 type UsageLimit struct {
 	Label string `json:"label"`
+	// Window is omp's id of the period the limit is for, e.g. "5h" or "monthly".
+	Window string `json:"window,omitempty"`
 	// Used is a share: 1 is all of the limit.
 	Used float64 `json:"used"`
 	// ResetsAt is 0 when unknown.

@@ -1,5 +1,6 @@
 import { createMemo, Match, Show, Switch } from "solid-js";
 import { Sheet } from "../ui/sheet";
+import { UsageDetails } from "./account-usage";
 import { DeleteForm } from "./delete-form";
 import { closeDialog, dialog, type DialogState } from "./dialog-state";
 import { AddWorkspaceForm, NewSessionForm } from "./directory-dialogs";
@@ -12,6 +13,7 @@ const TITLES: Record<DialogState["kind"], string> = {
   session: "New session",
   workspace: "Add workspace",
   settings: "Settings",
+  usage: "Usage",
 };
 
 export function Dialogs() {
@@ -40,6 +42,9 @@ export function Dialogs() {
             </Match>
             <Match when={state.kind === "settings"}>
               <Settings host={state.host} />
+            </Match>
+            <Match when={state.kind === "usage"}>
+              <UsageDetails host={state.host} />
             </Match>
           </Switch>
         )}

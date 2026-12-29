@@ -14,6 +14,7 @@ import type {
   SubscribeResult,
   Workspace,
 } from "../protocol.gen";
+import { AccountUsage } from "./account-usage";
 import { hasArrived, holdUnsent, loadUnsent, storeUnsent, type Unsent, whenAbandoned } from "./outbox";
 import {
   applyEvent,
@@ -48,6 +49,7 @@ export class Host {
   readonly record: HostRecord;
   readonly connection: Connection;
   readonly list: Store<HostList>;
+  readonly usage = new AccountUsage(() => this.request("usage.limits"));
   readonly #setList: (change: (list: HostList) => void) => void;
   readonly #sessions = new Map<string, Session>();
   /** Released while sending: dropped once that ended, unless opened again. */
