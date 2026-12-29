@@ -875,6 +875,130 @@ func TestDelete(t *testing.T) {
 	gone(id)
 }
 
+func TestBtw(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	turn := func(what string, match func(protocol.BtwTurn) bool) protocol.BtwTopic {
+		t.Helper()
+		return *c.wait(what, func(ev protocol.SessionEvent) bool {
+			return ev.Type == protocol.SessionEventTypeBtw && ev.Btw != nil && match(ev.Btw.Turns[len(ev.Btw.Turns)-1])
+		}).Btw
+	}
+	ended := func(status protocol.BtwStatus) protocol.BtwTopic {
+		t.Helper()
+		return turn("side answer "+string(status), func(turn protocol.BtwTurn) bool { return turn.Status == status })
+	}
+	fails := func(method string, params any, message string) {
+		t.Helper()
+		if err := c.call(method, params, nil); err == nil || !strings.Contains(err.Message, message) {
+			t.Errorf("%s: %v, want %q", method, err, message)
+		}
+	}
+	history := func() []protocol.BtwTopic {
+		t.Helper()
+		var result protocol.BtwHistoryResult
+		c.must("session.btw.history", protocol.SessionParams{SessionID: id}, &result)
+		return result.Topics
+	}
+
+	// Before the first message.
+	c.prompt(id, "/btw early")
+	early := ended(protocol.BtwStatusComplete)
+	if early.Turns[0].Answer != "echo: early" || early.Turns[0].Question != "early" {
+		t.Fatalf("answer: %+v", early)
+	}
+
+	// During a turn, which goes on. The question may start on a new line.
+	c.prompt(id, "slow: 60")
+	c.wait("streamed text", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeDelta })
+	c.prompt(id, "/btw\nslow: 10")
+	answer := ""
+	for answer == "" {
+		answer = c.wait("streamed answer", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeBtwDelta }).Text
+	}
+	snap := c.subscribe(id, nil)
+	if snap.Btw == nil || snap.Btw.Turns[0].Status != protocol.BtwStatusRunning || !strings.HasPrefix(snap.Btw.Turns[0].Answer, "word0") {
+		t.Errorf("snapshot during the answer: %+v", snap.Btw)
+	}
+	fails("session.prompt", protocol.PromptParams{SessionID: id, Text: "/btw second"}, "still running")
+	fails("session.btw.close", protocol.BtwParams{SessionID: id, TopicID: snap.Btw.ID}, "still running")
+	fails("session.btw.open", protocol.BtwParams{SessionID: id, TopicID: early.ID}, "still running")
+	topic := ended(protocol.BtwStatusComplete)
+	if !strings.HasSuffix(strings.TrimSpace(topic.Turns[0].Answer), "word9") {
+		t.Errorf("answer: %q", topic.Turns[0].Answer)
+	}
+	c.waitText(protocol.ItemKindAssistant, "word59")
+	c.waitStatus(protocol.SessionStatusIdle)
+
+	// A follow-up stays in the topic.
+	c.must("session.btw.ask", protocol.BtwAskParams{SessionID: id, TopicID: topic.ID, Question: "more"}, nil)
+	followed := ended(protocol.BtwStatusComplete)
+	if followed.ID != topic.ID || len(followed.Turns) != 2 || followed.Turns[1].Answer != "echo: more" {
+		t.Errorf("follow-up: %+v", followed)
+	}
+
+	c.prompt(id, "/btw slow: 500")
+	running := ended(protocol.BtwStatusRunning)
+	c.must("session.btw.cancel", protocol.BtwParams{SessionID: id, TopicID: running.ID}, nil)
+	ended(protocol.BtwStatusCancelled)
+	c.prompt(id, "/btw fail")
+	if failed := ended(protocol.BtwStatusError); failed.Turns[0].Error == "" {
+		t.Errorf("failed answer: %+v", failed)
+	}
+
+	// None of it is part of the conversation.
+	for _, item := range c.subscribe(id, nil).Page.Items {
+		if text := itemText(item); strings.Contains(text, "early") || strings.Contains(text, "more") {
+			t.Errorf("side question in the transcript: %s", text)
+		}
+	}
+
+	// The drafted message is sent once, and never as a command.
+	c.prompt(id, "/btw inject: /compact now")
+	drafted := ended(protocol.BtwStatusComplete)
+	if drafted.Turns[0].Inject != "/compact now" {
+		t.Fatalf("drafted message: %+v", drafted)
+	}
+	c.must("session.btw.send", protocol.BtwParams{SessionID: id, TopicID: drafted.ID}, nil)
+	turn("sent mark", func(turn protocol.BtwTurn) bool { return turn.Sent })
+	c.waitText(protocol.ItemKindAssistant, "echo: /compact now")
+	c.waitStatus(protocol.SessionStatusIdle)
+	fails("session.btw.send", protocol.BtwParams{SessionID: id, TopicID: drafted.ID}, "already sent")
+
+	c.must("session.btw.close", protocol.BtwParams{SessionID: id, TopicID: drafted.ID}, nil)
+	if snap := c.subscribe(id, nil); snap.Btw != nil {
+		t.Errorf("closed side question: %+v", snap.Btw)
+	}
+	fails("session.prompt", protocol.PromptParams{SessionID: id, Text: "/btw "}, "Type a question")
+
+	// One that is running when the process goes on in another session.
+	c.prompt(id, "/btw slow: 500")
+	c.wait("streamed answer", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeBtwDelta })
+	var fork protocol.ForkResult
+	c.must("session.fork", protocol.ForkParams{SessionID: id}, &fork)
+	if btw := c.subscribe(id, nil).Btw; btw == nil || btw.Turns[0].Status != protocol.BtwStatusInterrupted {
+		t.Errorf("left side question: %+v", btw)
+	}
+	if btw := c.subscribe(fork.SessionID, nil).Btw; btw != nil {
+		t.Errorf("side question of another session: %+v", btw)
+	}
+
+	// The history outlives the daemon.
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	topics := history()
+	if len(topics) != 6 || topics[5].ID != early.ID || topics[0].Turns[0].Status != protocol.BtwStatusCancelled {
+		t.Fatalf("history: %s", mustJSON(t, topics))
+	}
+	c.must("session.btw.open", protocol.BtwParams{SessionID: id, TopicID: topic.ID}, nil)
+	if btw := c.subscribe(id, nil).Btw; btw == nil || len(btw.Turns) != 2 {
+		t.Errorf("opened side question: %+v", btw)
+	}
+}
+
 // readUntilRunning keeps reading the session while its omp process starts.
 func (c *client) readUntilRunning(id string) {
 	c.t.Helper()

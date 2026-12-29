@@ -61,6 +61,20 @@ test("tool runs, requests and paging", () => {
   expect(data.hasMore).toBe(false);
 });
 
+test("a side question streams, survives a snapshot and is put away", () => {
+  const { data, send } = session();
+  const turn = (question: string, answer: string) => ({ question, answer, status: "running" as const, time: 1 });
+  send({ type: "btw_delta", text: "late" });
+  send({ type: "btw", btw: { id: "q", turns: [turn("one", "done"), turn("two", "")] } });
+  send({ type: "btw_delta", text: "a" });
+  send({ type: "btw_delta", text: "b" });
+  expect(data.btw?.turns.map(({ answer }) => answer)).toEqual(["done", "ab"]);
+  applySnapshot(data, { ...snapshot(20, []), btw: { id: "q", turns: [turn("one", "again")] } });
+  expect(data.btw?.turns[0]?.answer).toBe("again");
+  applyEvent(data, { sessionId: "s", seq: 21, type: "btw" });
+  expect(data.btw).toBeNull();
+});
+
 test("a turn ends when its session stops working and has something new", () => {
   const summary = (status: SessionStatus, unread = false, modifiedAt = 1) => ({ status, unread, modifiedAt });
   const working = summary("working");

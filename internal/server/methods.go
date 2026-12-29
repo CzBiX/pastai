@@ -114,6 +114,54 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return s.Abort(ctx)
 		})
+	case "session.btw.ask":
+		handle(c, frame, func(p protocol.BtwAskParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.AskBtw(ctx, p)
+		})
+	case "session.btw.cancel":
+		handle(c, frame, func(p protocol.BtwParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.CancelBtw(ctx, p.TopicID)
+		})
+	case "session.btw.history":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.BtwHistory(ctx)
+		})
+	case "session.btw.open":
+		handle(c, frame, func(p protocol.BtwParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.OpenBtw(ctx, p.TopicID)
+		})
+	case "session.btw.close":
+		handle(c, frame, func(p protocol.BtwParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.CloseBtw(p.TopicID)
+		})
+	case "session.btw.send":
+		handle(c, frame, func(p protocol.BtwParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.SendBtw(ctx, p.TopicID)
+		})
 	case "session.answer":
 		handle(c, frame, func(p protocol.AnswerParams) (any, error) {
 			s, err := h.Session(p.SessionID)

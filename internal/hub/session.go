@@ -82,8 +82,10 @@ type Session struct {
 	liveDone bool
 	tools    []*protocol.ToolRun
 	// shells is how far running bash calls are.
-	shells    map[string]omp.ShellRun
-	requests  []*protocol.Request
+	shells   map[string]omp.ShellRun
+	requests []*protocol.Request
+	// btw is the side question on screen; it outlives the process.
+	btw       *protocol.BtwTopic
 	sentState []byte
 	sentRate  float64
 	usedAt    time.Time
@@ -365,7 +367,7 @@ func (s *Session) draft() bool { return len(s.tr.Items()) == 0 }
 
 // settled reports whether the process runs and has nothing to do. Callers hold mu.
 func (s *Session) settled() bool {
-	return s.proc != nil && s.proc.settled && !s.working && len(s.requests) == 0
+	return s.proc != nil && s.proc.settled && !s.working && len(s.requests) == 0 && !s.btwRunning()
 }
 
 // Subscribe registers sub and passes reply the snapshot, or an empty result
@@ -399,7 +401,7 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	}
 	snap := &protocol.Snapshot{
 		Cursor: protocol.Cursor{Epoch: s.epoch, Seq: s.seq},
-		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(),
+		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(), Btw: s.btw,
 	}
 	for _, tool := range s.tools {
 		snap.Tools = append(snap.Tools, *tool)
@@ -713,6 +715,10 @@ func (s *Session) detach() {
 		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRequestDone, RequestID: request.ID})
 	}
 	s.requests = nil
+	if s.btwRunning() {
+		s.btwLast().Status = protocol.BtwStatusInterrupted
+		s.setBtw(s.btw)
+	}
 	// omp writes the file with the first message; without one this is a draft again.
 	if len(s.tr.Items()) == 0 {
 		if _, err := os.Stat(s.path); errors.Is(err, fs.ErrNotExist) {
@@ -739,6 +745,12 @@ func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []
 	if text == "/new" && len(images) == 0 {
 		id, err := s.next()
 		return protocol.PromptResult{Local: true, SessionID: id}, err
+	}
+	if question, ok := btwQuestion(text); ok {
+		if len(images) > 0 {
+			return none, badRequest("omp's RPC mode does not take images with /btw")
+		}
+		return protocol.PromptResult{Local: true}, s.AskBtw(ctx, protocol.BtwAskParams{Question: question})
 	}
 	pr, err := s.ensure(ctx)
 	if err != nil {
@@ -891,12 +903,13 @@ var ownCommandHelp = []protocol.SlashCommand{
 	{Name: "clear", Description: "Clear the context, keeping the transcript"},
 	{Name: "fork", Description: "Copy this session into a new one"},
 	{Name: "delete", Description: "Delete this session"},
+	{Name: "btw", Description: "Ask a side question, or browse this session's BTW history", Hint: "[question]"},
 }
 
 // tuiCommands exist only in omp's terminal UI; in RPC mode omp would pass them
 // to the model as text.
 var tuiCommands = []string{
-	"agents", "branch", "btw", "cleanse", "exit", "extensions", "hotkeys", "login", "logout", "omfg", "pause",
+	"agents", "branch", "cleanse", "exit", "extensions", "hotkeys", "login", "logout", "omfg", "pause",
 	"precise", "quit", "resume", "schedule", "secrets", "settings", "setup", "skills", "tan", "tree", "vibe",
 }
 

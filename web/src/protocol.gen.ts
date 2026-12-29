@@ -520,6 +520,49 @@ export interface Snapshot {
    * when unknown.
    */
   rate?: number /* float64 */;
+  /**
+   * Btw is the side question on screen.
+   */
+  btw?: BtwTopic;
+}
+export const BtwStatusRunning = "running";
+export const BtwStatusComplete = "complete";
+export const BtwStatusCancelled = "cancelled";
+export const BtwStatusError = "error";
+/**
+ * BtwStatusInterrupted: omp ended while it answered.
+ */
+export const BtwStatusInterrupted = "interrupted";
+export type BtwStatus = typeof BtwStatusRunning | typeof BtwStatusComplete | typeof BtwStatusCancelled | typeof BtwStatusError | typeof BtwStatusInterrupted;
+/**
+ * BtwTopic is a side question (/btw) and its follow-ups. It is no part of the
+ * conversation; omp keeps it beside the session file.
+ */
+export interface BtwTopic {
+  id: string;
+  /**
+   * Turns has at least one; only the last can be running.
+   */
+  turns: BtwTurn[];
+}
+export interface BtwTurn {
+  question: string;
+  /**
+   * Answer may hold an <inject> block: a message drafted for the conversation.
+   */
+  answer: string;
+  status: BtwStatus;
+  error?: string;
+  time: number /* int64 */;
+  /**
+   * Inject is the drafted message when it can be sent. It is known only for
+   * answers given since the daemon started.
+   */
+  inject?: string;
+  /**
+   * Sent: Inject was sent.
+   */
+  sent?: boolean;
 }
 export interface SubscribeParams {
   sessionId: string;
@@ -572,10 +615,18 @@ export const SessionEventTypeEditorText = "editor_text";
  */
 export const SessionEventTypeRate = "rate";
 /**
+ * SessionEventTypeBtw shows a side question, or (btw absent) puts it away.
+ */
+export const SessionEventTypeBtw = "btw";
+/**
+ * SessionEventTypeBtwDelta appends text to the last answer of the side question.
+ */
+export const SessionEventTypeBtwDelta = "btw_delta";
+/**
  * SessionEventTypeMoved: the conversation continues in another session.
  */
 export const SessionEventTypeMoved = "moved";
-export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeMoved;
+export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeBtw | typeof SessionEventTypeBtwDelta | typeof SessionEventTypeMoved;
 /**
  * SessionEvent is the data of the "session" event.
  */
@@ -595,6 +646,7 @@ export interface SessionEvent {
   request?: Request;
   requestId?: string;
   notice?: Notice;
+  btw?: BtwTopic;
   /**
    * NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
    */
@@ -730,6 +782,24 @@ export interface PromptResult {
    * SessionID is the session to go on in, when the command opened another one.
    */
   sessionId?: string;
+}
+export interface BtwAskParams {
+  sessionId: string;
+  /**
+   * TopicID continues a topic; empty starts a new one.
+   */
+  topicId?: string;
+  question: string;
+}
+export interface BtwParams {
+  sessionId: string;
+  topicId: string;
+}
+/**
+ * BtwHistoryResult holds the session's side questions, newest first.
+ */
+export interface BtwHistoryResult {
+  topics: BtwTopic[];
 }
 /**
  * AbortResult holds queued messages taken back by the interruption.

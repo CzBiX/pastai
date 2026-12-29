@@ -6,6 +6,8 @@ import { attempt, showToast } from "../state/toast";
 import { isTouch } from "../state/ui";
 import { Button, IconButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
+import { BtwCard, dismissBtw } from "./btw/card";
+import { BtwHistory } from "./btw/history";
 import { createStop, send as sendDraft } from "./composer/actions";
 import { addImages, Attachments, hasFiles, IMAGE_TYPES } from "./composer/attachments";
 import { CompletionList, createCompletion } from "./composer/completion";
@@ -45,6 +47,7 @@ function Editor(props: { session: Session }) {
   const completion = createCompletion(session);
   const ghost = createGhost(session, completion, () => input);
   const [picking, setPicking] = createSignal(false);
+  const [browsingBtw, setBrowsingBtw] = createSignal(false);
   const [dropping, setDropping] = createSignal(false);
   let input!: HTMLTextAreaElement;
   let files!: HTMLInputElement;
@@ -97,6 +100,11 @@ function Editor(props: { session: Session }) {
 
   const send = (followUp: boolean) => {
     if (!hasContent()) return;
+    if (props.session.draft().trim() === "/btw" && props.session.attachments().length === 0) {
+      props.session.setDraft("");
+      setBrowsingBtw(true);
+      return;
+    }
     const reason = blocked();
     if (reason) showToast("warning", reason);
     else void sendDraft(props.session, followUp && working());
@@ -109,9 +117,14 @@ function Editor(props: { session: Session }) {
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing || event.keyCode === 229 || completion.onKeyDown(event) || ghost.onKeyDown(event)) return;
-    if (event.key === "Escape" && working()) {
-      event.preventDefault();
-      void stop(props.session);
+    if (event.key === "Escape") {
+      // As in omp, a side question takes the key before the turn does.
+      if (dismissBtw(props.session)) {
+        event.preventDefault();
+      } else if (working()) {
+        event.preventDefault();
+        void stop(props.session);
+      }
     }
     if (event.key !== "Enter" || event.shiftKey) return;
     if (isTouch() && !event.altKey && !event.ctrlKey && !event.metaKey) return;
@@ -128,6 +141,9 @@ function Editor(props: { session: Session }) {
 
   return (
     <div class="flex min-h-0 flex-col gap-2">
+      <Show when={props.session.data.btw}>
+        {topic => <BtwCard session={props.session} topic={topic()} onHistory={() => setBrowsingBtw(true)} />}
+      </Show>
       <Show when={state().todo}>{phases => <TodoStrip phases={phases()} />}</Show>
       <QueueList session={props.session} onEdit={() => input.focus()} />
       <Show when={state().modelMissing}>
@@ -317,6 +333,7 @@ function Editor(props: { session: Session }) {
           </Show>
         </div>
       </div>
+      <BtwHistory session={props.session} open={browsingBtw()} onOpenChange={setBrowsingBtw} />
       <ModelPicker session={props.session} open={picking()} onOpenChange={setPicking} />
     </div>
   );

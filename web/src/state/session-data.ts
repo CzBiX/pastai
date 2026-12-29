@@ -1,4 +1,5 @@
 import type {
+  BtwTopic,
   Cursor,
   Item,
   Live,
@@ -25,6 +26,8 @@ export interface SessionData {
   requests: Request[];
   /** Tokens per second the model generates, or last did; 0 when unknown. */
   rate: number;
+  /** The side question on screen. */
+  btw: BtwTopic | null;
 }
 
 /** Whether a turn is going on, perhaps waiting for the user. */
@@ -58,6 +61,7 @@ export function emptySession(): SessionData {
     results: {},
     requests: [],
     rate: 0,
+    btw: null,
   };
 }
 
@@ -80,6 +84,7 @@ export function applySnapshot(data: SessionData, snapshot: Snapshot): void {
   data.tools = Object.fromEntries((snapshot.tools ?? []).map(tool => [tool.toolCallId, tool]));
   data.requests = snapshot.requests ?? [];
   data.rate = snapshot.rate ?? 0;
+  data.btw = snapshot.btw ?? null;
 }
 
 export function prependPage(data: SessionData, page: Page): void {
@@ -130,6 +135,14 @@ export function applyEvent(data: SessionData, event: SessionEvent): boolean {
     case "rate":
       data.rate = event.rate ?? 0;
       break;
+    case "btw":
+      data.btw = event.btw ?? null;
+      break;
+    case "btw_delta": {
+      const turn = data.btw?.turns.at(-1);
+      if (turn) turn.answer += event.text ?? "";
+      break;
+    }
     case "request":
       data.requests.push(event.request!);
       break;

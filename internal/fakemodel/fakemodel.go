@@ -12,6 +12,7 @@
 //	slow: <n>         stream n words, 50 ms apart
 //	think: <text>     stream the text as reasoning, then answer
 //	markdown          stream a sample of every markdown element
+//	inject: <text>    answer with an <inject> block, as /btw does for a request
 //	fail              answer with HTTP 400
 //	(prediction)      omp's request for the user's next message: Predictions
 //	anything else     "echo: <text>"
@@ -153,6 +154,10 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		if !pieces(r, sample, 8, 15*time.Millisecond, s.text) {
 			return
 		}
+	case strings.HasPrefix(text, "inject: "):
+		if !pieces(r, "Noted.\n<inject>"+strings.TrimPrefix(text, "inject: ")+"</inject>", 6, 30*time.Millisecond, s.text) {
+			return
+		}
 	case text == "fail":
 		http.Error(w, `{"error":{"message":"scripted failure"}}`, http.StatusBadRequest)
 		return
@@ -166,6 +171,11 @@ func serve(w http.ResponseWriter, r *http.Request) {
 // before the first user message.
 func prompt(m message) string {
 	text := m.text()
+	if _, btw, ok := strings.Cut(text, "<btw>\n"); ok {
+		_, question, _ := strings.Cut(btw, "\nQuestion:\n")
+		question, _, _ = strings.Cut(question, "\n</btw>")
+		return strings.TrimSpace(question)
+	}
 	if i := strings.LastIndex(text, "</system-reminder>"); i >= 0 {
 		text = text[i+len("</system-reminder>"):]
 	}

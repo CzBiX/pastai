@@ -443,6 +443,41 @@ type Snapshot struct {
 	// Rate is how many tokens per second the model generates, or last did; 0
 	// when unknown.
 	Rate float64 `json:"rate,omitempty"`
+	// Btw is the side question on screen.
+	Btw *BtwTopic `json:"btw,omitempty"`
+}
+
+type BtwStatus string
+
+const (
+	BtwStatusRunning   BtwStatus = "running"
+	BtwStatusComplete  BtwStatus = "complete"
+	BtwStatusCancelled BtwStatus = "cancelled"
+	BtwStatusError     BtwStatus = "error"
+	// BtwStatusInterrupted: omp ended while it answered.
+	BtwStatusInterrupted BtwStatus = "interrupted"
+)
+
+// BtwTopic is a side question (/btw) and its follow-ups. It is no part of the
+// conversation; omp keeps it beside the session file.
+type BtwTopic struct {
+	ID string `json:"id"`
+	// Turns has at least one; only the last can be running.
+	Turns []BtwTurn `json:"turns"`
+}
+
+type BtwTurn struct {
+	Question string `json:"question"`
+	// Answer may hold an <inject> block: a message drafted for the conversation.
+	Answer string    `json:"answer"`
+	Status BtwStatus `json:"status"`
+	Error  string    `json:"error,omitempty"`
+	Time   int64     `json:"time"`
+	// Inject is the drafted message when it can be sent. It is known only for
+	// answers given since the daemon started.
+	Inject string `json:"inject,omitempty"`
+	// Sent: Inject was sent.
+	Sent bool `json:"sent,omitempty"`
 }
 
 type SubscribeParams struct {
@@ -480,6 +515,10 @@ const (
 	SessionEventTypeEditorText SessionEventType = "editor_text"
 	// SessionEventTypeRate changes the generation speed; no rate when it is unknown.
 	SessionEventTypeRate SessionEventType = "rate"
+	// SessionEventTypeBtw shows a side question, or (btw absent) puts it away.
+	SessionEventTypeBtw SessionEventType = "btw"
+	// SessionEventTypeBtwDelta appends text to the last answer of the side question.
+	SessionEventTypeBtwDelta SessionEventType = "btw_delta"
 	// SessionEventTypeMoved: the conversation continues in another session.
 	SessionEventTypeMoved SessionEventType = "moved"
 )
@@ -502,6 +541,7 @@ type SessionEvent struct {
 	Request   *Request      `json:"request,omitempty"`
 	RequestID string        `json:"requestId,omitempty"`
 	Notice    *Notice       `json:"notice,omitempty"`
+	Btw       *BtwTopic     `json:"btw,omitempty"`
 	// NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
 	NewSessionID string     `json:"newSessionId,omitempty"`
 	Reason       MoveReason `json:"reason,omitempty"`
@@ -614,6 +654,23 @@ type PromptResult struct {
 	Local bool `json:"local,omitempty"`
 	// SessionID is the session to go on in, when the command opened another one.
 	SessionID string `json:"sessionId,omitempty"`
+}
+
+type BtwAskParams struct {
+	SessionID string `json:"sessionId"`
+	// TopicID continues a topic; empty starts a new one.
+	TopicID  string `json:"topicId,omitempty"`
+	Question string `json:"question"`
+}
+
+type BtwParams struct {
+	SessionID string `json:"sessionId"`
+	TopicID   string `json:"topicId"`
+}
+
+// BtwHistoryResult holds the session's side questions, newest first.
+type BtwHistoryResult struct {
+	Topics []BtwTopic `json:"topics"`
 }
 
 // AbortResult holds queued messages taken back by the interruption.

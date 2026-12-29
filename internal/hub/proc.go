@@ -44,6 +44,9 @@ type proc struct {
 	// delta is streamed text not published yet.
 	delta      strings.Builder
 	deltaIndex int
+	// btwDelta is text of the side question btwTopic not published yet.
+	btwDelta strings.Builder
+	btwTopic string
 	// titles: the thoughts being streamed are titles of what the model works on.
 	titles     bool
 	toolSentAt map[string]time.Time
@@ -274,18 +277,19 @@ func (p *proc) run() {
 				return
 			}
 			p.gate.Lock()
-			waiting, held := p.delta.Len() > 0, len(p.toolLate) > 0
+			waiting, held := p.streaming(), len(p.toolLate) > 0
 			p.handle(frame)
 			if !held && len(p.toolLate) > 0 {
 				late.Reset(toolInterval)
 			}
-			if !waiting && p.delta.Len() > 0 {
+			if !waiting && p.streaming() {
 				timer.Reset(deltaInterval)
 			}
 			p.gate.Unlock()
 		case <-timer.C:
 			p.gate.Lock()
 			p.flushDelta()
+			p.flushBtw()
 			p.gate.Unlock()
 		case <-late.C:
 			p.gate.Lock()
@@ -407,6 +411,9 @@ func (p *proc) failed(what string, err error) {
 	}
 }
 
+// streaming reports whether streamed text waits to be published.
+func (p *proc) streaming() bool { return p.delta.Len()+p.btwDelta.Len() > 0 }
+
 func (p *proc) flushDelta() {
 	if p.delta.Len() == 0 {
 		return
@@ -463,6 +470,11 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 	ctx := p.hub.ctx
 	if update, ok := frame.Value.(omprpc.MessageUpdateEvent); ok {
 		p.stream(update.AssistantMessageEvent.Value)
+		return
+	}
+	if delta, ok := frame.Value.(omprpc.BtwDeltaEvent); ok {
+		p.btwTopic = delta.RecordID
+		p.btwDelta.WriteString(delta.Delta)
 		return
 	}
 	p.flushDelta()
@@ -588,6 +600,8 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 			s.publishState()
 		}
 		s.mu.Unlock()
+	case omprpc.BtwRecordEvent:
+		p.btwRecord(v)
 	case omprpc.CommandOutputEvent:
 		if p.generating() && titleOutput(v.Text) {
 			p.titling.Store(0)
