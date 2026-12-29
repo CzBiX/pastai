@@ -69,7 +69,7 @@ just run        # real daemon on 127.0.0.1:7717 + Vite on localhost:5173: your o
 
 ## Working in a Checkout
 
-For any change beyond a small, local edit, prefer a separate `ovnfs` checkout over editing the main folder, and try to merge it back when done:
+Use a separate `ovnfs` checkout for development whenever possible; edit the main folder directly only for trivial, local changes. Try to merge the checkout back when done:
 
 ```sh
 cd "$(ovnfs new --rev HEAD --name <task>)"   # tracked files at HEAD, without the main folder's uncommitted edits
