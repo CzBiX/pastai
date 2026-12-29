@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
+import { shellDraft } from "../lib/shell";
 import { closeTab, layout, openTerminalUI, showTerminalUI, tabOf } from "../state/app";
 import type { Session } from "../state/host";
 import { tabKey, terminalTab } from "../state/layout";
@@ -78,6 +79,9 @@ function InTerminal(props: { session: Session; terminalId: string }) {
 
 const PICKER =
   "inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-control hover:text-fg touch:h-11";
+/** Beside the text of a command's output in the transcript, and the width of a character there. */
+const OUTPUT_SPACE = 64;
+const OUTPUT_CHARACTER = 7.25;
 const AUTOSIZES = CSS.supports("field-sizing", "content");
 
 function Editor(props: { session: Session }) {
@@ -96,6 +100,8 @@ function Editor(props: { session: Session }) {
 
   const working = createMemo(() => isBusy(state()));
   const hasContent = createMemo(() => props.session.draft().trim() !== "" || props.session.attachments().length > 0);
+  /** The draft is a command for the shell. */
+  const shell = createMemo(() => !!shellDraft(props.session.draft())?.command);
   /** Why nothing can be sent now. */
   const blocked = () => {
     if (props.session.host.connection.status() !== "online") return "Not connected to the host, cannot send";
@@ -174,7 +180,10 @@ function Editor(props: { session: Session }) {
     }
     const reason = blocked();
     if (reason) showToast("warning", reason);
-    else void sendDraft(props.session, followUp && working());
+    else {
+      const columns = shell() ? Math.floor((input.offsetWidth - OUTPUT_SPACE) / OUTPUT_CHARACTER) : undefined;
+      void sendDraft(props.session, followUp && working(), columns);
+    }
   };
   const sendByButton = (followUp: boolean) => {
     send(followUp);
@@ -191,6 +200,9 @@ function Editor(props: { session: Session }) {
       } else if (working()) {
         event.preventDefault();
         void stop(props.session);
+      } else if (props.session.data.shells.some(run => !run.endedAt)) {
+        event.preventDefault();
+        void attempt(props.session.call("shell.stop"));
       }
     }
     if (event.key !== "Enter" || event.shiftKey) return;
@@ -246,7 +258,11 @@ function Editor(props: { session: Session }) {
           props.session.attachments().length > 0
             ? "min-h-39 touch:min-h-43 [@media(max-height:480px)]:min-h-39"
             : "min-h-20 touch:min-h-24",
-          dropping() ? "border-accent-text" : "border-line focus-within:border-control-strong",
+          dropping()
+            ? "border-accent-text"
+            : shellDraft(props.session.draft())
+              ? "border-warning"
+              : "border-line focus-within:border-control-strong",
         ]}
         onDragOver={event => {
           if (!hasFiles(event)) return;
@@ -285,7 +301,7 @@ function Editor(props: { session: Session }) {
                   ? ""
                   : working()
                     ? "Steer the current turn"
-                    : "Message omp, @ files, / commands"
+                    : "Message omp, @ files, / commands, ! shell"
               }
               class="field-sizing-content min-h-9 touch:min-h-10 max-h-[min(35dvh,320px)] w-full resize-none overflow-y-auto bg-transparent px-3 pt-3 pb-1 text-base outline-none placeholder:text-muted"
               onInput={() => ghost.onInput()}
@@ -392,7 +408,7 @@ function Editor(props: { session: Session }) {
             />
           </Show>
           <Show when={working()}>
-            <Show when={hasContent()}>
+            <Show when={hasContent() && !shell()}>
               <Button
                 variant="ghost"
                 // As high as the icon buttons, or the toolbar grows once something is typed.
@@ -425,7 +441,7 @@ function Editor(props: { session: Session }) {
           >
             <IconButton
               icon="icon-[carbon--arrow-up]"
-              label={unsendable() ?? (working() ? "Steer now" : "Send")}
+              label={unsendable() ?? (shell() ? "Run command" : working() ? "Steer now" : "Send")}
               variant="primary"
               class="ml-1"
               disabled={!hasContent() || unsendable() !== undefined}

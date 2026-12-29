@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"pastai/internal/protocol"
 )
 
 // SessionVersion is the newest session file format this package reads.
@@ -224,15 +226,22 @@ func scanFile(path string, stat os.FileInfo) *Info {
 	// The first prompt can sit behind a large entry (memory recall), so read on
 	// until it and one reply were seen, as omp does.
 	_, _ = file.Seek(0, io.SeekStart)
+	command := ""
 	eachLine(file, func(line []byte) bool {
 		if info.Preview == "" {
 			info.Preview = firstPrompt(line)
+		}
+		if command == "" {
+			command = firstCommand(line)
 		}
 		if !info.replied && bytes.Contains(line, []byte(`"role":"assistant"`)) {
 			info.replied = true
 		}
 		return info.Preview == "" || !info.replied
 	})
+	if info.Preview == "" {
+		info.Preview = command
+	}
 	return info
 }
 
@@ -303,6 +312,22 @@ func firstPrompt(line []byte) string {
 		}
 	}
 	return ""
+}
+
+// firstCommand is a command the user ran with `!`, as it was typed.
+func firstCommand(line []byte) string {
+	if !bytes.Contains(line, []byte(`"role":"bashExecution"`)) {
+		return ""
+	}
+	item := parseEntry(line).item
+	if item == nil || item.Kind != protocol.ItemKindShell {
+		return ""
+	}
+	mark := "!"
+	if item.Excluded {
+		mark = "!!"
+	}
+	return clip(mark+CleanLine(item.Label), previewLen)
 }
 
 // lastMessage returns the last message entry in tail, which may start inside a line.

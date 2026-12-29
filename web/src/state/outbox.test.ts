@@ -29,6 +29,15 @@ test("a queued or shortened message has arrived", () => {
   expect(hasArrived(unsent, snapshot([user("b", "other"), user("c", "hello", 11)]))).toBe(true);
 });
 
+test("a shell command has arrived when it runs or ran", () => {
+  const command = { ...unsent, text: "!! ls -l" };
+  const ran: Item = { id: "c", kind: "shell", time: 0, label: "ls -l" };
+  expect(hasArrived(command, snapshot([user("b", "other")]))).toBe(false);
+  expect(hasArrived(command, snapshot([user("b", "other"), ran]))).toBe(true);
+  expect(hasArrived(command, { ...snapshot([]), shells: [{ id: "s", command: "ls -l", startedAt: 1 }] })).toBe(true);
+  expect(hasArrived({ ...unsent, text: "ls -l" }, snapshot([ran]))).toBe(false);
+});
+
 test("a message whose upload was cut off never arrived", () => {
   expect(hasArrived({ ...unsent, prompted: false }, snapshot([user("c", "hello world")]))).toBe(false);
 });

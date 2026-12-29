@@ -61,6 +61,22 @@ test("tool runs, requests and paging", () => {
   expect(data.hasMore).toBe(false);
 });
 
+test("a command of the user stays until the transcript has it", () => {
+  const { data, send } = session();
+  const shell = { id: "s1", command: "ls", startedAt: 1 };
+  send({ type: "shell", shell });
+  send({ type: "shell", shell: { ...shell, id: "s2" } });
+  send({ type: "shell", shell: { ...shell, output: "a", endedAt: 2 } });
+  expect(data.shells.map(({ id, output }) => [id, output])).toEqual([
+    ["s1", "a"],
+    ["s2", undefined],
+  ]);
+  send({ type: "shell_end", requestId: "s1" });
+  expect(data.shells.map(({ id }) => id)).toEqual(["s2"]);
+  applySnapshot(data, snapshot(20, []));
+  expect(data.shells).toEqual([]);
+});
+
 test("subagents and background tasks are updated in place", () => {
   const { data, send } = session();
   const agent = (id: string, status: Subagent["status"]): Subagent => ({ id, status, startedAt: 1 });

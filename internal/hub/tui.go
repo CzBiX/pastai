@@ -118,6 +118,8 @@ func (s *Session) unfinished() string {
 		return "A subagent is running"
 	case slices.ContainsFunc(p.jobs, func(job protocol.Job) bool { return job.Status == protocol.JobStatusRunning }):
 		return "A background task is running"
+	case len(s.userShells) > 0:
+		return "A command is running"
 	case !s.settled() || s.activity != "" || s.rpc.IsCompacting || len(s.rpc.QueuedMessages.Steering)+len(s.rpc.QueuedMessages.FollowUp) > 0:
 		return "The agent is working"
 	}

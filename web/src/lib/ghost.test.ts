@@ -24,6 +24,7 @@ test("only a word at the end of a line is completed", () => {
   expect(wordQuery("one two", 5)).toBeUndefined();
   expect(wordQuery("one ", 4)).toBeUndefined();
   expect(wordQuery("/mod", 4)).toBeUndefined();
+  expect(wordQuery("!gi", 3)).toBeUndefined();
 });
 
 test("the added space gives way to a space and to closing punctuation", () => {

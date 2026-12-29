@@ -251,6 +251,10 @@ type Item struct {
 	Label string `json:"label,omitempty"`
 	// ExitCode is set on shell items and bash results.
 	ExitCode *int `json:"exitCode,omitempty"`
+	// Cancelled: a shell item was stopped or ran out of time.
+	Cancelled bool `json:"cancelled,omitempty"`
+	// Excluded: the model does not see a shell item.
+	Excluded bool `json:"excluded,omitempty"`
 	// TokensBefore and TokensAfter describe a compaction.
 	TokensBefore int64 `json:"tokensBefore,omitempty"`
 	TokensAfter  int64 `json:"tokensAfter,omitempty"`
@@ -314,6 +318,21 @@ type ToolRun struct {
 	Text string `json:"text,omitempty"`
 	// Step grows when a bash command got further; session.command shows where it is.
 	Step int `json:"step,omitempty"`
+}
+
+// Shell is a command the user runs with `!`. It goes away when the transcript has it.
+type Shell struct {
+	ID      string `json:"id"`
+	Command string `json:"command"`
+	// Excluded: the model does not see it.
+	Excluded  bool  `json:"excluded,omitempty"`
+	StartedAt int64 `json:"startedAt"`
+	// EndedAt is set while it waits for the end of the turn, to be recorded.
+	EndedAt   int64 `json:"endedAt,omitempty"`
+	ExitCode  *int  `json:"exitCode,omitempty"`
+	Cancelled bool  `json:"cancelled,omitempty"`
+	// Output is the end of what it printed.
+	Output string `json:"output,omitempty"`
 }
 
 type SubagentStatus string
@@ -598,6 +617,7 @@ type Snapshot struct {
 	State    SessionState `json:"state"`
 	Live     *Live        `json:"live,omitempty"`
 	Tools    []ToolRun    `json:"tools,omitempty"`
+	Shells   []Shell      `json:"shells,omitempty"`
 	Requests []Request    `json:"requests,omitempty"`
 	// Agents are all subagents of the session, the first started first.
 	Agents []Subagent `json:"agents,omitempty"`
@@ -672,8 +692,11 @@ const (
 	SessionEventTypeDelta   SessionEventType = "delta"
 	SessionEventTypeTool    SessionEventType = "tool"
 	SessionEventTypeToolEnd SessionEventType = "tool_end"
-	SessionEventTypeState   SessionEventType = "state"
-	SessionEventTypeRequest SessionEventType = "request"
+	// SessionEventTypeShell adds or updates a command of the user, and shell_end drops the one named by requestId.
+	SessionEventTypeShell    SessionEventType = "shell"
+	SessionEventTypeShellEnd SessionEventType = "shell_end"
+	SessionEventTypeState    SessionEventType = "state"
+	SessionEventTypeRequest  SessionEventType = "request"
 	// SessionEventTypeRequestDone withdraws a request: it was answered or omp gave up on it.
 	SessionEventTypeRequestDone SessionEventType = "request_done"
 	SessionEventTypeNotice      SessionEventType = "notice"
@@ -709,6 +732,7 @@ type SessionEvent struct {
 	Block         *Block        `json:"block,omitempty"`
 	Text          string        `json:"text,omitempty"`
 	Tool          *ToolRun      `json:"tool,omitempty"`
+	Shell         *Shell        `json:"shell,omitempty"`
 	State         *SessionState `json:"state,omitempty"`
 	Request       *Request      `json:"request,omitempty"`
 	RequestID     string        `json:"requestId,omitempty"`
@@ -854,10 +878,12 @@ type PromptParams struct {
 	Uploads []uint32 `json:"uploads,omitempty"`
 	// FollowUp queues the message until the agent finishes instead of steering it.
 	FollowUp bool `json:"followUp,omitempty"`
+	// Columns is how wide the output of a shell command (`!`) can be.
+	Columns int `json:"columns,omitempty"`
 }
 
 type PromptResult struct {
-	// Local: a slash command completed without starting a turn.
+	// Local: a slash or shell command that starts no turn.
 	Local bool `json:"local,omitempty"`
 	// SessionID is the session to go on in, when the command opened another one.
 	SessionID string `json:"sessionId,omitempty"`

@@ -1,10 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { For, Match, Show, Switch, useContext } from "solid-js";
-import type { Item } from "../../protocol.gen";
+import { createMemo, For, Match, Show, Switch, useContext } from "solid-js";
+import type { Item, Shell as ShellRun } from "../../protocol.gen";
+import { Spinner } from "../../ui/spinner";
+import { StopButton } from "../work/stop-button";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
 import { Markdown } from "./markdown";
-import { Divider, isCut, Output, ShowAll, Toggle } from "./parts";
+import { Divider, Elapsed, isCut, Output, ShowAll, Toggle } from "./parts";
 import { blockText } from "./rows";
 import { plainText, tokens } from "./text";
 
@@ -52,31 +54,116 @@ export function Note(props: { item: Item }) {
 }
 
 function Shell(props: { item: Item }) {
+  return (
+    <ShellCard
+      id={props.item.id}
+      command={props.item.label ?? ""}
+      output={blockText(props.item)}
+      exitCode={props.item.exitCode}
+      cancelled={props.item.cancelled}
+      excluded={props.item.excluded}
+    >
+      <Show when={isCut(props.item)}>
+        <div class="flex px-3">
+          <ShowAll itemId={props.item.id} cut />
+        </div>
+      </Show>
+    </ShellCard>
+  );
+}
+
+/** A command of the user that runs, or waits for the end of the turn to be recorded. */
+export function RunningShell(props: { id: string }) {
+  const { session } = useContext(TranscriptContext);
+  // The row goes a moment after the command.
+  const run = createMemo<ShellRun | undefined>(
+    before => session.data.shells.find(({ id }) => id === props.id) ?? before,
+  );
+  return (
+    <Show when={run()}>
+      {shell => (
+        <ShellCard
+          id={`shell:${props.id}`}
+          command={shell().command}
+          output={shell().output ?? ""}
+          exitCode={shell().exitCode}
+          cancelled={shell().cancelled}
+          excluded={shell().excluded}
+          since={shell().endedAt ? undefined : shell().startedAt}
+          onStop={() => session.call("shell.stop")}
+        />
+      )}
+    </Show>
+  );
+}
+
+/** What the user ran with `!`. */
+function ShellCard(props: {
+  id: string;
+  command: string;
+  output: string;
+  exitCode?: number;
+  cancelled?: boolean;
+  excluded?: boolean;
+  /** Set while it runs. */
+  since?: number;
+  onStop?: () => Promise<unknown>;
+  children?: JSX.Element;
+}) {
   const transcript = useContext(TranscriptContext);
-  const open = () => transcript.isOpen(props.item.id, true);
-  const output = () => plainText(blockText(props.item)).trimEnd();
+  const open = () => transcript.isOpen(props.id, true);
+  const output = () => plainText(props.output).trimEnd();
   return (
     <div class="overflow-hidden rounded-lg border border-line bg-raised">
-      <Toggle id={props.item.id} initial class="min-h-9 w-full px-3">
-        <span class="icon-[carbon--terminal] size-4 shrink-0 text-muted" aria-hidden="true" />
-        <span class="min-w-0 flex-1 truncate font-mono text-xs">{props.item.label}</span>
-        <Show when={props.item.exitCode}>
-          {code => <span class="shrink-0 text-xs text-danger">Exit code {code()}</span>}
+      <div class="flex items-center">
+        <Toggle id={props.id} initial class="min-h-9 min-w-0 flex-1 px-3">
+          <span class="icon-[carbon--terminal] size-4 shrink-0 text-muted" aria-hidden="true" />
+          <span class="min-w-0 flex-1 truncate font-mono text-xs">{props.command}</span>
+          <Show when={props.excluded}>
+            <span
+              class="icon-[carbon--view-off] size-4 shrink-0 text-muted"
+              role="img"
+              aria-label="Hidden from the agent"
+              title="Hidden from the agent"
+            />
+          </Show>
+          <Switch>
+            <Match when={props.since}>
+              {since => (
+                <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                  <Elapsed since={since()} />
+                  <Spinner class="size-3.5" />
+                </span>
+              )}
+            </Match>
+            <Match when={props.cancelled}>
+              <span class="shrink-0 text-xs text-danger">Stopped</span>
+            </Match>
+            <Match when={props.exitCode}>
+              {code => <span class="shrink-0 text-xs text-danger">Exit code {code()}</span>}
+            </Match>
+          </Switch>
+        </Toggle>
+        <Show when={props.since ? props.onStop : undefined}>
+          {onStop => (
+            <div class="shrink-0 pr-1.5 touch:pr-0">
+              <StopButton label="Stop the command" onStop={onStop()} />
+            </div>
+          )}
         </Show>
-      </Toggle>
+      </div>
       <Show when={open()}>
         <div class="flex flex-col divide-y divide-line border-t border-line">
-          <Show when={props.item.label?.includes("\n")}>
-            <Output label="Command" text={props.item.label!} />
+          <Show when={props.command.includes("\n")}>
+            <Output label="Command" text={props.command} />
           </Show>
-          <Show when={output()} fallback={<p class="px-3 py-2 text-xs text-muted">No output</p>}>
-            {text => <Output text={text()} />}
+          <Show
+            when={output()}
+            fallback={<p class="px-3 py-2 text-xs text-muted">{props.since ? "No output yet" : "No output"}</p>}
+          >
+            {text => <Output tail={props.since !== undefined} text={text()} />}
           </Show>
-          <Show when={isCut(props.item)}>
-            <div class="flex px-3">
-              <ShowAll itemId={props.item.id} cut />
-            </div>
-          </Show>
+          {props.children}
         </div>
       </Show>
     </div>

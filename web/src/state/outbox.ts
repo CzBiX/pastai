@@ -1,3 +1,4 @@
+import { shellDraft } from "../lib/shell";
 import type { Item, Snapshot } from "../protocol.gen";
 
 /** A message on its way, kept in the browser's storage in case the page dies before the daemon took it. */
@@ -33,6 +34,7 @@ export function whenAbandoned(key: string, run: () => void): void {
 }
 
 function isMessage(item: Item, text: string): boolean {
+  if (item.kind === "shell") return item.label === shellDraft(text)?.command;
   if (item.kind !== "user") return false;
   const blocks = (item.blocks ?? []).filter(block => block.type === "text");
   const shown = blocks
@@ -42,13 +44,17 @@ function isMessage(item: Item, text: string): boolean {
   return blocks.some(block => block.truncated) ? text.trim().startsWith(shown) : text.trim() === shown;
 }
 
-/** Whether the session has the message: in its transcript or still queued. */
-export function hasArrived(unsent: Unsent, { page, state }: Pick<Snapshot, "page" | "state">): boolean {
+/** Whether the session has the message: in its transcript, still queued, or as a command that runs. */
+export function hasArrived(
+  unsent: Unsent,
+  { page, state, shells = [] }: Pick<Snapshot, "page" | "state" | "shells">,
+): boolean {
   if (!unsent.prompted) return false;
   // Not on the page: everything there is newer.
   const newer = page.items.slice(page.items.findIndex(item => item.id === unsent.after) + 1);
   return (
     newer.some(item => isMessage(item, unsent.text)) ||
+    shells.some(({ command }) => command === shellDraft(unsent.text)?.command) ||
     [...state.queue.steering, ...state.queue.followUp].some(text => text.trim() === unsent.text.trim())
   );
 }

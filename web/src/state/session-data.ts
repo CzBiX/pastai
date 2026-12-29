@@ -10,6 +10,7 @@ import type {
   SessionEvent,
   SessionState,
   SessionSummary,
+  Shell,
   Snapshot,
   Subagent,
   ToolRun,
@@ -27,6 +28,8 @@ export interface SessionData {
   /** Tool results by tool call id. */
   results: Record<string, Item>;
   requests: Request[];
+  /** Commands of the user that the transcript does not have yet. */
+  shells: Shell[];
   /** Tokens per second the model generates, or last did; 0 when unknown. */
   rate: number;
   /** The side question on screen. */
@@ -75,6 +78,7 @@ export function emptySession(): SessionData {
     tools: {},
     results: {},
     requests: [],
+    shells: [],
     rate: 0,
     btw: null,
     agents: [],
@@ -102,6 +106,7 @@ export function applySnapshot(data: SessionData, snapshot: Snapshot): void {
   data.live = snapshot.live ?? null;
   data.tools = Object.fromEntries((snapshot.tools ?? []).map(tool => [tool.toolCallId, tool]));
   data.requests = snapshot.requests ?? [];
+  data.shells = snapshot.shells ?? [];
   data.rate = snapshot.rate ?? 0;
   data.btw = snapshot.btw ?? null;
   data.agents = snapshot.agents ?? [];
@@ -159,6 +164,12 @@ export function applyEvent(data: SessionData, event: SessionEvent): boolean {
       break;
     case "tool_end":
       delete data.tools[event.requestId!];
+      break;
+    case "shell":
+      update(data.shells, [event.shell!]);
+      break;
+    case "shell_end":
+      data.shells = data.shells.filter(({ id }) => id !== event.requestId);
       break;
     case "state":
       data.state = event.state!;

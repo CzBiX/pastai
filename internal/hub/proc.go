@@ -233,6 +233,7 @@ func (p *proc) syncEntries(ctx context.Context, picked string) error {
 	if s.live != nil && s.liveDone && s.recorded(s.live.Time) {
 		s.setLive(nil)
 	}
+	s.endShells(s.shellRecorded)
 	return nil
 }
 
@@ -912,6 +913,10 @@ func (p *proc) request(value omprpc.ExtensionUiRequestVariant) {
 		}
 		if v.StatusKey == omp.JobsStatus {
 			p.setJobs(deref(v.StatusText))
+			return
+		}
+		if v.StatusKey == omp.ShellCommand {
+			p.setShell(deref(v.StatusText))
 			return
 		}
 		if v.StatusKey != omp.PredictCommand {

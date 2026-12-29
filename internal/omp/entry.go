@@ -103,6 +103,8 @@ type rawMessage struct {
 	Code     string `json:"code"`
 	Output   string `json:"output"`
 	ExitCode *int   `json:"exitCode"`
+	// Cancelled: the user stopped the command, or it ran out of time.
+	Cancelled bool `json:"cancelled"`
 
 	Files []struct {
 		Path string `json:"path"`
@@ -329,7 +331,7 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 	case "bashExecution", "pythonExecution":
 		item.Kind = protocol.ItemKindShell
 		item.Label = m.Command + m.Code
-		item.ExitCode = m.ExitCode
+		item.ExitCode, item.Cancelled, item.Excluded = m.ExitCode, m.Cancelled, m.ExcludeFromContext
 		item.Blocks = []protocol.Block{textBlock(protocol.BlockTypeText, m.Output)}
 	case "fileMention":
 		item.Kind = protocol.ItemKindFiles

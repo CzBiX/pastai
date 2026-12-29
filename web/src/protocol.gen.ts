@@ -300,6 +300,14 @@ export interface Item {
    */
   exitCode?: number /* int */;
   /**
+   * Cancelled: a shell item was stopped or ran out of time.
+   */
+  cancelled?: boolean;
+  /**
+   * Excluded: the model does not see a shell item.
+   */
+  excluded?: boolean;
+  /**
    * TokensBefore and TokensAfter describe a compaction.
    */
   tokensBefore?: number /* int64 */;
@@ -378,6 +386,28 @@ export interface ToolRun {
    * Step grows when a bash command got further; session.command shows where it is.
    */
   step?: number /* int */;
+}
+/**
+ * Shell is a command the user runs with `!`. It goes away when the transcript has it.
+ */
+export interface Shell {
+  id: string;
+  command: string;
+  /**
+   * Excluded: the model does not see it.
+   */
+  excluded?: boolean;
+  startedAt: number /* int64 */;
+  /**
+   * EndedAt is set while it waits for the end of the turn, to be recorded.
+   */
+  endedAt?: number /* int64 */;
+  exitCode?: number /* int */;
+  cancelled?: boolean;
+  /**
+   * Output is the end of what it printed.
+   */
+  output?: string;
 }
 export const SubagentStatusPending = "pending";
 export const SubagentStatusRunning = "running";
@@ -733,6 +763,7 @@ export interface Snapshot {
   state: SessionState;
   live?: Live;
   tools?: ToolRun[];
+  shells?: Shell[];
   requests?: Request[];
   /**
    * Agents are all subagents of the session, the first started first.
@@ -831,6 +862,11 @@ export const SessionEventTypeBlock = "block";
 export const SessionEventTypeDelta = "delta";
 export const SessionEventTypeTool = "tool";
 export const SessionEventTypeToolEnd = "tool_end";
+/**
+ * SessionEventTypeShell adds or updates a command of the user, and shell_end drops the one named by requestId.
+ */
+export const SessionEventTypeShell = "shell";
+export const SessionEventTypeShellEnd = "shell_end";
 export const SessionEventTypeState = "state";
 export const SessionEventTypeRequest = "request";
 /**
@@ -870,7 +906,7 @@ export const SessionEventTypeBtwDelta = "btw_delta";
  * SessionEventTypeMoved: the conversation continues in another session.
  */
 export const SessionEventTypeMoved = "moved";
-export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeAgents | typeof SessionEventTypeJobs | typeof SessionEventTypeServices | typeof SessionEventTypeBtw | typeof SessionEventTypeBtwDelta | typeof SessionEventTypeMoved;
+export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeShell | typeof SessionEventTypeShellEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeAgents | typeof SessionEventTypeJobs | typeof SessionEventTypeServices | typeof SessionEventTypeBtw | typeof SessionEventTypeBtwDelta | typeof SessionEventTypeMoved;
 /**
  * SessionEvent is the data of the "session" event.
  */
@@ -886,6 +922,7 @@ export interface SessionEvent {
   block?: Block;
   text?: string;
   tool?: ToolRun;
+  shell?: Shell;
   state?: SessionState;
   request?: Request;
   requestId?: string;
@@ -1052,10 +1089,14 @@ export interface PromptParams {
    * FollowUp queues the message until the agent finishes instead of steering it.
    */
   followUp?: boolean;
+  /**
+   * Columns is how wide the output of a shell command (`!`) can be.
+   */
+  columns?: number /* int */;
 }
 export interface PromptResult {
   /**
-   * Local: a slash command completed without starting a turn.
+   * Local: a slash or shell command that starts no turn.
    */
   local?: boolean;
   /**

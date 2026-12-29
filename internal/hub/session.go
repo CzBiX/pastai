@@ -94,6 +94,8 @@ type Session struct {
 	// shells is how far running bash calls are.
 	shells   map[string]omp.ShellRun
 	requests []*protocol.Request
+	// userShells are commands of the user that the transcript does not have yet.
+	userShells []*shell
 	// btw is the side question on screen; it outlives the process.
 	btw *protocol.BtwTopic
 	// agents are the subagents, in the order they were started.
@@ -409,7 +411,7 @@ func (s *Session) draft() bool { return len(s.tr.Items()) == 0 }
 
 // settled reports whether the process runs and has nothing to do. Callers hold mu.
 func (s *Session) settled() bool {
-	return s.proc != nil && s.proc.settled && !s.working && len(s.requests) == 0 && !s.btwRunning()
+	return s.proc != nil && s.proc.settled && !s.working && len(s.requests)+len(s.userShells) == 0 && !s.btwRunning()
 }
 
 // Subscribe registers sub and passes reply the snapshot, or an empty result
@@ -452,6 +454,9 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	}
 	for _, tool := range s.tools {
 		snap.Tools = append(snap.Tools, *tool)
+	}
+	for _, run := range s.userShells {
+		snap.Shells = append(snap.Shells, run.Shell)
 	}
 	for _, a := range s.agents {
 		snap.Agents = append(snap.Agents, a.Subagent)
@@ -836,6 +841,7 @@ func (s *Session) detach() {
 		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRequestDone, RequestID: request.ID})
 	}
 	s.requests = nil
+	s.endShells(func(*shell) bool { return true })
 	s.abandonAgents()
 	if s.btwRunning() {
 		s.btwLast().Status = protocol.BtwStatusInterrupted
@@ -861,7 +867,7 @@ func (s *Session) setLive(live *protocol.Live) {
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeLive, Live: live})
 }
 
-// Prompt sends a message or slash command.
+// Prompt sends a message or slash command, or runs a shell command.
 func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []omprpc.ImageContent) (protocol.PromptResult, error) {
 	none := protocol.PromptResult{}
 	text := strings.TrimSpace(p.Text)
@@ -878,6 +884,12 @@ func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []
 			return none, badRequest("omp's RPC mode does not take images with /btw")
 		}
 		return protocol.PromptResult{Local: true}, s.AskBtw(ctx, protocol.BtwAskParams{Question: question})
+	}
+	if command, excluded, ok := shellCommand(text); ok {
+		if len(images) > 0 {
+			return none, badRequest("A shell command takes no images")
+		}
+		return protocol.PromptResult{Local: true}, s.runShell(ctx, command, excluded, p.Columns)
 	}
 	pr, err := s.ensure(ctx)
 	if err != nil {

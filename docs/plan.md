@@ -14,7 +14,7 @@ omp 的集成开发工具：Go daemon 管理 omp 会话、终端、文件和 git
 | [omp.md](omp.md) | rpc-ui、Go SDK、进程生命周期、supervisor、rpc-ui 做不到的 |
 | [sessions.md](sessions.md) | 会话标识与标签页、地址、会话列表、历史消息、标题 |
 | [terminal.md](terminal.md) | 终端、在 TUI 中打开 |
-| [conversation.md](conversation.md) | 侧问、子 agent 与后台任务、bash 命令、输入预测、用量统计、`ask` 表单 |
+| [conversation.md](conversation.md) | 侧问、子 agent 与后台任务、bash 命令、直接执行命令（`!`）、输入预测、用量统计、`ask` 表单 |
 | [files.md](files.md) | 文件、改动、刷新、发送代码 |
 | [ui.md](ui.md) | PC 和手机布局、模型选择、界面语言 |
 | [tech.md](tech.md) | 依赖选择、虚拟列表 |

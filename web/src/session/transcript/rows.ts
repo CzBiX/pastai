@@ -20,6 +20,8 @@ export interface Row {
   key: string;
   /** The item of the row, or of its last message; absent while that one is streamed. */
   item?: Item;
+  /** The command of the user that this row shows, until the transcript has it. */
+  shell?: string;
   /** Messages of the agent that show as one, because tool calls go on from one to the next. */
   messages: Message[];
   /** Starts the agent's turn. */
@@ -179,9 +181,14 @@ export function buildRows(
   return rows;
 }
 
+/** Rows for commands of the user that the transcript does not have yet. */
+export const shellRows = (ids: readonly string[]): Row[] =>
+  ids.map(id => ({ key: `shell:${id}`, shell: id, messages: [], first: false, last: false, latest: false, forks: [] }));
+
 export const sameRow = (a: Row, b: Row): boolean =>
   a === b ||
   (a.item === b.item &&
+    a.shell === b.shell &&
     a.messages.length === b.messages.length &&
     a.messages.every(({ key, item }, index) => key === b.messages[index]!.key && item === b.messages[index]!.item) &&
     a.first === b.first &&

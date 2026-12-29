@@ -1,5 +1,7 @@
 /** Text offered after the caret, by the rules of omp's composer. */
 
+import { shellDraft } from "./shell";
+
 /** The rest of the first predicted message that starts with the draft. */
 export function predictionRest(predictions: string[], draft: string): string | undefined {
   const found = predictions.find(text => text.length > draft.length && text.startsWith(draft));
@@ -22,7 +24,7 @@ export function wordRest(word: Word | undefined, before: string): string | undef
 /** The draft up to the caret when its last word may be completed; omp decides about the rest. */
 export function wordQuery(draft: string, caret: number): string | undefined {
   if (caret < draft.length && draft[caret] !== "\n") return undefined;
-  if (draft.length > 20_000 || draft.startsWith("/")) return undefined;
+  if (draft.length > 20_000 || draft.startsWith("/") || shellDraft(draft)) return undefined;
   const before = draft.slice(0, caret);
   return /[\p{L}\p{M}']$/u.test(before) ? before : undefined;
 }

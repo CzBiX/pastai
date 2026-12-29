@@ -374,10 +374,13 @@ export class Session {
     if (attachments.length > 0) this.setAttachments([...attachments, ...this.attachments()]);
   }
 
-  /** Sends the draft and its images; what fails comes back. Resolves to the session a command opened. */
-  async send(followUp: boolean): Promise<string | undefined> {
+  /**
+   * Sends the draft and its images; what fails comes back. Resolves to the session a command opened.
+   * `columns` is how wide the output of a shell command can be.
+   */
+  async send(followUp: boolean, columns?: number): Promise<string | undefined> {
     if (this.inFlight) return undefined;
-    const sending = this.#send(followUp);
+    const sending = this.#send(followUp, columns);
     this.inFlight = sending;
     holdUnsent(unsentKey(this.host.id, this.id), sending);
     const sessionId = await sending;
@@ -385,7 +388,7 @@ export class Session {
     return sessionId;
   }
 
-  async #send(followUp: boolean): Promise<string | undefined> {
+  async #send(followUp: boolean, columns?: number): Promise<string | undefined> {
     const key = unsentKey(this.host.id, this.id);
     const text = this.draft();
     if (!fitsMessage({ text })) {
@@ -406,7 +409,7 @@ export class Session {
       }
       unsent.prompted = true;
       storeUnsent(key, unsent);
-      const { sessionId } = await this.call<PromptResult>("prompt", { text, uploads, followUp });
+      const { sessionId } = await this.call<PromptResult>("prompt", { text, uploads, followUp, columns });
       for (const { url } of attachments) URL.revokeObjectURL(url);
       return sessionId;
     } catch (error) {

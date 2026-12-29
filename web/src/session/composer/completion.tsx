@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { mentionQuery, SCOPES } from "../../lib/mention";
+import { type ShellDraft, shellDraft } from "../../lib/shell";
 import type { CommandsResult, SlashCommand } from "../../protocol.gen";
 import type { Session } from "../../state/host";
 import { closeOnBack } from "../../ui/close-on-back";
@@ -32,6 +33,8 @@ export interface Completion {
   status: () => { text: string; loading?: boolean } | undefined;
   /** The command to show arguments of: its name is typed and they follow. */
   usage: () => SlashCommand | undefined;
+  /** What to explain: the draft runs in the shell. */
+  shell: () => ShellDraft | undefined;
   options: () => Option[];
   /** Index of the highlighted option, -1 for none. */
   active: () => number;
@@ -82,7 +85,9 @@ export function createCompletion(session: () => Session, box: TextBox): Completi
   const [commands, setCommands] = createSignal<SlashCommand[] | undefined>(() => void session());
   const [failed, setFailed] = createSignal<boolean>(() => (isCommand(), false));
   const [picks, setPicks] = createSignal<string[] | undefined>(() => void session().draft());
-  const typed = createMemo(() => mentionQuery(session().draft(), box.caret()));
+  const shell = createMemo(() => shellDraft(session().draft()));
+  // An @ in a shell command is no mention.
+  const typed = createMemo(() => (shell() ? undefined : mentionQuery(session().draft(), box.caret())));
   const mentionStart = createMemo(() => typed()?.from);
   // Another command or mention is offered again.
   const [dismissed, setDismissed] = createSignal<boolean>(() => (session(), isCommand(), mentionStart(), false));
@@ -199,6 +204,7 @@ export function createCompletion(session: () => Session, box: TextBox): Completi
     status,
     usage: () =>
       listening() && query()?.sub === "" && options().length === 0 && command()?.hint ? command() : undefined,
+    shell: () => (focused() && !picks() ? shell() : undefined),
     options,
     active,
     mentions: () => (mentions.active() ? mentions : undefined),
@@ -299,6 +305,23 @@ export function CompletionList(props: { completion: Completion }) {
         {command => (
           <p class={[PANEL, "px-3 py-2 text-muted"]}>
             <span class="font-medium text-fg">/{command().name}</span> {command().hint}
+          </p>
+        )}
+      </Show>
+      <Show when={props.completion.shell()}>
+        {shell => (
+          <p class={[PANEL, "px-3 py-2 text-muted"]}>
+            <Show
+              when={shell().excluded}
+              fallback={
+                <>
+                  Runs in your shell, and the agent sees the output. Start with{" "}
+                  <span class="font-mono font-medium text-fg">!!</span> to keep it from the agent.
+                </>
+              }
+            >
+              Runs in your shell. The agent does not see it.
+            </Show>
           </p>
         )}
       </Show>

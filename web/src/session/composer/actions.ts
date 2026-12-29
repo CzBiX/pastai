@@ -46,9 +46,9 @@ export async function fork(host: Host, sessionId: string, itemId?: string): Prom
 }
 
 /** Sends the draft, which keeps the tab, and follows it when it opened another session. */
-export async function send(session: Session, followUp: boolean): Promise<void> {
+export async function send(session: Session, followUp: boolean, columns?: number): Promise<void> {
   keepTab(tabOf(session));
-  const sessionId = await session.send(followUp);
+  const sessionId = await session.send(followUp, columns);
   if (sessionId) openSession(session.host.id, sessionId, session);
 }
 

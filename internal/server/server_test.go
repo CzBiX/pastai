@@ -2111,6 +2111,159 @@ func TestBackgroundJobs(t *testing.T) {
 	}
 }
 
+func (c *client) waitShell(what string, match func(protocol.Shell) bool) protocol.Shell {
+	c.t.Helper()
+	return *c.wait(what, func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeShell && match(*ev.Shell)
+	}).Shell
+}
+
+func (c *client) waitShellItem(command string) protocol.Item {
+	c.t.Helper()
+	var found protocol.Item
+	c.wait("the record of "+command, func(ev protocol.SessionEvent) bool {
+		for _, item := range ev.Items {
+			if item.Kind == protocol.ItemKindShell && item.Label == command {
+				found = item
+				return true
+			}
+		}
+		return false
+	})
+	return found
+}
+
+func TestShell(t *testing.T) {
+	t.Setenv("SHELL", "/bin/bash")
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	shown := func(id string) (labels []string) {
+		for _, item := range c.subscribe(id, nil).Page.Items {
+			labels = append(labels, string(item.Kind)+" "+item.Label)
+		}
+		return labels
+	}
+
+	// The first thing in a session, with what only a shell and what JSON has to quote.
+	const command = "printf '%s\n' \"a b\" | tr a-z A-Z\nexit 3"
+	c.prompt(id, " !"+command)
+	item := c.waitShellItem(command)
+	if text := itemText(item); strings.TrimSpace(text) != "A B" || item.ExitCode == nil || *item.ExitCode != 3 || item.Excluded || item.Cancelled {
+		t.Errorf("recorded command: %+v, output %q", item, text)
+	}
+	c.wait("the end", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeShellEnd })
+	var list protocol.SessionList
+	c.must("sessions.watch", struct{}{}, &list)
+	if at := slices.IndexFunc(list.Sessions, func(s protocol.SessionSummary) bool { return s.ID == id }); at < 0 {
+		t.Error("a session with only a command is not listed")
+	}
+
+	// Output shows while it runs, and a new daemon still knows it.
+	c.prompt(id, "!!echo first; sleep 30; echo second")
+	run := c.waitShell("output", func(run protocol.Shell) bool { return strings.Contains(run.Output, "first") })
+	if !run.Excluded || run.EndedAt != 0 || run.StartedAt == 0 {
+		t.Errorf("running command: %+v", run)
+	}
+	if err := c.call("session.prompt", protocol.PromptParams{SessionID: id, Text: "!ls"}, nil); err == nil || !strings.Contains(err.Message, "already running") {
+		t.Errorf("a second command: %v", err)
+	}
+	if err := c.call("session.openTerminal", protocol.OpenTerminalParams{SessionID: id, Cols: 80, Rows: 24}, nil); err == nil || err.Code != protocol.ErrorCodeSessionBusy {
+		t.Errorf("opened the terminal UI while a command runs: %v", err)
+	}
+	h.restartDaemon(true)
+	c, _ = h.auth(c.credential)
+	if snap := c.subscribe(id, nil); len(snap.Shells) != 1 || snap.Shells[0].ID != run.ID {
+		t.Fatalf("commands after a restart: %+v", snap.Shells)
+	}
+	c.must("session.shell.stop", protocol.SessionParams{SessionID: id}, nil)
+	item = c.waitShellItem("echo first; sleep 30; echo second")
+	if !item.Cancelled || !item.Excluded || !strings.Contains(itemText(item), "first") || strings.Contains(itemText(item), "second") {
+		t.Errorf("stopped command: %+v", item)
+	}
+	c.wait("the end", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeShellEnd })
+
+	// Beside a turn, it is recorded after it without another message.
+	c.prompt(id, "bash: sleep 2")
+	c.wait("the tool", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeTool })
+	c.prompt(id, "!echo beside")
+	c.waitShell("its end", func(run protocol.Shell) bool { return run.EndedAt > 0 && strings.Contains(run.Output, "beside") })
+	if snap := c.subscribe(id, nil); len(snap.Shells) != 1 || snap.State.Status != protocol.SessionStatusWorking {
+		t.Errorf("during the turn: %+v, %s", snap.Shells, snap.State.Status)
+	}
+	c.prompt(id, "!cd sub")
+	c.wait("the refusal", func(ev protocol.SessionEvent) bool {
+		return ev.Notice != nil && strings.Contains(ev.Notice.Text, "changing directories")
+	})
+	c.waitText(protocol.ItemKindAssistant, "tool said")
+	c.waitShellItem("echo beside")
+	c.wait("the end", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeShellEnd })
+
+	// cd takes the session along.
+	if err := os.Mkdir(filepath.Join(h.cwd, "sub dir"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c.prompt(id, "!cd 'sub dir'")
+	c.wait("the move", func(ev protocol.SessionEvent) bool {
+		return ev.Notice != nil && strings.HasPrefix(ev.Notice.Text, "Moved to ") && strings.HasSuffix(ev.Notice.Text, "project/sub dir.")
+	})
+	c.prompt(id, "!pwd")
+	if text := itemText(c.waitShellItem("pwd")); !strings.Contains(text, "sub dir") {
+		t.Errorf("directory after cd: %q", text)
+	}
+
+	// Without a command it is a message.
+	c.prompt(id, "!")
+	c.waitText(protocol.ItemKindAssistant, "echo: !")
+	before := shown(id)
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	if after := shown(id); !slices.Equal(after, before) {
+		t.Errorf("after a stop:\n%q\nbefore\n%q", after, before)
+	}
+}
+
+// zsh gets a terminal, though RPC mode turns those of the agent off.
+func TestShellTerminal(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("zsh is not installed")
+	}
+	t.Setenv("SHELL", zsh)
+	t.Setenv("ZDOTDIR", t.TempDir())
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: "!stty size; echo PTY=$PI_NO_PTY", Columns: 50}, nil)
+	if text := itemText(c.waitShellItem("stty size; echo PTY=$PI_NO_PTY")); !strings.Contains(text, "40 50") {
+		t.Errorf("size of the terminal: %q", text)
+	}
+	c.prompt(id, "bash: echo no pty: $PI_NO_PTY")
+	c.waitText(protocol.ItemKindAssistant, "no pty: 1")
+}
+
+func TestShellFirstInSession(t *testing.T) {
+	t.Setenv("SHELL", "/bin/bash")
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "!!echo only")
+	c.waitShellItem("echo only")
+	c.wait("the end", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeShellEnd })
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	if items := c.subscribe(id, nil).Page.Items; len(items) != 1 || !items[0].Excluded {
+		t.Errorf("after a stop: %+v", items)
+	}
+	var list protocol.SessionList
+	c.must("sessions.watch", struct{}{}, &list)
+	if len(list.Sessions) != 1 || list.Sessions[0].Preview != "!!echo only" {
+		t.Errorf("listed: %+v", list.Sessions)
+	}
+}
+
 // ownDaemon gives the test a daemon of omp apart from the user's. The result
 // finds its processes: the daemon first, then the services in dir.
 func ownDaemon(t *testing.T) func(dir string) []int {

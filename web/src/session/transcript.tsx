@@ -9,8 +9,8 @@ import { BranchSwitches } from "./transcript/branch-switch";
 import { AssistantMessage } from "./transcript/assistant-message";
 import { TranscriptContext, type TranscriptState } from "./transcript/context";
 import { ImageViewer, type Zoomed } from "./transcript/images";
-import { Note } from "./transcript/notes";
-import { buildRows, estimateRow, lastCall, type Row, sameRow, shownBlocks } from "./transcript/rows";
+import { Note, RunningShell } from "./transcript/notes";
+import { buildRows, estimateRow, lastCall, type Row, sameRow, shellRows, shownBlocks } from "./transcript/rows";
 import { UserMessage } from "./transcript/user-message";
 
 /** Distance from the end within which new content is followed. */
@@ -45,7 +45,7 @@ function SessionTranscript(props: { session: Session }) {
   /** How the streamed message starts decides whether it gets a row of its own. */
   const liveStart = createMemo(() => liveBlocks()[0]?.type);
 
-  const rows = createMemo<Row[]>((before = []) => {
+  const recorded = createMemo<Row[]>((before = []) => {
     const { items } = data;
     const live = liveStart() ? (data.live ?? undefined) : undefined;
     const clear = revealed();
@@ -53,6 +53,11 @@ function SessionTranscript(props: { session: Session }) {
     if (items.length === 0 && !live) return [];
     return untrack(() => buildRows(items, live, clear, new Set(before.map(row => row.key))));
   });
+  // Output changes a command in place, which does not change the list.
+  const shells = createMemo(() => data.shells.map(({ id }) => id), {
+    equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
+  });
+  const rows = createMemo<Row[]>(() => [...recorded(), ...shellRows(shells())]);
   const byKey = createMemo(() => new Map(rows().map(row => [row.key, row])));
 
   // The composer, a question or the keyboard can shrink the view: its end stays in sight.
@@ -107,7 +112,7 @@ function SessionTranscript(props: { session: Session }) {
 
   const latestCall = createMemo(() => {
     const live = liveBlocks();
-    const list = rows();
+    const list = recorded();
     return untrack(() => lastCall(list, live));
   });
   const keys = createMemo(() => visible().map(item => String(item.key)));
@@ -252,7 +257,7 @@ function SessionTranscript(props: { session: Session }) {
 function RowView(props: { rowKey: string; rows: Map<string, Row> }) {
   // A row that is about to leave the page keeps its content until then.
   const row = createMemo<Row>(before => props.rows.get(props.rowKey) ?? before!, { equals: sameRow });
-  const kind = () => row().item?.kind ?? "assistant";
+  const kind = () => row().item?.kind ?? (row().shell ? "shell" : "assistant");
   return (
     <div
       class={[
@@ -272,6 +277,7 @@ function RowView(props: { rowKey: string; rows: Map<string, Row> }) {
           </>
         }
       >
+        <Match when={row().shell}>{id => <RunningShell id={id()} />}</Match>
         <Match when={kind() === "assistant"}>
           <AssistantMessage row={row()} />
         </Match>

@@ -38,8 +38,10 @@ type saved struct {
 	Tools    []*protocol.ToolRun     `json:"tools"`
 	Shells   map[string]omp.ShellRun `json:"shells"`
 	Requests []*protocol.Request     `json:"requests"`
-	Btw      *protocol.BtwTopic      `json:"btw"`
-	Agents   []*agent                `json:"agents"`
+	// UserShells can be ahead of the transcript.
+	UserShells []*shell           `json:"userShells"`
+	Btw        *protocol.BtwTopic `json:"btw"`
+	Agents     []*agent           `json:"agents"`
 
 	Intent     string      `json:"intent"`
 	IntentCall string      `json:"intentCall"`
@@ -77,7 +79,7 @@ func (p *proc) save(offset int64) {
 	state := saved{
 		Ready: p.client.ready, SessionID: s.id, Cwd: s.tr.Meta.Cwd,
 		Working: s.working, Settled: p.settled, Activity: s.activity, Live: s.live, LiveDone: s.liveDone,
-		Tools: s.tools, Shells: s.shells, Requests: s.requests, Btw: s.btw, Agents: s.agents,
+		Tools: s.tools, Shells: s.shells, Requests: s.requests, UserShells: s.userShells, Btw: s.btw, Agents: s.agents,
 		Intent: s.intents.text, IntentCall: s.intents.call, Waiting: s.intents.waiting, Async: s.intents.async,
 		Titles: p.titles, Titled: p.titled, Titling: p.titling.Load(), Failure: p.failure,
 		Wakes: p.wakes, Rate: p.rate, Jobs: p.jobs, PredictLater: p.predictLater, PredictedAfter: p.predictedAfter,
@@ -111,6 +113,7 @@ func (p *proc) load(state saved) {
 	}
 	s.tools = slices.DeleteFunc(state.Tools, func(tool *protocol.ToolRun) bool { return s.tr.Result(tool.ToolCallID) != nil })
 	s.shells, s.requests, s.btw = state.Shells, state.Requests, state.Btw
+	s.userShells = slices.DeleteFunc(state.UserShells, s.shellRecorded)
 	s.intents = intents{text: state.Intent, call: state.IntentCall, waiting: state.Waiting, async: state.Async}
 	for _, r := range state.Running {
 		s.intents.running = append(s.intents.running, runningIntent{r[0], r[1]})
