@@ -133,7 +133,7 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - `Shell` drives only `hosts()[0]`, but keep `hostId` in tabs and storage keys.
 - Wrap user actions in `attempt(promise)` to turn failures into toasts. `RequestError.code === "disconnected"` means the outcome is **unknown**: never resend automatically.
 - Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Icons are classes: `icon-[carbon--close]`.
-- Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt.
+- Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
 - Never insert model output as HTML. Markdown goes through `lib/markdown.ts` (DOMPurify allowlist, no remote images); `ask` forms are parsed to data by `lib/form.ts`, whose semantics must match omp's parser.
 - The CSP forbids inline scripts, hence `web/public/theme.js`.
 

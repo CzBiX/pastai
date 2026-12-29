@@ -5,6 +5,7 @@ import type { Usage } from "../../protocol.gen";
 import { ProviderLimits } from "../../shell/account-usage";
 import type { Session } from "../../state/host";
 import { Button } from "../../ui/button";
+import { closeOnBack } from "../../ui/close-on-back";
 import { levelColor, Meter, share } from "../../ui/meter";
 import { Figures, usageFigures } from "../figures";
 
@@ -19,6 +20,7 @@ export function ContextUsage(props: {
   onCompact: () => void;
 }) {
   const [open, setOpen] = createSignal(false);
+  closeOnBack(open, () => setOpen(false));
   let panel!: HTMLElement;
   const state = () => props.session.data.state;
   const tokens = () => state().context?.tokens ?? 0;

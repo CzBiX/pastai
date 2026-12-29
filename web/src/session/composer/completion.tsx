@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import type { CommandsResult, SlashCommand } from "../../protocol.gen";
 import type { Session } from "../../state/host";
+import { closeOnBack } from "../../ui/close-on-back";
 import { Spinner } from "../../ui/spinner";
 
 interface Option {
@@ -125,10 +126,16 @@ export function createCompletion(session: () => Session): Completion {
     session().setDraft(option.text);
   };
 
+  const dismissible = () => open() || loading();
+  const dismiss = () => {
+    if (picks()) setPicks(undefined);
+    else setDismissed(true);
+  };
+  closeOnBack(dismissible, dismiss);
+
   const onKeyDown = (event: KeyboardEvent): boolean => {
-    if (event.key === "Escape" && (open() || loading())) {
-      if (picks()) setPicks(undefined);
-      else setDismissed(true);
+    if (event.key === "Escape" && dismissible()) {
+      dismiss();
     } else if (!open() || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
       return false;
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {

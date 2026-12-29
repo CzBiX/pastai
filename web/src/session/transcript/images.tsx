@@ -2,6 +2,7 @@ import { Dialog } from "@kobalte/core/dialog";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import type { Block } from "../../protocol.gen";
 import { IconButton } from "../../ui/button";
+import { closeOnBack } from "../../ui/close-on-back";
 import { Spinner } from "../../ui/spinner";
 import { TranscriptContext } from "./context";
 
@@ -64,6 +65,10 @@ function Thumbnail(props: { image: string }) {
 }
 
 export function ImageViewer(props: { url: string | undefined; onClose: () => void }) {
+  closeOnBack(
+    () => props.url !== undefined,
+    () => props.onClose(),
+  );
   return (
     <Dialog open={props.url !== undefined} onOpenChange={open => !open && props.onClose()}>
       <Dialog.Portal>

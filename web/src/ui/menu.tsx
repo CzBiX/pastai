@@ -2,6 +2,7 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 import { isMobile, isTouch } from "../state/ui";
+import { closeOnBack } from "./close-on-back";
 import { Sheet } from "./sheet";
 
 export interface MenuItem {
@@ -33,11 +34,16 @@ interface MenuProps {
 /** A button with a dropdown menu; on a phone the menu is a bottom sheet. */
 export function Menu(props: MenuProps) {
   const [open, setOpen] = createSignal(() => props.defaultOpen === true);
+  // The sheet of a phone does this itself.
+  closeOnBack(
+    () => open() && !isMobile(),
+    () => setOpen(false),
+  );
   return (
     <Show
       when={isMobile()}
       fallback={
-        <DropdownMenu defaultOpen={props.defaultOpen}>
+        <DropdownMenu open={open()} onOpenChange={setOpen}>
           <DropdownMenu.Trigger
             class={props.class}
             disabled={props.disabled}
