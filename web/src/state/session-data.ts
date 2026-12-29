@@ -36,11 +36,14 @@ type TurnSummary = Pick<SessionSummary, "status" | "unread" | "modifiedAt">;
  * new messages, like compaction, is no turn and leaves the session read. The list skips
  * the working state of a very short turn, which then shows only by its newer message.
  */
-export const turnEnded = (before: TurnSummary | undefined, now: TurnSummary): boolean =>
-  before !== undefined &&
+export const turnEnded = (before: TurnSummary, now: TurnSummary): boolean =>
   (now.status === "idle" || now.status === "error") &&
   now.unread === true &&
   (isBusy(before) || now.modifiedAt > before.modifiedAt);
+
+/** Whether a session began to wait for the user: a form, an approval or a plan. */
+export const asksUser = (before: TurnSummary, now: TurnSummary): boolean =>
+  before.status !== "needs_input" && now.status === "needs_input";
 
 export function emptySession(): SessionData {
   return {

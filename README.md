@@ -9,7 +9,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Tool approvals, `ask` forms and plan confirmation in the browser
 - Model selection with search and filters by provider and capability, thinking levels, todos and context usage
 - Suggested next messages and word completion in the composer, following your omp settings
-- Browser notifications when a turn ends while pastai is open in the background (turn on in Settings)
+- Browser notifications when a session in an open tab finishes a turn or needs input while pastai is open in the background (turn on in Settings)
 - Automatic recovery after a disconnect, without losing messages
 - Desktop and phone layouts, installable as a PWA
 - Every session has its own address, with browser back and forward between sessions

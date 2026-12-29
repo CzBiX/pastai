@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Item, SessionEvent, SessionStatus, Snapshot } from "../protocol.gen";
-import { applyEvent, applySnapshot, emptySession, prependPage, turnEnded } from "./session-data";
+import { applyEvent, applySnapshot, asksUser, emptySession, prependPage, turnEnded } from "./session-data";
 
 const item = (id: string, extra: Partial<Item> = {}): Item => ({ id, kind: "assistant", time: 0, ...extra });
 const snapshot = (seq: number, items: Item[]): Snapshot => ({
@@ -74,7 +74,13 @@ test("a turn ends when its session stops working and has something new", () => {
   expect(turnEnded(working, summary("aborted", true))).toBe(false);
   expect(turnEnded(working, summary("needs_input", true))).toBe(false);
   expect(turnEnded(working, summary("idle", false, 2))).toBe(false);
-  // Marked as unread, and first seen.
+  // Marked as unread.
   expect(turnEnded(summary("idle"), summary("idle", true))).toBe(false);
-  expect(turnEnded(undefined, summary("idle", true))).toBe(false);
+});
+
+test("a session asks once, when it starts to wait for the user", () => {
+  const summary = (status: SessionStatus) => ({ status, modifiedAt: 1 });
+  expect(asksUser(summary("working"), summary("needs_input"))).toBe(true);
+  expect(asksUser(summary("needs_input"), summary("needs_input"))).toBe(false);
+  expect(asksUser(summary("needs_input"), summary("working"))).toBe(false);
 });

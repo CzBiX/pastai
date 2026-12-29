@@ -30,7 +30,7 @@ function loadHosts(): HostRecord[] {
   }
 }
 
-const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(record => new Host(record, moved, notifyTurnEnd)));
+const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(record => new Host(record, moved, notifyAttention)));
 const [layout, setLayout] = createStore<Layout>(parseLayout(localStorage.getItem(LAYOUT)) ?? emptyLayout());
 export { hosts, layout };
 
@@ -43,7 +43,7 @@ export async function pair(url: string, token: string, deviceName: string): Prom
   removeHost(record.id);
   const records = [...loadHosts(), record];
   localStorage.setItem(HOSTS, JSON.stringify(records));
-  const host = new Host(record, moved, notifyTurnEnd);
+  const host = new Host(record, moved, notifyAttention);
   setHosts(list => [...list.filter(other => other.id !== record.id), host]);
 }
 
@@ -123,13 +123,22 @@ function moved(from: Session, event: SessionEvent): void {
   }
 }
 
-function notifyTurnEnd(host: Host, session: SessionSummary): void {
-  const path = tabPath({ hostId: host.id, sessionId: session.id });
+/** Only sessions open in a tab notify; the others show up in the sidebar. */
+function notifyAttention(host: Host, session: SessionSummary): void {
+  const tab = { hostId: host.id, sessionId: session.id };
+  if (!findTab(layout, tab)) return;
+  const path = tabPath(tab);
+  const news =
+    session.status === "needs_input"
+      ? "Waiting for your input"
+      : session.status === "error"
+        ? "Turn failed"
+        : "Turn finished";
   void notify({
     title: sessionTitle(session),
-    body: `${session.status === "error" ? "Turn failed" : "Turn finished"} · ${host.record.name}`,
+    body: `${news} · ${host.record.name}`,
     path,
-    tag: `${path}#${session.modifiedAt}`,
+    tag: `${path}#${session.status}-${session.modifiedAt}`,
     open: () => openSession(host.id, session.id),
   });
 }

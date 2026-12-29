@@ -18,6 +18,7 @@ import { hasArrived, holdUnsent, loadUnsent, storeUnsent, type Unsent, whenAband
 import {
   applyEvent,
   applySnapshot,
+  asksUser,
   emptySession,
   isBusy,
   prependPage,
@@ -52,17 +53,18 @@ export class Host {
   /** Released while sending: dropped once that ended, unless opened again. */
   readonly #released = new Set<string>();
   readonly #onMoved: (from: Session, event: SessionEvent) => void;
-  readonly #onTurnEnd: (host: Host, session: SessionSummary) => void;
+  /** A turn ended, or waits for the user. */
+  readonly #onAttention: (host: Host, session: SessionSummary) => void;
 
   constructor(
     record: HostRecord,
     onMoved: (from: Session, event: SessionEvent) => void,
-    onTurnEnd: (host: Host, session: SessionSummary) => void,
+    onAttention: (host: Host, session: SessionSummary) => void,
   ) {
     this.id = record.id;
     this.record = record;
     this.#onMoved = onMoved;
-    this.#onTurnEnd = onTurnEnd;
+    this.#onAttention = onAttention;
     const [list, setList] = createStore<HostList>({ loaded: false, workspaces: [], sessions: {} });
     this.list = list;
     this.#setList = change =>
@@ -130,10 +132,10 @@ export class Host {
     this.request<SessionList>("sessions.watch").then(
       ({ workspaces, sessions }) =>
         this.#setList(list => {
+          // Turns may have ended or asked while the connection was down. The first list is no news.
+          if (list.loaded) this.#reportAttention(list, sessions);
           list.loaded = true;
           list.workspaces = workspaces;
-          // Turns may have ended while the connection was down.
-          this.#reportEnded(list, sessions);
           list.sessions = Object.fromEntries(sessions.map(session => [session.id, session]));
         }),
       () => {},
@@ -142,8 +144,12 @@ export class Host {
   }
 
   /** Compares new summaries with the list they are about to change. */
-  #reportEnded(list: HostList, sessions: SessionSummary[]): void {
-    for (const session of sessions) if (turnEnded(list.sessions[session.id], session)) this.#onTurnEnd(this, session);
+  #reportAttention(list: HostList, sessions: SessionSummary[]): void {
+    for (const session of sessions) {
+      // A new session is listed with its first message, perhaps only once that turn ended.
+      const before = list.sessions[session.id] ?? { status: "idle", modifiedAt: 0 };
+      if (turnEnded(before, session) || asksUser(before, session)) this.#onAttention(this, session);
+    }
   }
 
   #event(event: string, data: unknown): void {
@@ -151,7 +157,7 @@ export class Host {
       const change = data as SessionListChange;
       this.#setList(list => {
         if (change.workspaces) list.workspaces = change.workspaces;
-        this.#reportEnded(list, change.upserts ?? []);
+        this.#reportAttention(list, change.upserts ?? []);
         for (const session of change.upserts ?? []) list.sessions[session.id] = session;
         for (const id of change.removed ?? []) delete list.sessions[id];
       });

@@ -95,13 +95,13 @@ function Notifications() {
         onChange={event => void change(event.currentTarget)}
       />
       <span>
-        <span class="block">Notify when a turn ends</span>
+        <span class="block">Notify when a turn ends or needs input</span>
         <span class="block text-xs text-muted">
           {!canNotify
             ? "Needs HTTPS or localhost. On iPhone and iPad, add pastai to the Home Screen first."
             : blocked()
               ? "Blocked for this site. Allow notifications in the browser's site settings, then turn this on."
-              : "On this browser, while pastai is open but not in front."}
+              : "For sessions open in a tab, while pastai is open but not in front."}
         </span>
       </span>
     </label>
