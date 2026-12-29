@@ -93,7 +93,7 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
       </div>
       <div class="shrink-0 border-t border-line">
         <UsageSummary host={props.host} />
-        <div class="flex items-center gap-1 p-2">
+        <div class="flex items-center gap-1 px-2 py-1">
           <button
             type="button"
             class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-control touch:h-11"

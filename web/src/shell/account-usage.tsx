@@ -53,7 +53,7 @@ export function UsageSummary(props: { host: Host }) {
       .join("; ")}`;
   return (
     <Show when={accounts().length > 0}>
-      <div class="border-b border-line p-2">
+      <div class="border-b border-line px-2 py-1">
         <button
           type="button"
           class="flex min-h-8 w-full items-center rounded-md px-2 py-1.5 text-xs tabular-nums hover:bg-control touch:min-h-11"
