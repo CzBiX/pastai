@@ -20,17 +20,24 @@ export function AssistantMessage(props: { row: Row }) {
     ),
   );
   const ended = () => props.row.last && props.row.item && !(props.row.latest && transcript.busy());
+  /** All images of the row: an agent often reads several with one call each. */
+  const gallery = () =>
+    parts()
+      .flat()
+      .flatMap(({ id, block }) =>
+        imageRefs(block.type === "tool" ? transcript.session.data.results[id]?.blocks : [block]),
+      );
   return (
     <div class="flex flex-col gap-1">
       <For each={parts()} keyed={false}>
         {part => (
-          <Switch fallback={<ToolGroup pieces={part()} latest={props.row.latest} />}>
+          <Switch fallback={<ToolGroup pieces={part()} latest={props.row.latest} gallery={gallery()} />}>
             <Match when={part()[0]!.block.type === "text"}>
               <Markdown text={part()[0]!.block.text ?? ""} class="py-1 text-base" />
               <Rest piece={part()[0]!} />
             </Match>
             <Match when={part()[0]!.block.type === "image"}>
-              <Images refs={imageRefs([part()[0]!.block])} />
+              <Images refs={imageRefs([part()[0]!.block])} gallery={gallery()} />
             </Match>
           </Switch>
         )}

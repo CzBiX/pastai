@@ -1,6 +1,7 @@
 import { createContext, type Store } from "solid-js";
 import type { Block, Item } from "../../protocol.gen";
 import type { Session } from "../../state/host";
+import type { Zoomed } from "./images";
 
 /** What the rows of one transcript share; it outlives rows that scroll out of the page. */
 export interface TranscriptState {
@@ -20,7 +21,7 @@ export interface TranscriptState {
   /** Items whose cut texts were loaded in full. */
   full: Store<Record<string, Item>>;
   loadFull: (itemId: string, anchor: Element) => Promise<void>;
-  zoom: (url: string) => void;
+  zoom: (image: Zoomed) => void;
   /** Shows what is before the last /clear, or hides it again. */
   revealed: () => boolean;
   reveal: (clearId: string | undefined) => void;

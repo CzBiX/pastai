@@ -8,7 +8,7 @@ import { Spinner } from "../ui/spinner";
 import { BranchSwitches } from "./transcript/branch-switch";
 import { AssistantMessage } from "./transcript/assistant-message";
 import { TranscriptContext, type TranscriptState } from "./transcript/context";
-import { ImageViewer } from "./transcript/images";
+import { ImageViewer, type Zoomed } from "./transcript/images";
 import { Note } from "./transcript/notes";
 import { buildRows, estimateRow, lastCall, type Row, sameRow, shownBlocks } from "./transcript/rows";
 import { UserMessage } from "./transcript/user-message";
@@ -33,7 +33,7 @@ function SessionTranscript(props: { session: Session }) {
   let scroller!: HTMLDivElement;
 
   const [revealed, setRevealed] = createSignal<string>();
-  const [zoomed, setZoomed] = createSignal<string>();
+  const [zoomed, setZoomed] = createSignal<Zoomed>();
   const [away, setAway] = createSignal(false);
   const [opened, setOpened] = createStore<Record<string, boolean>>({});
   const [full, setFull] = createStore<Record<string, Item>>({});
@@ -192,7 +192,7 @@ function SessionTranscript(props: { session: Session }) {
       const item = await attempt(session.call<Item>("item", { itemId }));
       if (item) keepInPlace(anchor, () => setFull(draft => void (draft[itemId] = item)));
     },
-    zoom: url => setZoomed(url),
+    zoom: image => setZoomed(image),
     revealed: () => revealed() !== undefined,
     reveal: id => setRevealed(id),
     switching,
@@ -239,7 +239,11 @@ function SessionTranscript(props: { session: Session }) {
             Jump to latest
           </button>
         </Show>
-        <ImageViewer url={zoomed()} onClose={() => setZoomed(undefined)} />
+        <ImageViewer
+          zoomed={zoomed()}
+          onShow={ref => setZoomed(before => before && { ...before, ref })}
+          onClose={() => setZoomed(undefined)}
+        />
       </div>
     </TranscriptContext>
   );
