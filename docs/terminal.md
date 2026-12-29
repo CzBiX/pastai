@@ -15,6 +15,7 @@
 - 复制粘贴：macOS 用 Cmd+C / Cmd+V，其他系统用 Ctrl+Shift+C / Ctrl+Shift+V，Ctrl+C 始终发给程序。终端有焦点时，带 Ctrl 的快捷键（如 Ctrl+P）归程序，不打开文件搜索。
 - 手机：键盘上方有 Esc、Tab、Ctrl（按一次对下一个键有效）、方向键、常用符号和粘贴；手指滑动即滚动。不支持用触摸选择文字。
 - xterm.js 与 CodeMirror 一样，第一次用到时才加载，不进入 PWA 的预缓存。
+- 字符宽度按 Unicode 字素簇计算（`@xterm/addon-unicode-graphemes`），与 omp 一致：`⚠️`、国旗、组合 emoji 都占两格。它的表只到 Unicode 13，较新的 emoji 由 `terminal/width.ts` 按浏览器的数据补上。
 
 ## 在 TUI 中打开
 

@@ -1,5 +1,4 @@
 import { FitAddon } from "@xterm/addon-fit";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { type IBufferRange, type IFunctionIdentifier, type ITheme, Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -7,6 +6,7 @@ import type { TerminalSize } from "../state/terminals";
 import { isMac } from "../state/ui";
 import { type HelperKey, inputKind, keySequence, withCtrl } from "./keys";
 import { touchScroll } from "./touch-scroll";
+import { WidthAddon } from "./width";
 
 // Loaded with import() when a terminal is first shown: xterm.js is large.
 
@@ -82,8 +82,7 @@ export class Screen {
     });
     this.#terminal = terminal;
     terminal.loadAddon(this.#fit);
-    terminal.loadAddon(new Unicode11Addon());
-    terminal.unicode.activeVersion = "11";
+    terminal.loadAddon(new WidthAddon());
     terminal.loadAddon(new WebLinksAddon((_, url) => openLink(url)));
     terminal.attachCustomKeyEventHandler(event => this.#onKey(event));
 
