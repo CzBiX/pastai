@@ -156,7 +156,7 @@ flowchart LR
 - **ID 变化就是新会话。** fork 等产生新 ID 时，打开新标签页并切换过去；原标签页保留，仍指向原会话。
 - **进程跟随新会话。** RPC 的 `fork` 和 `branch` 会让当前进程转到新会话，所以 daemon 把进程改挂到新 ID。原会话变为未运行，下次发消息时再启动进程。
 - **fork 只在会话空闲时可用。** agent 输出、bash、压缩等进行中时，omp 会返回 `session_busy`。界面此时禁用 fork；仍收到该错误时提示稍后再试，不自动重试。
-- **新建会话**：daemon 先生成 UUID，用 `--session-id` 启动新进程，不在现有进程里切换。标签页从一开始就有固定 ID。
+- **新建会话**：daemon 先生成 UUID，用 `--session-id` 启动新进程，不在现有进程里切换。标签页从一开始就有固定 ID。新会话先是草稿：`session.create` 只在内存中登记 ID 和目录，标签页立即打开。发出第一条消息后才进会话列表，omp 提前启动也一样。第一次需要 omp 时（发消息、选模型、打开命令列表、词补全）才启动进程；omp 在第一条消息后才写会话文件。启动失败时消息退回输入框，草稿保留。没发过消息就停掉的会话退回草稿；草稿在 daemon 重启后丢失。
 - **不换 ID 的操作留在原标签页**：`/clear`、压缩、改名，以及 `navigate_tree` 在同一文件内切换分支。
 - **被动换 ID**：写入时若会话已被其他 omp 占用，omp 会把当前对话转到新文件和新 ID，并发出 `source: "session-persistence"` 的 `notice`。同样打开新标签页，并说明原因；原标签页标为“正在其他地方使用”。
 - `fork` 和 `branch` 的应答不含新 ID。会话切换类命令完成后、收到上述 `notice` 后以及每轮结束时，daemon 用 `get_state` 核对 `sessionId`。确认归属前，暂存该进程的事件，避免写进错误的标签页。
@@ -221,7 +221,7 @@ RPC 模式会关闭 omp 的自动触发（`PI_NO_TITLE=1`），但生成器仍�
 
 ### rpc-ui 做不到的
 
-- `/clear`、`/fork`、`/new` 在 RPC 里不是命令，会被当成普通消息发给模型。daemon 截获后改用 `clear_context`、`fork` 和新建会话。只在 TUI 中存在的命令由 daemon 拒绝并提示。
+- `/clear`、`/fork`、`/new` 在 RPC 里不是命令，会被当成普通消息发给模型。daemon 截获后改用 `clear_context`、`fork` 和新建会话；`/new` 不为当前会话启动 omp。只在 TUI 中存在的命令由 daemon 拒绝并提示。
 - agent 的 bash 不使用 PTY。
 - 没有 MCP 登录弹窗，也不支持密钥类登录输入。
 - 不支持扩展的自定义 TUI 组件。

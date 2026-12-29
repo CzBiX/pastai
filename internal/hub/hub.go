@@ -29,6 +29,8 @@ const (
 	pollInterval = 2 * time.Second
 	// forgetAfter drops a session nobody watches from memory.
 	forgetAfter = 5 * time.Minute
+	// forgetDraftAfter is the same for a session that exists only in memory.
+	forgetDraftAfter = 24 * time.Hour
 	// leaseInterval is how often ownership by other omp processes is rechecked.
 	leaseInterval = time.Minute
 	leaseWindow   = 24 * time.Hour
@@ -413,20 +415,15 @@ func (h *Hub) adopt(id, path, cwd string) *Session {
 
 func (h *Hub) Session(id string) (*Session, error) { return h.session(id) }
 
-// Create starts a session in cwd under an id chosen here.
-func (h *Hub) Create(ctx context.Context, cwd string) (string, error) {
+// Create opens a session in cwd under an id chosen here. It is a draft: omp
+// starts with the first action that needs it, usually the first message.
+func (h *Hub) Create(cwd string) (string, error) {
 	cwd, err := h.Dir(cwd)
 	if err != nil {
 		return "", err
 	}
 	id := newUUID()
-	s := h.adopt(id, "", cwd)
-	if _, err := s.ensure(ctx); err != nil {
-		h.mu.Lock()
-		delete(h.sessions, id)
-		h.mu.Unlock()
-		return "", err
-	}
+	h.adopt(id, "", cwd)
 	return id, nil
 }
 

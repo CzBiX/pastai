@@ -35,7 +35,7 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		handle(c, frame, func(p protocol.LimitsParams) (any, error) { return h.Limits(ctx, p.Provider) })
 	case "session.create":
 		handle(c, frame, func(p protocol.CreateParams) (any, error) {
-			id, err := h.Create(ctx, p.Cwd)
+			id, err := h.Create(p.Cwd)
 			return protocol.SessionParams{SessionID: id}, err
 		})
 	case "session.subscribe":

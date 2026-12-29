@@ -279,8 +279,10 @@ func (c *client) create(cwd string) string {
 	c.t.Helper()
 	var created protocol.SessionParams
 	c.must("session.create", protocol.CreateParams{Cwd: cwd}, &created)
-	if snap := c.subscribe(created.SessionID, nil); snap == nil || !snap.State.Running {
-		c.t.Fatalf("snapshot of a new session: %+v", snap)
+	// Starts omp, so that no event of the start follows.
+	c.must("session.commands", protocol.SessionParams{SessionID: created.SessionID}, nil)
+	if !c.subscribe(created.SessionID, nil).State.Running {
+		c.t.Fatal("omp is not running")
 	}
 	return created.SessionID
 }
@@ -351,6 +353,93 @@ func TestPairing(t *testing.T) {
 	if _, err := h.auth(second.credential); err == nil {
 		t.Fatal("revoked credential still works")
 	}
+}
+
+// A new session is a draft until its first message: omp starts when something
+// needs it, and a draft whose process ended is still usable.
+func TestDraft(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	var created protocol.SessionParams
+	c.must("session.create", protocol.CreateParams{Cwd: h.cwd}, &created)
+	id := created.SessionID
+	listed := func() []protocol.SessionSummary {
+		t.Helper()
+		var list protocol.SessionList
+		c.must("sessions.watch", nil, &list)
+		return list.Sessions
+	}
+	draft := func(id string, running bool) {
+		t.Helper()
+		if state := c.subscribe(id, nil).State; state.Running != running || state.Cwd == "" {
+			t.Errorf("draft: %+v", state)
+		}
+		if rows := listed(); slices.ContainsFunc(rows, func(row protocol.SessionSummary) bool { return row.ID == id }) {
+			t.Errorf("a draft is listed: %+v", rows)
+		}
+	}
+	next := func(id string) string {
+		t.Helper()
+		var result protocol.PromptResult
+		c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: "/new"}, &result)
+		if result.SessionID == "" || result.SessionID == id {
+			t.Fatalf("/new: %+v", result)
+		}
+		return result.SessionID
+	}
+	draft(id, false)
+
+	// /new starts omp for neither session.
+	other := next(id)
+	draft(id, false)
+	draft(other, false)
+
+	c.must("session.commands", protocol.SessionParams{SessionID: id}, nil)
+	draft(id, true)
+	if err := exec.Command("pkill", "-f", "--", "--session-id "+id).Run(); err != nil {
+		t.Fatal(err)
+	}
+	c.wait("the process to end", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeState && !ev.State.Running && ev.State.Status == protocol.SessionStatusIdle
+	})
+	draft(id, false)
+
+	c.prompt(id, "first")
+	c.waitText(protocol.ItemKindAssistant, "echo: first")
+	if rows := listed(); len(rows) != 1 || rows[0].ID != id {
+		t.Errorf("list after the first message: %+v", rows)
+	}
+
+	// Also from a session only known by its file.
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	draft(next(id), false)
+	if c.subscribe(id, nil).State.Running {
+		t.Error("/new started omp for the old session")
+	}
+}
+
+// omp failing to start fails the message, not the session.
+func TestDraftSurvivesFailedStart(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	var created protocol.SessionParams
+	c.must("session.create", protocol.CreateParams{Cwd: h.cwd}, &created)
+	c.subscribe(created.SessionID, nil)
+	away := h.cwd + "-away"
+	if err := os.Rename(h.cwd, away); err != nil {
+		t.Fatal(err)
+	}
+	message := protocol.PromptParams{SessionID: created.SessionID, Text: "again"}
+	if err := c.call("session.prompt", message, nil); err == nil {
+		t.Fatal("sent without a directory")
+	}
+	if err := os.Rename(away, h.cwd); err != nil {
+		t.Fatal(err)
+	}
+	c.must("session.prompt", message, nil)
+	c.waitText(protocol.ItemKindAssistant, "echo: again")
 }
 
 func TestConversation(t *testing.T) {
@@ -460,10 +549,7 @@ func TestReconnect(t *testing.T) {
 func TestCommandView(t *testing.T) {
 	h := newHost(t, "")
 	c := h.pair()
-	var created protocol.SessionParams
-	c.must("session.create", protocol.CreateParams{Cwd: h.cwd}, &created)
-	id := created.SessionID
-	c.subscribe(id, nil)
+	id := c.create(h.cwd)
 	if err := os.Mkdir(filepath.Join(h.cwd, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}

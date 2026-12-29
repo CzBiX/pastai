@@ -147,11 +147,16 @@ func (s *Session) running() bool {
 func (s *Session) unused() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.proc == nil && s.spare == nil && !s.booting && len(s.subs) == 0 && time.Since(s.usedAt) > forgetAfter
+	after := forgetAfter
+	if s.path == "" {
+		after = forgetDraftAfter
+	}
+	return s.proc == nil && s.spare == nil && !s.booting && len(s.subs) == 0 && time.Since(s.usedAt) > after
 }
 
 // describe overlays what only the live session knows on its list row. It
-// reports false when the session has nothing to list.
+// reports false when the session has nothing to list: before the first message
+// it is a draft, also when omp already runs for completions or a model choice.
 func (s *Session) describe(sum *protocol.SessionSummary) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -171,7 +176,7 @@ func (s *Session) describe(sum *protocol.SessionSummary) bool {
 		sum.CreatedAt = s.usedAt.UnixMilli()
 		sum.ModifiedAt = s.usedAt.UnixMilli()
 	}
-	return s.proc != nil
+	return s.working || len(s.tr.Items()) > 0
 }
 
 // state assembles the published state. Callers hold mu.
@@ -613,6 +618,12 @@ func (s *Session) detach() {
 		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRequestDone, RequestID: request.ID})
 	}
 	s.requests = nil
+	// omp writes the file with the first message; without one this is a draft again.
+	if len(s.tr.Items()) == 0 {
+		if _, err := os.Stat(s.path); errors.Is(err, fs.ErrNotExist) {
+			s.path, s.tr = "", omp.NewTranscript(s.tr.Meta.Cwd)
+		}
+	}
 	s.publishChange(s.load())
 	s.publishState()
 }
@@ -628,11 +639,15 @@ func (s *Session) setLive(live *protocol.Live) {
 // Prompt sends a message or slash command.
 func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []omprpc.ImageContent) (protocol.PromptResult, error) {
 	none := protocol.PromptResult{}
+	text := strings.TrimSpace(p.Text)
+	if text == "/new" && len(images) == 0 {
+		id, err := s.next()
+		return protocol.PromptResult{Local: true, SessionID: id}, err
+	}
 	pr, err := s.ensure(ctx)
 	if err != nil {
 		return none, err
 	}
-	text := strings.TrimSpace(p.Text)
 	s.mu.Lock()
 	resume := len(images) == 0 && slices.Contains(s.rpc.ContinueShortcuts, text)
 	s.mu.Unlock()
@@ -679,16 +694,24 @@ func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []
 	return result, err
 }
 
+// next opens a new session in the same directory. It needs no process.
+func (s *Session) next() (string, error) {
+	s.mu.Lock()
+	s.publishChange(s.load())
+	if s.loadErr != nil {
+		defer s.mu.Unlock()
+		return "", s.fileError()
+	}
+	s.mu.Unlock()
+	return s.hub.Create(s.cwd())
+}
+
 // ownCommands are omp commands that RPC mode only offers as requests of their own.
 var ownCommands = map[string]func(context.Context, *Session, *proc) (protocol.PromptResult, error){
 	"clear": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
 		_, err := p.client.ClearContext(ctx)
 		p.resync()
 		return protocol.PromptResult{Local: true}, rpcError(err)
-	},
-	"new": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
-		id, err := s.hub.Create(ctx, s.cwd())
-		return protocol.PromptResult{Local: true, SessionID: id}, err
 	},
 	"fork": func(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
 		fork, err := s.Fork(ctx)
