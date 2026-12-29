@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import type { AbortResult, DequeueResult, QueueParams, RestoredImage, RestoredMessage } from "../../protocol.gen";
-import { openSession } from "../../state/app";
+import { keepSession, openSession, tabOf } from "../../state/app";
 import type { Attachment, Session } from "../../state/host";
 import { attempt, showToast } from "../../state/toast";
 
@@ -27,8 +27,9 @@ export async function rewind(session: Session, itemId: string): Promise<boolean>
   return true;
 }
 
-/** Sends the draft and follows it when it opened another session. */
+/** Sends the draft, which keeps the tab, and follows it when it opened another session. */
 export async function send(session: Session, followUp: boolean): Promise<void> {
+  keepSession(tabOf(session));
   const sessionId = await session.send(followUp);
   if (sessionId) openSession(session.host.id, sessionId, session);
 }

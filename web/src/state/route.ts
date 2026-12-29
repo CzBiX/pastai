@@ -25,7 +25,8 @@ export function parsePath(path: string): Tab | undefined {
 
 /**
  * Whether going to a view adds a history entry. It does not when Back would show
- * nothing else: when only the focus moved between panes, or the session left was closed.
+ * nothing else: when only the focus moved between panes, or the session left was
+ * closed. One whose preview was replaced can be gone back to.
  */
-export const addsEntry = (path: string, before: View | undefined, leftIsOpen: boolean): boolean =>
-  before !== undefined && leftIsOpen && !before.shown.includes(path);
+export const addsEntry = (path: string, before: View | undefined, leftIsReachable: boolean): boolean =>
+  before !== undefined && leftIsReachable && !before.shown.includes(path);

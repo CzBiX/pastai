@@ -7,7 +7,7 @@ import { Sheet, SideDrawer } from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
 import { createNewSession } from "./new-session";
 import { PaneContent } from "./pane-content";
-import { copyActions, sessionActions } from "./session-actions";
+import { copyActions, keepActions, sessionActions } from "./session-actions";
 import { Sidebar } from "./sidebar";
 import { drawerOpen, goTo, setDrawerOpen } from "./sidebar-state";
 import { StatusIcon } from "./status-icon";
@@ -37,7 +37,9 @@ export function Phone(props: { host: Host }) {
                   <StatusIcon status={tabInfo(tab()).status} />
                 </Show>
                 <span class="min-w-0">
-                  <span class="block truncate font-medium">{tabInfo(tab()).title}</span>
+                  <span class={["block truncate font-medium", { italic: tab().preview === true }]}>
+                    {tabInfo(tab()).title}
+                  </span>
                   <span class="block truncate text-xs text-muted">{baseName(tabInfo(tab()).cwd)}</span>
                 </span>
                 <span
@@ -54,6 +56,7 @@ export function Phone(props: { host: Host }) {
                     items={[
                       ...sessionActions(host(), tab().sessionId),
                       ...copyActions(tab()),
+                      ...keepActions(tab()),
                       {
                         label: "Close",
                         icon: "icon-[carbon--close]",
@@ -95,7 +98,7 @@ export function Phone(props: { host: Host }) {
                   >
                     <StatusIcon status={tabInfo(tab()).status} />
                     <span class="min-w-0">
-                      <span class="block truncate">{tabInfo(tab()).title}</span>
+                      <span class={["block truncate", { italic: tab().preview === true }]}>{tabInfo(tab()).title}</span>
                       <span class="block truncate text-xs text-muted">{baseName(tabInfo(tab()).cwd)}</span>
                     </span>
                   </button>

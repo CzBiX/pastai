@@ -93,6 +93,12 @@ export class Host {
     return session;
   }
 
+  /** Whether closing a session would lose unsent input: images, or the text of one that no list shows. */
+  losesInput(id: string): boolean {
+    if (this.#sessions.get(id)?.attachments().length) return true;
+    return !this.list.sessions[id] && localStorage.getItem(draftKey(this.id, id)) !== null;
+  }
+
   release(id: string): void {
     const session = this.#sessions.get(id);
     if (!session) return;

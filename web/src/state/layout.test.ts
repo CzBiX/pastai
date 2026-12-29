@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { closeTab, emptyLayout, type Layout, moveTab, openTab, parseLayout, splitTab, type Tab } from "./layout";
+import {
+  closeTab,
+  emptyLayout,
+  type Layout,
+  keepTab,
+  moveTab,
+  openTab,
+  parseLayout,
+  splitTab,
+  type Tab,
+} from "./layout";
 
 const tab = (sessionId: string): Tab => ({ hostId: "h", sessionId });
 const show = (layout: Layout) =>
@@ -23,6 +33,36 @@ test("opening shows a tab once, beside its origin when there is one", () => {
   expect(show(layout)).toBe("*a [d] b c");
   openTab(layout, tab("e"), { after: tab("a"), background: true });
   expect(show(layout)).toBe("*a e [d] b c");
+});
+
+test("a preview gives its place to the next one until it is kept", () => {
+  const preview = (layout: Layout, id: string, mustKeep = false) =>
+    openTab(layout, tab(id), { preview: true, mustKeep: () => mustKeep })?.sessionId;
+  const layout = open("a", "b");
+  openTab(layout, tab("a"));
+  expect(preview(layout, "p")).toBeUndefined();
+  openTab(layout, tab("c"));
+  expect(show(layout)).toBe("*a b p [c]");
+  expect(preview(layout, "q")).toBe("p");
+  expect(show(layout)).toBe("*a b [q] c");
+  // Going to a tab that is open leaves both as they are.
+  expect(preview(layout, "a")).toBeUndefined();
+  expect(preview(layout, "q")).toBeUndefined();
+  keepTab(layout, tab("q"));
+  expect(preview(layout, "r")).toBeUndefined();
+  expect(preview(layout, "s", true)).toBeUndefined();
+  expect(show(layout)).toBe("*a b q c r [s]");
+  expect(preview(layout, "t")).toBe("s");
+});
+
+test("each pane has its own preview, and moving one keeps it", () => {
+  const layout = open("a");
+  openTab(layout, tab("p"), { preview: true });
+  splitTab(layout, tab("p"));
+  expect(openTab(layout, tab("q"), { preview: true })).toBeUndefined();
+  layout.focused = 0;
+  expect(openTab(layout, tab("r"), { preview: true })).toBeUndefined();
+  expect(show(layout)).toBe("*a [r] | p [q]");
 });
 
 test("the first tab opened in the background is the one shown", () => {

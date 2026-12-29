@@ -1,7 +1,7 @@
 import type { ForkResult } from "../protocol.gen";
-import { isShown, openSession } from "../state/app";
+import { isShown, keepSession, layout, openSession } from "../state/app";
 import type { Host } from "../state/host";
-import type { Tab } from "../state/layout";
+import { findTab, type Tab } from "../state/layout";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import type { MenuItem } from "../ui/menu";
@@ -51,6 +51,7 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
         const fork = await attempt(host.request<ForkResult>("session.fork", { sessionId }));
         if (!fork) return;
         openSession(host.id, fork.sessionId);
+        keepSession({ hostId: host.id, sessionId: fork.sessionId });
         setDrawerOpen(false);
       },
     },
@@ -80,6 +81,21 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
           },
         ]
       : []),
+  ];
+}
+
+/** Keeps the tab of a session that is only previewed. */
+export function keepActions(tab: Tab): MenuItem[] {
+  const { hostId, sessionId } = tab;
+  const found = findTab(layout, tab);
+  if (!found || !layout.panes[found.pane]!.tabs[found.index]!.preview) return [];
+  return [
+    {
+      label: "Keep open",
+      icon: "icon-[carbon--pin]",
+      separated: true,
+      onSelect: () => keepSession({ hostId, sessionId }),
+    },
   ];
 }
 

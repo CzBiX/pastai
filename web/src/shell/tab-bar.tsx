@@ -1,12 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, flush, For, Show } from "solid-js";
-import { changeLayout, closeSession, findHost, layout, moveSession, splitSession } from "../state/app";
+import { changeLayout, closeSession, findHost, keepSession, layout, moveSession, splitSession } from "../state/app";
 import type { Pane, Tab } from "../state/layout";
 import { IconButton } from "../ui/button";
 import { Menu, type MenuItem, openContextMenu } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import type { NewSession } from "./new-session";
-import { copyActions, sessionActions } from "./session-actions";
+import { copyActions, keepActions, sessionActions } from "./session-actions";
 import { StatusIcon } from "./status-icon";
 import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
 import { tabInfo, tabKey } from "./tab-info";
@@ -85,12 +85,14 @@ export function TabBar(props: TabBarProps) {
       const target = layout.panes[props.index + offset];
       return target ? [{ label, icon, onSelect: () => moveSession(tab, target.id, target.tabs.length) }] : [];
     };
+    const keep = keepActions(tab);
     return [
       ...(host ? [...sessionActions(host, tab.sessionId), ...copyActions(tab)] : []),
+      ...keep,
       {
         label: "Split right",
         icon: "icon-[carbon--split-screen]",
-        separated: true,
+        separated: keep.length === 0,
         disabled: all.length < 2,
         onSelect: () => splitSession(tab),
       },
@@ -174,12 +176,13 @@ export function TabBar(props: TabBarProps) {
                   title={info().cwd ? `${info().title}\n${info().cwd}` : info().title}
                   class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-3 text-left"
                   onClick={() => show(index())}
+                  onDblClick={() => keepSession(tab())}
                   onKeyDown={event => onKeyDown(event, tab(), index())}
                 >
                   <Show when={info().status !== "idle"}>
                     <StatusIcon status={info().status} />
                   </Show>
-                  <span class="min-w-0 truncate">{info().title}</span>
+                  <span class={["min-w-0 truncate", { italic: tab().preview === true }]}>{info().title}</span>
                 </button>
                 <IconButton
                   icon="icon-[carbon--close]"

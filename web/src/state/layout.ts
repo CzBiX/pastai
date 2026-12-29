@@ -2,6 +2,8 @@
 export interface Tab {
   hostId: string;
   sessionId: string;
+  /** Only looked at: the next session opened in its pane takes its place. At most one per pane. */
+  preview?: boolean;
 }
 
 export interface Pane {
@@ -36,20 +38,51 @@ function newPaneId(layout: Layout): string {
   return String(Math.max(...layout.panes.map(pane => Number(pane.id))) + 1);
 }
 
-/** Shows a tab, opening it when needed: next to `after`, else at the end of the focused pane. */
-export function openTab(layout: Layout, tab: Tab, options: { after?: Tab; background?: boolean } = {}): void {
+interface OpenOptions {
+  after?: Tab;
+  background?: boolean;
+  /** Opens a preview in place of the one in the pane; a tab already open stays as it is. */
+  preview?: boolean;
+  /** Whether a preview must stay, because closing it would lose something. */
+  mustKeep?: (tab: Tab) => boolean;
+}
+
+/**
+ * Shows a tab, opening it when needed: next to `after`, else at the end of the focused pane.
+ * Returns the preview it replaced.
+ */
+export function openTab(layout: Layout, tab: Tab, options: OpenOptions = {}): Tab | undefined {
   const existing = findTab(layout, tab);
   const beside = options.after && findTab(layout, options.after);
   let { pane, index } = existing ?? { pane: beside?.pane ?? layout.focused, index: -1 };
   const target = layout.panes[pane]!;
-  if (!existing) {
-    index = beside ? beside.index + 1 : target.tabs.length;
-    target.tabs.splice(index, 0, { ...tab });
+  let replaced: Tab | undefined;
+  if (existing) {
+    if (!options.preview) keepTab(layout, tab);
+  } else {
+    const { hostId, sessionId } = tab;
+    const old = options.preview ? target.tabs.findIndex(other => other.preview) : -1;
+    if (old >= 0) {
+      const preview = { hostId: target.tabs[old]!.hostId, sessionId: target.tabs[old]!.sessionId };
+      if (options.mustKeep?.(preview)) keepTab(layout, preview);
+      else replaced = preview;
+    }
+    index = beside ? beside.index + 1 : replaced ? old + 1 : target.tabs.length;
+    target.tabs.splice(index, 0, options.preview ? { hostId, sessionId, preview: true } : { hostId, sessionId });
     if (index <= target.active && target.tabs.length > 1) target.active++;
   }
-  if (options.background) return;
-  target.active = index;
-  layout.focused = pane;
+  if (!options.background) {
+    target.active = index;
+    layout.focused = pane;
+  }
+  if (replaced) closeTab(layout, replaced);
+  return replaced;
+}
+
+/** Makes a preview an ordinary tab. */
+export function keepTab(layout: Layout, tab: Tab): void {
+  const found = findTab(layout, tab);
+  if (found) delete layout.panes[found.pane]!.tabs[found.index]!.preview;
 }
 
 function removePane(layout: Layout, pane: number): void {
@@ -67,11 +100,12 @@ export function closeTab(layout: Layout, tab: Tab): void {
   if (pane.tabs.length === 0) removePane(layout, found.pane);
 }
 
-/** Moves a tab to a position of another (or the same) pane. */
+/** Moves a tab to a position of another (or the same) pane. Arranging a preview keeps it. */
 export function moveTab(layout: Layout, tab: Tab, toPane: string, index: number): void {
   const found = findTab(layout, tab);
   const to = layout.panes.findIndex(pane => pane.id === toPane);
   if (!found || to < 0) return;
+  keepTab(layout, tab);
   const from = layout.panes[found.pane]!;
   const target = layout.panes[to]!;
   const [moved] = from.tabs.splice(found.index, 1);

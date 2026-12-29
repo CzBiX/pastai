@@ -6,6 +6,7 @@ import {
   closeTab,
   emptyLayout,
   findTab,
+  keepTab,
   type Layout,
   moveTab,
   openTab,
@@ -55,7 +56,15 @@ export function removeHost(id: string): void {
   setHosts(list => list.filter(host => host.id !== id));
 }
 
+/** The preview that the last change of the layout replaced. */
+let replaced: Tab | undefined;
+
+/** Whether a tab is gone because another session took its place, not because it was closed. */
+export const wasReplaced = (tab: Tab): boolean =>
+  replaced?.hostId === tab.hostId && replaced.sessionId === tab.sessionId;
+
 export function changeLayout(change: (layout: Layout) => void): void {
+  replaced = undefined;
   setLayout(draft => {
     change(draft);
     localStorage.setItem(LAYOUT, JSON.stringify(snapshot(draft)));
@@ -64,10 +73,23 @@ export function changeLayout(change: (layout: Layout) => void): void {
 
 export const tabOf = (session: Session): Tab => ({ hostId: session.host.id, sessionId: session.id });
 
-/** Opens a session in a tab and shows it. */
+/** Shows a session. When it has no tab yet it gets a preview, which stays only once a message is sent. */
 export function openSession(hostId: string, sessionId: string, after?: Session): void {
-  changeLayout(draft => openTab(draft, { hostId, sessionId }, { after: after && tabOf(after) }));
+  changeLayout(draft => {
+    replaced = openTab(
+      draft,
+      { hostId, sessionId },
+      {
+        after: after && tabOf(after),
+        preview: true,
+        mustKeep: tab => findHost(tab.hostId)?.losesInput(tab.sessionId) ?? false,
+      },
+    );
+  });
+  if (replaced) findHost(replaced.hostId)?.release(replaced.sessionId);
 }
+
+export const keepSession = (tab: Tab): void => changeLayout(draft => keepTab(draft, tab));
 
 export function closeSession(tab: Tab): void {
   changeLayout(draft => closeTab(draft, tab));

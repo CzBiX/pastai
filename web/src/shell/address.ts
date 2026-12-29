@@ -1,5 +1,5 @@
 import { createEffect, flush, untrack } from "solid-js";
-import { isShown, layout, openSession } from "../state/app";
+import { isShown, layout, openSession, wasReplaced } from "../state/app";
 import { findTab } from "../state/layout";
 import { addsEntry, parsePath, tabPath, type View } from "../state/route";
 import { focusedTab } from "./tab-info";
@@ -76,7 +76,8 @@ export function createAddress(): void {
     const path = tabPath(view.tab);
     if (settling || location.pathname === path) return;
     const left = before?.tab;
-    if (addsEntry(path, before, !!left && !!findTab(layout, left))) history.pushState(null, "", path);
+    const reachable = !!left && (!!findTab(layout, left) || wasReplaced(left));
+    if (addsEntry(path, before, reachable)) history.pushState(null, "", path);
     else settleOn(path);
   });
 }
