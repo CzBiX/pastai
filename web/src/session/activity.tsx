@@ -22,7 +22,7 @@ export function Activity(props: { session: Session; class?: string; rateClass?: 
   return (
     <div class={["flex min-w-0 items-center gap-2 text-sm", props.class]} role="status">
       <Spinner class="shrink-0 text-status-working" />
-      <span class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={doing()}>
+      <span class="line-clamp-1 min-w-0 [overflow-wrap:anywhere] touch:line-clamp-2" title={doing()}>
         {doing() || (state().status === "starting" ? "Starting" : "Working")}
       </span>
       <Show when={timed() && started()}>
