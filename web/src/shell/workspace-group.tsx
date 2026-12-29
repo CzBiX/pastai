@@ -42,7 +42,9 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
             ]}
             aria-hidden="true"
           />
-          <span class="max-w-[70%] shrink-0 truncate font-medium">{baseName(props.group.path)}</span>
+          <span class="max-w-[70%] shrink-0 truncate text-[13px]/5 font-medium text-muted touch:text-sm">
+            {baseName(props.group.path)}
+          </span>
           <span class="min-w-0 truncate text-xs text-muted">
             {shortPath(parentPath(props.group.path), props.host.connection.hello()?.homeDir)}
           </span>

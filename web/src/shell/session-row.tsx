@@ -92,7 +92,13 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
             { "opacity-60": props.session.archived === true || props.session.unsupported === true },
           ]}
         >
-          <span class={["block truncate", { "font-medium": props.session.unread === true }]}>
+          <span
+            class={[
+              "block truncate text-[13px]/5 touch:text-sm",
+              props.session.unread || shown() ? "text-fg" : "text-fg/80 group-hover:text-fg",
+              { "font-medium": props.session.unread === true },
+            ]}
+          >
             {sessionTitle(props.session)}
           </span>
           <Show when={detail()}>
