@@ -4,18 +4,37 @@ import { theme } from "../state/ui";
 import { listSessions } from "./session-groups";
 import { focusedTab, tabInfo } from "./tab-info";
 
-/** Keeps the document title and the browser's own colors in step with the page. */
+/** Keeps the document title, the favicon and the browser's own colors in step with the page. */
 export function createPageMeta(): void {
-  const waiting = createMemo(() => {
-    let count = 0;
+  const overview = createMemo(() => {
+    let waiting = 0;
+    let working = false;
+    let ready = false;
     for (const host of hosts()) {
-      for (const session of listSessions(host)) if (session.status === "needs_input" && !session.archived) count++;
+      for (const { archived, status, unread } of listSessions(host)) {
+        if (archived) continue;
+        if (status === "needs_input") waiting++;
+        else if (status === "working" || status === "starting") working = true;
+        else if (unread) ready = true;
+      }
     }
-    return count;
+    return { waiting, working, ready };
+  });
+  // What waits for the user comes first: other sessions at work must not hide it.
+  const icon = createMemo(() => {
+    const { waiting, working, ready } = overview();
+    if (waiting > 0) return "/icon-input.svg";
+    if (working) return "/icon-working.svg";
+    return ready ? "/icon-ready.svg" : "/icon.svg";
+  });
+  createEffect(icon, href => {
+    const link = document.querySelector<HTMLLinkElement>("link[rel=icon]");
+    if (link) link.href = href;
   });
   const title = createMemo(() => {
     const tab = hosts().length > 0 ? focusedTab() : undefined;
-    return `${waiting() > 0 ? `(${waiting()}) ` : ""}${tab ? `${tabInfo(tab).title} · ` : ""}pastai`;
+    const { waiting } = overview();
+    return `${waiting > 0 ? `(${waiting}) ` : ""}${tab ? `${tabInfo(tab).title} · ` : ""}pastai`;
   });
   createEffect(title, value => void (document.title = value));
 
