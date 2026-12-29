@@ -17,7 +17,10 @@ export function ConnectionBanner(props: { host: Host }) {
   return (
     <div role="status">
       <Show when={visible()}>
-        <p class="flex h-7 items-center justify-center gap-2 border-b border-line bg-control text-warning">
+        <p
+          data-connection-banner
+          class="flex h-7 items-center justify-center gap-2 border-b border-line bg-control text-warning"
+        >
           <Spinner />
           Reconnecting…
         </p>

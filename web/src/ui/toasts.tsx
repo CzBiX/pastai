@@ -8,10 +8,11 @@ const ICONS = {
   error: "icon-[carbon--error] text-danger",
 };
 
+/** Messages below the tab bar or phone header (at most 48px high), and below the connection banner (28px) if it shows. */
 export function Toasts() {
   return (
     <div
-      class="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-60 flex flex-col items-center gap-2 px-3"
+      class="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+56px)] z-60 flex flex-col items-center gap-2 px-3 [body:has([data-connection-banner])_&]:mt-7"
       role="status"
       aria-live="polite"
     >
