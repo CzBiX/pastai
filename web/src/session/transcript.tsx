@@ -57,13 +57,27 @@ function SessionTranscript(props: { session: Session }) {
   const byKey = createMemo(() => new Map(rows().map(row => [row.key, row])));
 
   // The composer, a question or the keyboard can shrink the view: its end stays in sight.
+  // Only moving up or opening something leaves the end: when the messages grow while the
+  // view shrinks, the virtualizer loses it.
   let pinned = true;
   let height = 0;
+  let top = 0;
+  /** A row changes its height in place. */
+  let holding = false;
+  // Measured, as the virtualizer hears of a scroll only later.
+  const atEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= END;
+  const toEnd = () => {
+    if (!atEnd()) scroller.scrollTop = scroller.scrollHeight;
+  };
   const onView = () =>
     untrack(() => {
       if (placing) place(placing);
-      if (scroller.clientHeight === height) pinned = virtualizer.isAtEnd();
-      setAway(virtualizer.getDistanceFromEnd() > 80);
+      if (scroller.clientHeight === height && !holding) {
+        if (pinned && !placing && scroller.scrollTop >= top) toEnd();
+        else pinned = atEnd();
+        top = scroller.scrollTop;
+      }
+      setAway(!pinned && virtualizer.getDistanceFromEnd() > 80);
       const more = data.hasMore && (revealed() !== undefined || !data.items.some(item => item.kind === "clear"));
       if (more && (virtualizer.scrollOffset ?? 0) < PRELOAD) void session.loadMore();
     });
@@ -85,7 +99,8 @@ function SessionTranscript(props: { session: Session }) {
   onSettled(() => {
     const observer = new ResizeObserver(() => {
       height = scroller.clientHeight;
-      if (pinned) scroller.scrollTop = scroller.scrollHeight;
+      if (pinned) toEnd();
+      top = scroller.scrollTop;
     });
     observer.observe(scroller);
     return () => observer.disconnect();
@@ -102,14 +117,21 @@ function SessionTranscript(props: { session: Session }) {
   function keepInPlace(anchor: Element, change: () => void): void {
     const row = anchor.closest<HTMLElement>("[data-index]");
     const before = anchor.getBoundingClientRect().top;
+    holding = true;
     change();
     flush();
-    if (!row?.isConnected || !anchor.isConnected) return;
+    if (!row?.isConnected || !anchor.isConnected) {
+      holding = false;
+      return;
+    }
     virtualizer.options.scrollEndThreshold = -Infinity;
     virtualizer.resizeItem(Number(row.dataset.index), row.offsetHeight);
     virtualizer.options.scrollEndThreshold = END;
     flush();
     scroller.scrollTop += anchor.getBoundingClientRect().top - before;
+    holding = false;
+    top = scroller.scrollTop;
+    pinned = atEnd();
   }
 
   const [switching, setSwitching] = createSignal(false);
