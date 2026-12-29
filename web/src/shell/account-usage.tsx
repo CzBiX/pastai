@@ -170,7 +170,7 @@ function LimitRows(props: { limits: UsageLimit[] }) {
             <span class="min-w-0 truncate">{limit().label}</span>
             <span class="shrink-0 text-muted">
               <span class={levelColor(limit().used, "text-fg")}>{share.format(limit().used)}</span>
-              <Show when={limit().resetsAt}>{at => <> · resets {timeUntil(at())}</>}</Show>
+              <Show when={limit().resetsAt}>{at => <> · resets in {timeUntil(at())}</>}</Show>
             </span>
           </div>
           <Meter used={limit().used} class="mt-1.5 block" />
