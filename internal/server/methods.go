@@ -54,7 +54,7 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		handle(c, frame, func(p protocol.SessionParams) (any, error) {
 			s, err := h.Session(p.SessionID)
 			if err == nil {
-				s.Unsubscribe(c)
+				s.Close(c)
 			}
 			return nil, nil
 		})

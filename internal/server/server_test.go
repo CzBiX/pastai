@@ -355,8 +355,8 @@ func TestPairing(t *testing.T) {
 	}
 }
 
-// A new session is a draft until its first message: omp starts when something
-// needs it, and a draft whose process ended is still usable.
+// A new session is a draft until its first message: omp starts when it is shown,
+// for the settings it will have, and a draft whose process ended is still usable.
 func TestDraft(t *testing.T) {
 	h := newHost(t, "")
 	c := h.pair()
@@ -369,10 +369,14 @@ func TestDraft(t *testing.T) {
 		c.must("sessions.watch", nil, &list)
 		return list.Sessions
 	}
-	draft := func(id string, running bool) {
+	draft := func(id string) {
 		t.Helper()
-		if state := c.subscribe(id, nil).State; state.Running != running || state.Cwd == "" {
+		if state := c.subscribe(id, nil).State; state.Cwd == "" {
 			t.Errorf("draft: %+v", state)
+		}
+		c.readUntilRunning(id)
+		if state := c.subscribe(id, nil).State; state.Model == nil || state.Model.ID != "one" || state.Context == nil || state.Context.Window == 0 {
+			t.Errorf("settings of a draft: %+v", state)
 		}
 		if rows := listed(); slices.ContainsFunc(rows, func(row protocol.SessionSummary) bool { return row.ID == id }) {
 			t.Errorf("a draft is listed: %+v", rows)
@@ -387,22 +391,16 @@ func TestDraft(t *testing.T) {
 		}
 		return result.SessionID
 	}
-	draft(id, false)
+	draft(id)
+	draft(next(id))
 
-	// /new starts omp for neither session.
-	other := next(id)
-	draft(id, false)
-	draft(other, false)
-
-	c.must("session.commands", protocol.SessionParams{SessionID: id}, nil)
-	draft(id, true)
 	if err := exec.Command("pkill", "-f", "--", "--session-id "+id).Run(); err != nil {
 		t.Fatal(err)
 	}
 	c.wait("the process to end", func(ev protocol.SessionEvent) bool {
 		return ev.Type == protocol.SessionEventTypeState && !ev.State.Running && ev.State.Status == protocol.SessionStatusIdle
 	})
-	draft(id, false)
+	draft(id)
 
 	c.prompt(id, "first")
 	c.waitText(protocol.ItemKindAssistant, "echo: first")
@@ -414,7 +412,7 @@ func TestDraft(t *testing.T) {
 	h.stop()
 	h.start()
 	c, _ = h.auth(c.credential)
-	draft(next(id), false)
+	draft(next(id))
 	if c.subscribe(id, nil).State.Running {
 		t.Error("/new started omp for the old session")
 	}
@@ -426,11 +424,11 @@ func TestDraftSurvivesFailedStart(t *testing.T) {
 	c := h.pair()
 	var created protocol.SessionParams
 	c.must("session.create", protocol.CreateParams{Cwd: h.cwd}, &created)
-	c.subscribe(created.SessionID, nil)
 	away := h.cwd + "-away"
 	if err := os.Rename(h.cwd, away); err != nil {
 		t.Fatal(err)
 	}
+	c.subscribe(created.SessionID, nil)
 	message := protocol.PromptParams{SessionID: created.SessionID, Text: "again"}
 	if err := c.call("session.prompt", message, nil); err == nil {
 		t.Fatal("sent without a directory")
@@ -1236,5 +1234,77 @@ func TestPredictWord(t *testing.T) {
 	c.must("session.predictWord", protocol.PredictWordParams{SessionID: id, Text: "/tmp/impl"}, &word)
 	if word.Suffix != "" {
 		t.Errorf("completed a path with %q", word.Suffix)
+	}
+}
+
+// Closing the tab of a draft stops its omp process at once, also one that is
+// still starting; losing the connection or another viewer keeps it.
+func TestCloseDraft(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	create := func() string {
+		t.Helper()
+		var created protocol.SessionParams
+		c.must("session.create", protocol.CreateParams{Cwd: h.cwd}, &created)
+		c.subscribe(created.SessionID, nil)
+		return created.SessionID
+	}
+	alive := func(id string) bool { return exec.Command("pgrep", "-f", "--", "--session-id "+id).Run() == nil }
+	gone := func(id string) {
+		t.Helper()
+		for start := time.Now(); alive(id); time.Sleep(20 * time.Millisecond) {
+			if time.Since(start) > 10*time.Second {
+				t.Fatal("omp still runs")
+			}
+		}
+	}
+	closeTab := func(c *client, id string) {
+		t.Helper()
+		c.must("session.unsubscribe", protocol.SessionParams{SessionID: id}, nil)
+	}
+
+	id := create()
+	c.readUntilRunning(id)
+	other, err := h.auth(c.credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.subscribe(id, nil)
+	closeTab(c, id)
+	time.Sleep(300 * time.Millisecond)
+	if !alive(id) {
+		t.Fatal("stopped while another client shows it")
+	}
+	other.ws.CloseNow()
+	time.Sleep(300 * time.Millisecond)
+	if !alive(id) {
+		t.Fatal("stopped by a lost connection")
+	}
+	c.subscribe(id, nil)
+	closeTab(c, id)
+	gone(id)
+
+	// It can be opened again, also while the process is ending.
+	c.subscribe(id, nil)
+	c.readUntilRunning(id)
+	closeTab(c, id)
+	c.subscribe(id, nil)
+	time.Sleep(time.Second)
+	c.readUntilRunning(id)
+
+	starting := create()
+	for start := time.Now(); !alive(starting) && time.Since(start) < 10*time.Second; {
+		time.Sleep(5 * time.Millisecond)
+	}
+	closeTab(c, starting)
+	gone(starting)
+
+	// A session with messages keeps its process until it is idle for long.
+	c.prompt(id, "first")
+	c.waitText(protocol.ItemKindAssistant, "echo: first")
+	closeTab(c, id)
+	time.Sleep(300 * time.Millisecond)
+	if !alive(id) {
+		t.Error("closing a conversation stopped it")
 	}
 }

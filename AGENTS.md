@@ -26,7 +26,7 @@ Invariants:
 
 - omp owns session content. Never write its session files and never store history or titles in SQLite.
 - The session id is omp's own. When omp changes id (fork, branch, takeover), the process follows the new session and the old one publishes `moved`.
-- Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it.
+- Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it, or when a new session is shown: its model and settings come from omp.
 - Bash commands are presented by omp's native addon through a helper process (`internal/omp/shellview.go`), which is not a session. It is an internal interface of omp: when it fails, the original command is shown.
 - The next message is predicted by an omp extension (`internal/omp/predict.js`) that every omp process loads. It uses internal modules of omp; the result is read from the session entries.
 - Existing sessions open with `switch_session`, not `--resume`, which exits when the session's model is gone.

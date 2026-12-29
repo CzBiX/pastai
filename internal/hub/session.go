@@ -316,13 +316,33 @@ func (s *Session) maintain(idle time.Duration) bool {
 		s.mu.Unlock()
 		return s.unused()
 	}
-	expired := p.settled && !s.working && len(s.requests) == 0 && time.Since(p.activeAt) > idle
+	draft, since := s.draft(), p.activeAt
+	if draft && s.usedAt.After(since) {
+		// Counts from when it was last on screen: a reload or a locked phone keeps
+		// the chosen model.
+		since = s.usedAt
+	}
+	// The settings of a draft on screen come from its process alone.
+	shown := draft && len(s.subs) > 0
+	expired := s.settled() && !shown && time.Since(since) > idle
 	s.mu.Unlock()
 	if expired {
 		s.hub.cfg.Log.Info("stopping idle session", "session", s.id)
-		go s.stop()
+		if draft {
+			go s.discard()
+		} else {
+			go s.stop()
+		}
 	}
 	return false
+}
+
+// draft reports whether the session has no message yet. Callers hold mu.
+func (s *Session) draft() bool { return len(s.tr.Items()) == 0 }
+
+// settled reports whether the process runs and has nothing to do. Callers hold mu.
+func (s *Session) settled() bool {
+	return s.proc != nil && s.proc.settled && !s.working && len(s.requests) == 0
 }
 
 // Subscribe registers sub and passes reply the snapshot, or an empty result
@@ -337,8 +357,12 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	s.publishState()
 	s.subs[sub] = true
 	s.usedAt = time.Now()
-	if s.proc == nil && !s.booting && s.path != "" {
-		go s.checkHeld()
+	if s.proc == nil && !s.booting {
+		if s.path != "" {
+			go s.checkHeld()
+		} else {
+			go s.warm()
+		}
 	}
 	if cursor != nil && cursor.Epoch == s.epoch && cursor.Seq <= s.seq &&
 		(cursor.Seq == s.seq || len(s.ring) > 0 && s.ring[0].seq <= cursor.Seq+1) {
@@ -364,6 +388,15 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	return nil
 }
 
+// warm starts omp for a draft on screen: only omp knows the model and the other
+// settings a new session gets in its directory.
+func (s *Session) warm() {
+	if _, err := s.ensure(s.hub.ctx); err != nil {
+		// The first message starts omp again and reports what is wrong.
+		s.hub.cfg.Log.Warn("start omp for a new session", "session", s.id, "err", err)
+	}
+}
+
 func (s *Session) fileError() error {
 	var unsupported *omp.UnsupportedError
 	switch {
@@ -375,11 +408,44 @@ func (s *Session) fileError() error {
 	return s.loadErr
 }
 
+// Unsubscribe removes a subscriber, which may have lost its connection and return.
 func (s *Session) Unsubscribe(sub Subscriber) {
 	s.mu.Lock()
-	delete(s.subs, sub)
-	s.usedAt = time.Now()
+	defer s.mu.Unlock()
+	if s.subs[sub] {
+		delete(s.subs, sub)
+		s.usedAt = time.Now()
+	}
+}
+
+// Close removes a subscriber whose user closed the session. A draft that nobody
+// else shows no longer needs its process.
+func (s *Session) Close(sub Subscriber) {
+	s.Unsubscribe(sub)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.draft() && len(s.subs) == 0 && (s.booting || s.proc != nil) {
+		go s.discard()
+	}
+}
+
+// discard stops the process of a draft that is still unused and not on screen.
+func (s *Session) discard() {
+	s.starting.Lock()
+	defer s.starting.Unlock()
+	s.mu.Lock()
+	unused := s.draft() && len(s.subs) == 0 && s.settled()
 	s.mu.Unlock()
+	if !unused {
+		return
+	}
+	s.end()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.subs) > 0 {
+		// Opened again meanwhile.
+		go s.warm()
+	}
 }
 
 // checkHeld finds out whether another omp process owns the session.
@@ -595,6 +661,11 @@ func (s *Session) attach(ctx context.Context, p *proc) error {
 func (s *Session) stop() {
 	s.starting.Lock()
 	defer s.starting.Unlock()
+	s.end()
+}
+
+// end is stop for callers that hold starting.
+func (s *Session) end() {
 	s.mu.Lock()
 	p, spare := s.proc, s.spare
 	s.spare, s.modelMissing = nil, ""

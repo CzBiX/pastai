@@ -416,7 +416,7 @@ func (h *Hub) adopt(id, path, cwd string) *Session {
 func (h *Hub) Session(id string) (*Session, error) { return h.session(id) }
 
 // Create opens a session in cwd under an id chosen here. It is a draft: omp
-// starts with the first action that needs it, usually the first message.
+// starts when a client shows it, and writes it with the first message.
 func (h *Hub) Create(cwd string) (string, error) {
 	cwd, err := h.Dir(cwd)
 	if err != nil {
