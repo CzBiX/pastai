@@ -264,6 +264,7 @@ function Editor(props: { session: Session }) {
             </span>
           </Show>
           <span class="flex-1" />
+          <Stats session={props.session} class={{ "@max-[420px]:hidden": working() && hasContent() }} />
           <Show when={state().context || state().usage}>
             <ContextUsage
               session={props.session}
@@ -315,7 +316,6 @@ function Editor(props: { session: Session }) {
           </Show>
         </div>
       </div>
-      <Stats session={props.session} />
       <ModelPicker session={props.session} open={picking()} onOpenChange={setPicking} />
     </div>
   );

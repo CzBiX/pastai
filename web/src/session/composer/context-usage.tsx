@@ -7,10 +7,10 @@ import type { Host, Session } from "../../state/host";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/spinner";
 
-export const number = new Intl.NumberFormat();
-export const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const number = new Intl.NumberFormat();
+const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const share = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
-export const preciseShare = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const preciseShare = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 export const dollars = (value: number) =>
   value.toLocaleString(undefined, {
     style: "currency",
