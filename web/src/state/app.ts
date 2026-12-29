@@ -83,13 +83,17 @@ export function isShown(tab: Tab): boolean {
   return !isMobile() || found.pane === layout.focused;
 }
 
-/** The conversation went on in another session: follow it when it is on screen. */
+/** The conversation went on in another session: follow it when it is on screen. A deleted one loses its tab. */
 function moved(from: Session, event: SessionEvent): void {
   const tab = tabOf(from);
   const background = !isShown(tab);
   changeLayout(draft =>
     openTab(draft, { hostId: from.host.id, sessionId: event.newSessionId! }, { after: tab, background }),
   );
+  if (event.reason === "deleted") {
+    from.setDraft("");
+    closeSession(tab);
+  }
 }
 
 /** What a session is called while it may have no title. */

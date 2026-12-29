@@ -719,6 +719,64 @@ func TestForkMovesToNewSession(t *testing.T) {
 	}
 }
 
+func TestDelete(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	listed := func(id string) bool {
+		var list protocol.SessionList
+		c.must("sessions.watch", nil, &list)
+		return slices.ContainsFunc(list.Sessions, func(row protocol.SessionSummary) bool { return row.ID == id })
+	}
+	remove := func(id, command string) string {
+		t.Helper()
+		c.prompt(id, command)
+		moved := c.wait("move", func(ev protocol.SessionEvent) bool {
+			return ev.Type == protocol.SessionEventTypeMoved && ev.SessionID == id
+		})
+		if moved.Reason != protocol.MoveReasonDeleted || moved.NewSessionID == "" || moved.NewSessionID == id {
+			t.Fatalf("%s: moved = %+v", command, moved)
+		}
+		if err := c.call("session.subscribe", protocol.SubscribeParams{SessionID: id}, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
+			t.Errorf("%s: opening the deleted session: %v", command, err)
+		}
+		if listed(id) {
+			t.Errorf("%s: the deleted session is listed", command)
+		}
+		if snap := c.subscribe(moved.NewSessionID, nil); !snap.State.Running || len(snap.Page.Items) != 0 || snap.State.Cwd == "" {
+			t.Errorf("%s: new session: %+v", command, snap)
+		}
+		return moved.NewSessionID
+	}
+
+	id := c.create(h.cwd)
+	c.prompt(id, "first")
+	c.waitText(protocol.ItemKindAssistant, "echo: first")
+	c.waitStatus(protocol.SessionStatusIdle)
+	if !listed(id) {
+		t.Fatal("the session is not listed")
+	}
+	id = remove(id, "/delete")
+
+	// In the middle of a turn, with a message queued.
+	c.prompt(id, "slow: 500")
+	c.wait("streamed text", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeDelta })
+	c.must("session.prompt", protocol.PromptParams{SessionID: id, Text: "later", FollowUp: true}, nil)
+	id = remove(id, "/delete")
+
+	// Without a message yet.
+	id = remove(id, "/session delete")
+
+	// Not running: only known by its file.
+	c.prompt(id, "last")
+	c.waitText(protocol.ItemKindAssistant, "echo: last")
+	c.waitStatus(protocol.SessionStatusIdle)
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	remove(id, "/delete")
+}
+
 // readUntilRunning keeps reading the session while its omp process starts.
 func (c *client) readUntilRunning(id string) {
 	c.t.Helper()

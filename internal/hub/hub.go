@@ -413,6 +413,15 @@ func (h *Hub) adopt(id, path, cwd string) *Session {
 	return s
 }
 
+// forget drops a session whose file was deleted.
+func (h *Hub) forget(id string) {
+	h.mu.Lock()
+	delete(h.sessions, id)
+	delete(h.paths, id)
+	h.mu.Unlock()
+	h.touch()
+}
+
 func (h *Hub) Session(id string) (*Session, error) { return h.session(id) }
 
 // Create opens a session in cwd under an id chosen here. It is a draft: omp

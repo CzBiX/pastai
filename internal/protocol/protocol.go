@@ -507,6 +507,8 @@ const (
 	MoveReasonCommand MoveReason = "command"
 	// MoveReasonTakenOver: another omp process owns the original session.
 	MoveReasonTakenOver MoveReason = "taken_over"
+	// MoveReasonDeleted: the original session was deleted.
+	MoveReasonDeleted MoveReason = "deleted"
 )
 
 type Notice struct {

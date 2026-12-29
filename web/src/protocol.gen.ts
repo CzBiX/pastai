@@ -593,7 +593,11 @@ export const MoveReasonCommand = "command";
  * MoveReasonTakenOver: another omp process owns the original session.
  */
 export const MoveReasonTakenOver = "taken_over";
-export type MoveReason = typeof MoveReasonCommand | typeof MoveReasonTakenOver;
+/**
+ * MoveReasonDeleted: the original session was deleted.
+ */
+export const MoveReasonDeleted = "deleted";
+export type MoveReason = typeof MoveReasonCommand | typeof MoveReasonTakenOver | typeof MoveReasonDeleted;
 export interface Notice {
   level: 'info' | 'warning' | 'error';
   text: string;
