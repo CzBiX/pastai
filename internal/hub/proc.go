@@ -54,6 +54,8 @@ type proc struct {
 	toolSentAt map[string]time.Time
 	// toolLate is progress that came too soon after what was sent, by tool call.
 	toolLate map[string]omprpc.ToolExecutionUpdateEvent
+	// agentsLate are the subagents with progress not published yet.
+	agentsLate map[string]bool
 
 	// Guarded by session.mu.
 	settled  bool
@@ -72,6 +74,8 @@ type proc struct {
 	wakes *wakes
 	// rate is the generation speed the extension reported last.
 	rate float64
+	// jobs are the background jobs the extension listed last.
+	jobs []protocol.Job
 	// predictLater: a prediction was asked for before the session settled.
 	predictLater bool
 	// predictedAfter is the reply the last prediction was asked for.
@@ -104,13 +108,19 @@ func (h *Hub) spawn(ctx context.Context, cwd string, args ...string) (*proc, err
 		client.Close()
 		return nil, rpcError(err)
 	}
-	return newProc(h, client), nil
+	p := newProc(h, client)
+	if err := p.watchAgents(ctx); err != nil {
+		client.Close()
+		return nil, rpcError(err)
+	}
+	return p, nil
 }
 
 func newProc(h *Hub, client *client) *proc {
 	return &proc{
 		hub: h, client: client, finished: make(chan struct{}), saved: make(chan struct{}, 1),
-		toolSentAt: map[string]time.Time{}, toolLate: map[string]omprpc.ToolExecutionUpdateEvent{}, settled: true, activeAt: time.Now(),
+		toolSentAt: map[string]time.Time{}, toolLate: map[string]omprpc.ToolExecutionUpdateEvent{},
+		agentsLate: map[string]bool{}, settled: true, activeAt: time.Now(),
 	}
 }
 
@@ -179,8 +189,10 @@ func (p *proc) bind(ctx context.Context, picked string) error {
 		s.proc = nil
 		return err
 	}
+	s.loadAgents()
 	s.publishState()
 	s.publishRate()
+	s.publishJobs()
 	return nil
 }
 
@@ -252,6 +264,8 @@ func (p *proc) run() {
 	if len(p.toolLate) == 0 {
 		late.Stop()
 	}
+	agents := time.NewTicker(agentInterval)
+	defer agents.Stop()
 	for {
 		select {
 		case frame, ok := <-p.client.Frames():
@@ -273,6 +287,10 @@ func (p *proc) run() {
 			p.gate.Lock()
 			p.flushDelta()
 			p.flushBtw()
+			p.gate.Unlock()
+		case <-agents.C:
+			p.gate.Lock()
+			p.flushAgents()
 			p.gate.Unlock()
 		case <-late.C:
 			p.gate.Lock()
@@ -569,6 +587,10 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 		p.sync(ctx)
 	case omprpc.ExtensionUiRequest:
 		p.request(v.Value)
+	case omprpc.SubagentLifecycleEvent:
+		p.agentLifecycle(v.Payload)
+	case omprpc.SubagentProgressEvent:
+		p.agentProgress(v.Payload)
 	case omprpc.QueueUpdateEvent:
 		s.mu.Lock()
 		s.rpc.QueuedMessages.Steering, s.rpc.QueuedMessages.FollowUp = v.Steering, v.FollowUp
@@ -879,6 +901,10 @@ func (p *proc) request(value omprpc.ExtensionUiRequestVariant) {
 		}
 		if v.StatusKey == omp.RateStatus {
 			p.setRate(deref(v.StatusText))
+			return
+		}
+		if v.StatusKey == omp.JobsStatus {
+			p.setJobs(deref(v.StatusText))
 			return
 		}
 		if v.StatusKey != omp.PredictCommand {

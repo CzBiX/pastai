@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import type { Block, Item } from "../../protocol.gen";
 import { Spinner } from "../../ui/spinner";
+import { AgentRow } from "../work/agent-row";
 import { Command } from "./command";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
@@ -52,6 +53,8 @@ export function ToolCard(props: {
   const intent = () => props.block.intent || (typeof args().i === "string" ? (args().i as string) : "");
   const main = () => look().main(args()).replaceAll(`${data().state.cwd}/`, "").trim();
   const stat = () => (result()?.diff ? diffStat(result()!.diff!) : undefined);
+  /** The subagents this call started. */
+  const agents = () => (id() ? data().agents.filter(agent => agent.toolCallId === id()) : []);
   const newest = () => !!id() && id() === transcript.latestCall();
   const open = () => transcript.isOpen(id(), newest());
   return (
@@ -102,6 +105,20 @@ export function ToolCard(props: {
       </Toggle>
       <Show when={open()}>
         <div class="my-1 flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-raised empty:hidden">
+          <Show when={agents().length > 0}>
+            <ul class="p-1" aria-label="Subagents">
+              <For each={agents()} keyed={agent => agent.id}>
+                {agent => (
+                  <li>
+                    <AgentRow
+                      agent={agent()}
+                      onOpen={() => transcript.session.showPanel({ kind: "agents", agentId: agent().id })}
+                    />
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
           <Input
             block={props.block}
             diff={result()?.diff}

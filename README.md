@@ -7,6 +7,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Browse, create, resume and fork omp sessions; history is read directly from omp's own session files
 - Streaming chat, attachments, queued messages and `/` commands
 - Tool approvals, `ask` forms and plan confirmation in the browser
+- Subagents and background tasks: what each is doing, the conversation or output so far, and a button to stop it
 - Model selection with search and filters by provider and capability, thinking levels, todos and context usage
 - Suggested next messages and word completion in the composer, following your omp settings
 - Browser notifications when a session in an open tab finishes a turn or needs input while pastai is open in the background (turn on in Settings)

@@ -114,6 +114,22 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return s.Abort(ctx)
 		})
+	case "session.agent.stop":
+		handle(c, frame, func(p protocol.AgentParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.StopAgent(ctx, p.AgentID)
+		})
+	case "session.job.stop":
+		handle(c, frame, func(p protocol.JobParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.StopJob(ctx, p.JobID)
+		})
 	case "session.btw.ask":
 		handle(c, frame, func(p protocol.BtwAskParams) (any, error) {
 			s, err := h.Session(p.SessionID)

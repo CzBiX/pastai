@@ -44,7 +44,9 @@ export function UserMessage(props: { row: Row }) {
           <Show when={text()}>
             <CopyButton text={text} />
           </Show>
-          <Restart item={item()} />
+          <Show when={!transcript.session.data.state.subagent}>
+            <Restart item={item()} />
+          </Show>
         </div>
         <BranchSwitches items={props.row.forks} />
       </div>

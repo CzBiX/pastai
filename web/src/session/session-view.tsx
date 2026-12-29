@@ -7,6 +7,7 @@ import { Spinner } from "../ui/spinner";
 import { Composer } from "./composer";
 import { RequestPanel } from "./request-panel";
 import { Transcript } from "./transcript";
+import { WorkStrip } from "./work/strip";
 
 /** One session: its messages, the questions omp waits on, and the composer. */
 export function SessionView(props: { session: Session }) {
@@ -64,6 +65,7 @@ export function SessionView(props: { session: Session }) {
               </For>
             </div>
           </Show>
+          <WorkStrip session={props.session} />
           <Composer session={props.session} />
         </div>
       </Show>

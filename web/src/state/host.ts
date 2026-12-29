@@ -185,6 +185,9 @@ export interface Sending {
   images: number;
 }
 
+/** What is open of the work beside the agent: the subagents, one of them, or the background tasks. */
+export type WorkPanel = { kind: "agents"; agentId?: string } | { kind: "jobs" };
+
 const draftKey = (hostId: string, sessionId: string) => `pastai.draft.${hostId}.${sessionId}`;
 const unsentKey = (hostId: string, sessionId: string) => `pastai.unsent.${hostId}.${sessionId}`;
 
@@ -200,6 +203,8 @@ export class Session {
   /** Set while a message is on its way; the next one has to wait, so they arrive in order. */
   readonly sending: () => Sending | undefined;
   readonly loadingMore: () => boolean;
+  readonly panel: () => WorkPanel | undefined;
+  readonly showPanel: (panel: WorkPanel | undefined) => void;
   readonly #setData: (change: (data: SessionData) => void) => void;
   readonly #setError: (error: RequestError | undefined) => void;
   readonly #setDraft: (draft: string) => void;
@@ -241,6 +246,9 @@ export class Session {
     const [loadingMore, setLoadingMore] = createSignal(false);
     this.loadingMore = loadingMore;
     this.#setLoadingMore = value => setLoadingMore(value);
+    const [panel, setPanel] = createSignal<WorkPanel>();
+    this.panel = panel;
+    this.showPanel = value => setPanel(value);
   }
 
   /** Calls `session.<method>` of this session. */
@@ -358,7 +366,7 @@ export class Session {
 
   /** Asks for the likely next message when a turn just ended and nothing is typed. It costs a request to the model. */
   #predictAfter(state: SessionState): void {
-    if (!isBusy(this.data.state) || state.status !== "idle") return;
+    if (state.subagent || !isBusy(this.data.state) || state.status !== "idle") return;
     if (this.draft() === "" && this.attachments().length === 0) this.call("predict").catch(() => {});
   }
 

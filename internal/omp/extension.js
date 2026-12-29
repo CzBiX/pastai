@@ -71,32 +71,99 @@ function watchWakes(pi) {
   });
 }
 
-// Reports the generation speed that the composer of omp's terminal UI shows
-// (AgentSession.tokenRate). RPC only knows the average of the last finished message.
-const RATE = "pastai-rate";
-const RATE_INTERVAL = 1000;
-let metering = false;
+// Reports what `read` returns under a status key whenever it changed, as long as
+// the process lives. `read` gets the main session, which is looked up every time:
+// the process can move to another one.
+const REPORT_INTERVAL = 1000;
 
-async function reportRate(ctx) {
+async function report(ctx, key, read) {
   const agents = await import("@oh-my-pi/pi-coding-agent/registry/agent-registry");
   let sent;
   while (true) {
-    // Looked up every time: the process can move to another session.
-    const rate = agents.AgentRegistry.global().get(agents.MAIN_AGENT_ID)?.session?.tokenRate.rate();
-    const text = rate ? rate.toFixed(1) : undefined;
-    if (text !== sent) ctx.ui.setStatus(RATE, (sent = text));
-    await new Promise(resolve => setTimeout(resolve, RATE_INTERVAL).unref());
+    const session = agents.AgentRegistry.global().get(agents.MAIN_AGENT_ID)?.session;
+    const text = session && read(session);
+    if (text !== sent) ctx.ui.setStatus(key, (sent = text));
+    await new Promise(resolve => setTimeout(resolve, REPORT_INTERVAL).unref());
   }
 }
 
-function watchRate(pi) {
+// The generation speed that the composer of omp's terminal UI shows
+// (AgentSession.tokenRate). RPC only knows the average of the last finished message.
+const RATE = "pastai-rate";
+
+function readRate(session) {
+  const rate = session.tokenRate.rate();
+  return rate ? rate.toFixed(1) : undefined;
+}
+
+// The background jobs of the session and its subagents, as /jobs lists them.
+// Subagents run as jobs too, but RPC reports those. inspectAsyncJob is no source
+// for the output: it counts as showing the job's widget, which a model then writes.
+const JOBS = "pastai-jobs";
+const JOB_OUTPUT = 8 * 1024;
+
+// The end of what a job printed. What the shell started with & writes to a stream
+// of the run; so do commands into pipes and files, which is all there is to see of
+// "server > log".
+function jobOutput(job) {
+  const streams = job.process?.streams;
+  const ofStreams = () => {
+    const written = (streams?.list() ?? []).filter(info => info.total > 0);
+    const info =
+      written.find(({ kind }) => kind === "output") ?? written.sort((a, b) => b.modified - a.modified)[0];
+    if (!info) return undefined;
+    const chunk = streams.read(info.id, Math.max(0, info.total - JOB_OUTPUT));
+    return chunk && new TextDecoder().decode(chunk.data);
+  };
+  const own = job.status === "running" ? job.progressText : (job.resultText ?? job.errorText ?? job.progressText);
+  // Its result is only "exit 0".
+  const text = job.origin === "shellChild" ? ofStreams() || own : own || ofStreams();
+  return text?.slice(-JOB_OUTPUT);
+}
+
+function readJobs(manager, session) {
+  const tree = session.getAsyncJobTree();
+  const jobs = [...(tree?.running ?? []), ...(tree?.recent ?? [])].filter(job => job.type !== "task");
+  if (jobs.length === 0) return undefined;
+  return JSON.stringify(
+    jobs.map(({ id, type, status, intent, command, label, ownerId, startTime, endTime }) => {
+      const job = manager.getJob(id);
+      return {
+        id,
+        kind: type,
+        status,
+        title: intent,
+        command: command ?? label,
+        owner: ownerId === tree.rootId ? undefined : ownerId,
+        startedAt: startTime,
+        endedAt: endTime,
+        exitCode: job?.latestDetails?.exitCode,
+        output: job && jobOutput(job),
+      };
+    }),
+  );
+}
+
+let watching = false;
+
+function watchProcess(pi) {
   pi.on("session_start", (_event, ctx) => {
     // Subagents load the extension too.
-    if (metering || !ctx.hasUI) return;
-    metering = true;
-    // Not awaited: it goes on until the process ends.
-    reportRate(ctx).catch(error => ctx.ui.setStatus(RATE, String(error)));
+    if (watching || !ctx.hasUI) return;
+    watching = true;
+    // Not awaited: they go on until the process ends.
+    report(ctx, RATE, readRate).catch(error => ctx.ui.setStatus(RATE, String(error)));
+    import("@oh-my-pi/pi-coding-agent/async/job-manager")
+      .then(jobs => report(ctx, JOBS, session => readJobs(jobs.AsyncJobManager.instance(), session)))
+      .catch(error => ctx.ui.setStatus(JOBS, String(error)));
   });
+}
+
+const STOP_JOB = "pastai-stop-job";
+
+async function stopJob(id) {
+  const { AsyncJobManager } = await import("@oh-my-pi/pi-coding-agent/async/job-manager");
+  AsyncJobManager.instance()?.cancel(id);
 }
 
 // Has the model name the intent of each tool call, which pastai shows as what the
@@ -109,7 +176,11 @@ async function traceIntents(pi) {
 
 export default async function (pi) {
   watchWakes(pi);
-  watchRate(pi);
+  watchProcess(pi);
+  pi.registerCommand(STOP_JOB, {
+    description: "Stop a background job for pastai",
+    handler: args => stopJob(args.trim()),
+  });
   let running;
   const cancel = () => {
     running?.abort();

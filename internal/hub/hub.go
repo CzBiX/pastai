@@ -274,7 +274,7 @@ func (h *Hub) refresh() {
 	}
 	// Running sessions omp has not written yet.
 	for id, s := range live {
-		if _, ok := paths[id]; ok {
+		if _, ok := paths[id]; ok || s.isAgent() {
 			continue
 		}
 		sum := protocol.SessionSummary{ID: id}
@@ -399,6 +399,9 @@ func (h *Hub) session(id string) (*Session, error) {
 	}
 	path := h.paths[id]
 	h.mu.Unlock()
+	if strings.Contains(id, agentSeparator) {
+		return h.agentSession(id)
+	}
 	if path == "" {
 		// Written since the last scan?
 		h.refresh()

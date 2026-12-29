@@ -301,6 +301,73 @@ type ToolRun struct {
 	Step int `json:"step,omitempty"`
 }
 
+type SubagentStatus string
+
+const (
+	SubagentStatusPending   SubagentStatus = "pending"
+	SubagentStatusRunning   SubagentStatus = "running"
+	SubagentStatusCompleted SubagentStatus = "completed"
+	SubagentStatusFailed    SubagentStatus = "failed"
+	// SubagentStatusAborted: it was stopped, or its process ended.
+	SubagentStatusAborted SubagentStatus = "aborted"
+)
+
+// Subagent is an agent that another one started with the task tool. Its own
+// conversation is a read-only session with the id "<session id>/<subagent id>".
+type Subagent struct {
+	// ID is the name omp knows it by; "Parent.Child" when a subagent started it.
+	ID string `json:"id"`
+	// Agent is the name of its definition, e.g. "task" or "scout".
+	Agent  string         `json:"agent,omitempty"`
+	Status SubagentStatus `json:"status"`
+	// Task says in a line what it was asked to do.
+	Task string `json:"task,omitempty"`
+	// ToolCallID is the call of the task tool that started it.
+	ToolCallID string `json:"toolCallId,omitempty"`
+	// Model is "<provider>/<id>", with ":<thinking level>" when that was set.
+	Model string `json:"model,omitempty"`
+	// Activity is what it is doing while it runs.
+	Activity  string `json:"activity,omitempty"`
+	StartedAt int64  `json:"startedAt"`
+	EndedAt   int64  `json:"endedAt,omitempty"`
+	// Tools counts its tool calls. This and what follows is 0 when unknown: only
+	// the omp process that ran it tells.
+	Tools int `json:"tools,omitempty"`
+	// Tokens leaves out what was read from the cache.
+	Tokens int64   `json:"tokens,omitempty"`
+	Cost   float64 `json:"cost,omitempty"`
+}
+
+type JobStatus string
+
+const (
+	JobStatusRunning   JobStatus = "running"
+	JobStatusCompleted JobStatus = "completed"
+	JobStatusFailed    JobStatus = "failed"
+	JobStatusCancelled JobStatus = "cancelled"
+)
+
+// Job is a background task: a tool call that goes on while the agent does other
+// things. Subagents have their own list. omp forgets a job some time after it ended.
+type Job struct {
+	ID string `json:"id"`
+	// Kind is the tool, e.g. "bash" or "eval".
+	Kind   string    `json:"kind"`
+	Status JobStatus `json:"status"`
+	// Title is what the agent says it is for.
+	Title string `json:"title,omitempty"`
+	// Command is the command line, or what else describes the job.
+	Command string `json:"command,omitempty"`
+	// Owner is the subagent that started it; empty for the session's own agent.
+	Owner     string `json:"owner,omitempty"`
+	StartedAt int64  `json:"startedAt"`
+	EndedAt   int64  `json:"endedAt,omitempty"`
+	// ExitCode is set when a command failed.
+	ExitCode int `json:"exitCode,omitempty"`
+	// Output is the end of what it printed.
+	Output string `json:"output,omitempty"`
+}
+
 type RequestKind string
 
 const (
@@ -431,6 +498,8 @@ type SessionState struct {
 	// Intent says what the agent is doing, in its own words, while it works and
 	// thinks, or what it waits for: background work or a review by advisors.
 	Intent string `json:"intent,omitempty"`
+	// Subagent is set when this is the conversation of one, which is read-only.
+	Subagent *Subagent `json:"subagent,omitempty"`
 	// Predictions are messages the user may send next, most likely first.
 	Predictions []string `json:"predictions,omitempty"`
 }
@@ -457,6 +526,9 @@ type Snapshot struct {
 	Live     *Live        `json:"live,omitempty"`
 	Tools    []ToolRun    `json:"tools,omitempty"`
 	Requests []Request    `json:"requests,omitempty"`
+	// Agents are all subagents of the session, the first started first.
+	Agents []Subagent `json:"agents,omitempty"`
+	Jobs   []Job      `json:"jobs,omitempty"`
 	// Rate is how many tokens per second the model generates, or last did; 0
 	// when unknown.
 	Rate float64 `json:"rate,omitempty"`
@@ -532,6 +604,10 @@ const (
 	SessionEventTypeEditorText SessionEventType = "editor_text"
 	// SessionEventTypeRate changes the generation speed; no rate when it is unknown.
 	SessionEventTypeRate SessionEventType = "rate"
+	// SessionEventTypeAgents adds or updates subagents.
+	SessionEventTypeAgents SessionEventType = "agents"
+	// SessionEventTypeJobs adds or updates background jobs, and drops those in removed.
+	SessionEventTypeJobs SessionEventType = "jobs"
 	// SessionEventTypeBtw shows a side question, or (btw absent) puts it away.
 	SessionEventTypeBtw SessionEventType = "btw"
 	// SessionEventTypeBtwDelta appends text to the last answer of the side question.
@@ -559,6 +635,9 @@ type SessionEvent struct {
 	RequestID string        `json:"requestId,omitempty"`
 	Notice    *Notice       `json:"notice,omitempty"`
 	Btw       *BtwTopic     `json:"btw,omitempty"`
+	Agents    []Subagent    `json:"agents,omitempty"`
+	Jobs      []Job         `json:"jobs,omitempty"`
+	Removed   []string      `json:"removed,omitempty"`
 	// NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
 	NewSessionID string     `json:"newSessionId,omitempty"`
 	Reason       MoveReason `json:"reason,omitempty"`
@@ -606,6 +685,16 @@ type ItemParams struct {
 type CommandParams struct {
 	SessionID  string `json:"sessionId"`
 	ToolCallID string `json:"toolCallId"`
+}
+
+type AgentParams struct {
+	SessionID string `json:"sessionId"`
+	AgentID   string `json:"agentId"`
+}
+
+type JobParams struct {
+	SessionID string `json:"sessionId"`
+	JobID     string `json:"jobId"`
 }
 
 // ShellView is the command of a bash call as omp's shell engine reads it.

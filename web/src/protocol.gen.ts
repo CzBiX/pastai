@@ -353,6 +353,97 @@ export interface ToolRun {
    */
   step?: number /* int */;
 }
+export const SubagentStatusPending = "pending";
+export const SubagentStatusRunning = "running";
+export const SubagentStatusCompleted = "completed";
+export const SubagentStatusFailed = "failed";
+/**
+ * SubagentStatusAborted: it was stopped, or its process ended.
+ */
+export const SubagentStatusAborted = "aborted";
+export type SubagentStatus = typeof SubagentStatusPending | typeof SubagentStatusRunning | typeof SubagentStatusCompleted | typeof SubagentStatusFailed | typeof SubagentStatusAborted;
+/**
+ * Subagent is an agent that another one started with the task tool. Its own
+ * conversation is a read-only session with the id "<session id>/<subagent id>".
+ */
+export interface Subagent {
+  /**
+   * ID is the name omp knows it by; "Parent.Child" when a subagent started it.
+   */
+  id: string;
+  /**
+   * Agent is the name of its definition, e.g. "task" or "scout".
+   */
+  agent?: string;
+  status: SubagentStatus;
+  /**
+   * Task says in a line what it was asked to do.
+   */
+  task?: string;
+  /**
+   * ToolCallID is the call of the task tool that started it.
+   */
+  toolCallId?: string;
+  /**
+   * Model is "<provider>/<id>", with ":<thinking level>" when that was set.
+   */
+  model?: string;
+  /**
+   * Activity is what it is doing while it runs.
+   */
+  activity?: string;
+  startedAt: number /* int64 */;
+  endedAt?: number /* int64 */;
+  /**
+   * Tools counts its tool calls. This and what follows is 0 when unknown: only
+   * the omp process that ran it tells.
+   */
+  tools?: number /* int */;
+  /**
+   * Tokens leaves out what was read from the cache.
+   */
+  tokens?: number /* int64 */;
+  cost?: number /* float64 */;
+}
+export const JobStatusRunning = "running";
+export const JobStatusCompleted = "completed";
+export const JobStatusFailed = "failed";
+export const JobStatusCancelled = "cancelled";
+export type JobStatus = typeof JobStatusRunning | typeof JobStatusCompleted | typeof JobStatusFailed | typeof JobStatusCancelled;
+/**
+ * Job is a background task: a tool call that goes on while the agent does other
+ * things. Subagents have their own list. omp forgets a job some time after it ended.
+ */
+export interface Job {
+  id: string;
+  /**
+   * Kind is the tool, e.g. "bash" or "eval".
+   */
+  kind: string;
+  status: JobStatus;
+  /**
+   * Title is what the agent says it is for.
+   */
+  title?: string;
+  /**
+   * Command is the command line, or what else describes the job.
+   */
+  command?: string;
+  /**
+   * Owner is the subagent that started it; empty for the session's own agent.
+   */
+  owner?: string;
+  startedAt: number /* int64 */;
+  endedAt?: number /* int64 */;
+  /**
+   * ExitCode is set when a command failed.
+   */
+  exitCode?: number /* int */;
+  /**
+   * Output is the end of what it printed.
+   */
+  output?: string;
+}
 export const RequestKindSelect = "select";
 export const RequestKindConfirm = "confirm";
 export const RequestKindInput = "input";
@@ -513,6 +604,10 @@ export interface SessionState {
    */
   intent?: string;
   /**
+   * Subagent is set when this is the conversation of one, which is read-only.
+   */
+  subagent?: Subagent;
+  /**
    * Predictions are messages the user may send next, most likely first.
    */
   predictions?: string[];
@@ -543,6 +638,11 @@ export interface Snapshot {
   live?: Live;
   tools?: ToolRun[];
   requests?: Request[];
+  /**
+   * Agents are all subagents of the session, the first started first.
+   */
+  agents?: Subagent[];
+  jobs?: Job[];
   /**
    * Rate is how many tokens per second the model generates, or last did; 0
    * when unknown.
@@ -643,6 +743,14 @@ export const SessionEventTypeEditorText = "editor_text";
  */
 export const SessionEventTypeRate = "rate";
 /**
+ * SessionEventTypeAgents adds or updates subagents.
+ */
+export const SessionEventTypeAgents = "agents";
+/**
+ * SessionEventTypeJobs adds or updates background jobs, and drops those in removed.
+ */
+export const SessionEventTypeJobs = "jobs";
+/**
  * SessionEventTypeBtw shows a side question, or (btw absent) puts it away.
  */
 export const SessionEventTypeBtw = "btw";
@@ -654,7 +762,7 @@ export const SessionEventTypeBtwDelta = "btw_delta";
  * SessionEventTypeMoved: the conversation continues in another session.
  */
 export const SessionEventTypeMoved = "moved";
-export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeBtw | typeof SessionEventTypeBtwDelta | typeof SessionEventTypeMoved;
+export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeAgents | typeof SessionEventTypeJobs | typeof SessionEventTypeBtw | typeof SessionEventTypeBtwDelta | typeof SessionEventTypeMoved;
 /**
  * SessionEvent is the data of the "session" event.
  */
@@ -675,6 +783,9 @@ export interface SessionEvent {
   requestId?: string;
   notice?: Notice;
   btw?: BtwTopic;
+  agents?: Subagent[];
+  jobs?: Job[];
+  removed?: string[];
   /**
    * NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
    */
@@ -720,6 +831,14 @@ export interface ItemParams {
 export interface CommandParams {
   sessionId: string;
   toolCallId: string;
+}
+export interface AgentParams {
+  sessionId: string;
+  agentId: string;
+}
+export interface JobParams {
+  sessionId: string;
+  jobId: string;
 }
 /**
  * ShellView is the command of a bash call as omp's shell engine reads it.

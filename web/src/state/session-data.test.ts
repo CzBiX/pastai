@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Item, SessionEvent, SessionStatus, Snapshot } from "../protocol.gen";
+import type { Item, Job, SessionEvent, SessionStatus, Snapshot, Subagent } from "../protocol.gen";
 import { applyEvent, applySnapshot, asksUser, emptySession, prependPage, turnEnded } from "./session-data";
 
 const item = (id: string, extra: Partial<Item> = {}): Item => ({ id, kind: "assistant", time: 0, ...extra });
@@ -59,6 +59,26 @@ test("tool runs, requests and paging", () => {
   expect(data.items.map(entry => entry.id)).toEqual(["a", "b"]);
   expect(Object.keys(data.results).sort()).toEqual(["t0", "t1"]);
   expect(data.hasMore).toBe(false);
+});
+
+test("subagents and background tasks are updated in place", () => {
+  const { data, send } = session();
+  const agent = (id: string, status: Subagent["status"]): Subagent => ({ id, status, startedAt: 1 });
+  const job = (id: string, output: string): Job => ({ id, kind: "bash", status: "running", startedAt: 1, output });
+  send({ type: "agents", agents: [agent("A", "running"), agent("B", "running")] });
+  send({ type: "agents", agents: [agent("A", "completed")] });
+  expect(data.agents.map(({ id, status }) => [id, status])).toEqual([
+    ["A", "completed"],
+    ["B", "running"],
+  ]);
+  send({ type: "jobs", jobs: [job("a", ""), job("b", "")] });
+  send({ type: "jobs", jobs: [job("b", "ready"), job("c", "")], removed: ["a"] });
+  expect(data.jobs.map(({ id, output }) => [id, output])).toEqual([
+    ["b", "ready"],
+    ["c", ""],
+  ]);
+  applySnapshot(data, snapshot(20, []));
+  expect([data.agents, data.jobs]).toEqual([[], []]);
 });
 
 test("a side question streams, survives a snapshot and is put away", () => {

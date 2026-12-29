@@ -39,6 +39,7 @@ type saved struct {
 	Shells   map[string]omp.ShellRun `json:"shells"`
 	Requests []*protocol.Request     `json:"requests"`
 	Btw      *protocol.BtwTopic      `json:"btw"`
+	Agents   []*agent                `json:"agents"`
 
 	Intent     string      `json:"intent"`
 	IntentCall string      `json:"intentCall"`
@@ -46,14 +47,15 @@ type saved struct {
 	Waiting    string      `json:"waiting"`
 	Async      bool        `json:"async"`
 
-	Titles         bool    `json:"titles"`
-	Titled         bool    `json:"titled"`
-	Titling        int64   `json:"titling"`
-	Failure        string  `json:"failure"`
-	Wakes          *wakes  `json:"wakes"`
-	Rate           float64 `json:"rate"`
-	PredictLater   bool    `json:"predictLater"`
-	PredictedAfter string  `json:"predictedAfter"`
+	Titles         bool           `json:"titles"`
+	Titled         bool           `json:"titled"`
+	Titling        int64          `json:"titling"`
+	Failure        string         `json:"failure"`
+	Wakes          *wakes         `json:"wakes"`
+	Rate           float64        `json:"rate"`
+	Jobs           []protocol.Job `json:"jobs"`
+	PredictLater   bool           `json:"predictLater"`
+	PredictedAfter string         `json:"predictedAfter"`
 
 	ToolLate map[string]omprpc.ToolExecutionUpdateEvent `json:"toolLate"`
 }
@@ -72,10 +74,10 @@ func (p *proc) save(offset int64) {
 	state := saved{
 		Ready: p.client.ready, SessionID: s.id, Cwd: s.tr.Meta.Cwd,
 		Working: s.working, Settled: p.settled, Activity: s.activity, Live: s.live, LiveDone: s.liveDone,
-		Tools: s.tools, Shells: s.shells, Requests: s.requests, Btw: s.btw,
+		Tools: s.tools, Shells: s.shells, Requests: s.requests, Btw: s.btw, Agents: s.agents,
 		Intent: s.intents.text, IntentCall: s.intents.call, Waiting: s.intents.waiting, Async: s.intents.async,
 		Titles: p.titles, Titled: p.titled, Titling: p.titling.Load(), Failure: p.failure,
-		Wakes: p.wakes, Rate: p.rate, PredictLater: p.predictLater, PredictedAfter: p.predictedAfter,
+		Wakes: p.wakes, Rate: p.rate, Jobs: p.jobs, PredictLater: p.predictLater, PredictedAfter: p.predictedAfter,
 		ToolLate: p.toolLate,
 	}
 	for _, r := range s.intents.running {
@@ -109,16 +111,20 @@ func (p *proc) load(state saved) {
 	for _, r := range state.Running {
 		s.intents.running = append(s.intents.running, runningIntent{r[0], r[1]})
 	}
+	if state.Agents != nil {
+		s.agents = state.Agents
+	}
 	p.settled = state.Settled
 	p.titles, p.titled, p.failure = state.Titles, state.Titled, state.Failure
 	p.titling.Store(state.Titling)
-	p.wakes, p.rate = state.Wakes, state.Rate
+	p.wakes, p.rate, p.jobs = state.Wakes, state.Rate, state.Jobs
 	p.predictLater, p.predictedAfter = state.PredictLater, state.PredictedAfter
 	if state.ToolLate != nil {
 		p.toolLate = state.ToolLate
 	}
 	s.publishState()
 	s.publishRate()
+	s.publishJobs()
 }
 
 // restore takes over the processes that outlived the last daemon.
@@ -156,6 +162,10 @@ func (h *Hub) resume(process *supervisor.Process) error {
 		return err
 	}
 	p := newProc(h, client)
+	// An earlier version did not ask for them.
+	if err := p.watchAgents(ctx); err != nil {
+		return err
+	}
 	now, err := p.getState(ctx)
 	if err != nil {
 		return err

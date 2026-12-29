@@ -1845,3 +1845,142 @@ func TestCloseDraft(t *testing.T) {
 		t.Error("closing a conversation stopped it")
 	}
 }
+
+func TestSubagents(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	var agents map[string]protocol.Subagent
+	agent := func(what, name string, match func(protocol.Subagent) bool) protocol.Subagent {
+		t.Helper()
+		if a, ok := agents[name]; ok && match(a) {
+			return a
+		}
+		c.wait(what, func(ev protocol.SessionEvent) bool {
+			for _, a := range ev.Agents {
+				agents[a.ID] = a
+			}
+			return match(agents[name])
+		})
+		return agents[name]
+	}
+	agents = map[string]protocol.Subagent{}
+	status := func(want protocol.SubagentStatus) func(protocol.Subagent) bool {
+		return func(a protocol.Subagent) bool { return a.Status == want }
+	}
+	c.prompt(id, `call: task {"i":"Delegating","context":"x","tasks":[`+
+		`{"name":"Short","task":"bash: echo from the agent","solutionSpace":"x"},{"name":"Long","task":"slow: 2000","solutionSpace":"x"}]}`)
+	running := agent("Long running", "Long", status(protocol.SubagentStatusRunning))
+	short := agent("Short done", "Short", status(protocol.SubagentStatusCompleted))
+	// omp names the tasks with a model.
+	if short.Task != fakemodel.Title || short.Agent != "task" || short.ToolCallID == "" || short.Tools == 0 || short.EndedAt < short.StartedAt {
+		t.Errorf("finished subagent: %+v", short)
+	}
+
+	// Its conversation is a session of its own, which only shows it.
+	own := id + "/Short"
+	snap := c.subscribe(own, nil)
+	if snap.State.Subagent == nil || snap.State.Subagent.ID != "Short" || snap.State.Status != protocol.SessionStatusIdle {
+		t.Errorf("state of the conversation: %+v", snap.State)
+	}
+	if !slices.ContainsFunc(snap.Page.Items, func(item protocol.Item) bool {
+		return item.Kind == protocol.ItemKindToolResult && strings.Contains(itemText(item), "from the agent")
+	}) {
+		t.Errorf("conversation: %+v", snap.Page.Items)
+	}
+	if err := c.call("session.prompt", protocol.PromptParams{SessionID: own, Text: "hi"}, nil); err == nil {
+		t.Error("a message to a finished subagent was taken")
+	}
+	for _, name := range []string{"Nobody", "../x", ""} {
+		if err := c.call("session.subscribe", protocol.SubscribeParams{SessionID: id + "/" + name}, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
+			t.Errorf("conversation of %q: %v", name, err)
+		}
+	}
+	var list protocol.SessionList
+	c.must("sessions.watch", struct{}{}, &list)
+	if len(list.Sessions) != 1 {
+		t.Errorf("listed sessions: %+v", list.Sessions)
+	}
+
+	// A restarted daemon knows them, and that one still runs.
+	h.restartDaemon(false)
+	c, _ = h.auth(c.credential)
+	agents = map[string]protocol.Subagent{}
+	for _, a := range c.subscribe(id, nil).Agents {
+		agents[a.ID] = a
+	}
+	if len(agents) != 2 || agents["Short"] != short || agents["Long"].Status != running.Status || agents["Long"].StartedAt != running.StartedAt {
+		t.Fatalf("after a restart: %+v", agents)
+	}
+
+	if state := c.subscribe(id+"/Long", nil).State; state.Status != protocol.SessionStatusWorking {
+		t.Errorf("state of a running subagent: %+v", state)
+	}
+	c.must("session.agent.stop", protocol.AgentParams{SessionID: id, AgentID: "Long"}, nil)
+	c.wait("the end in its own conversation", func(ev protocol.SessionEvent) bool {
+		for _, a := range ev.Agents {
+			agents[a.ID] = a
+		}
+		return ev.SessionID == id+"/Long" && ev.State != nil && ev.State.Status == protocol.SessionStatusAborted
+	})
+	agent("Long stopped", "Long", status(protocol.SubagentStatusAborted))
+	if err := c.call("session.agent.stop", protocol.AgentParams{SessionID: id, AgentID: "Long"}, nil); err == nil {
+		t.Error("stopped twice")
+	}
+
+	// They come back from the files, without starting omp.
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	snap = c.subscribe(id, nil)
+	if snap.State.Running || len(snap.Agents) != 2 {
+		t.Fatalf("from the files: running %v, %+v", snap.State.Running, snap.Agents)
+	}
+	for _, a := range snap.Agents {
+		if want := agents[a.ID]; a.Status != want.Status || a.Agent != want.Agent || a.Task == "" || a.ToolCallID != want.ToolCallID {
+			t.Errorf("from the files: %+v, before: %+v", a, want)
+		}
+	}
+}
+
+func TestBackgroundJobs(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, `call: bash {"i":"Serving files","command":"(sleep 1; echo started; sleep 60) &"}`)
+	jobs := func(what string, match func(protocol.Job) bool) protocol.Job {
+		t.Helper()
+		var found protocol.Job
+		c.wait(what, func(ev protocol.SessionEvent) bool {
+			for _, job := range ev.Jobs {
+				if match(job) {
+					found = job
+					return true
+				}
+			}
+			return false
+		})
+		return found
+	}
+	job := jobs("the job's output", func(job protocol.Job) bool { return strings.Contains(job.Output, "started") })
+	if job.Status != protocol.JobStatusRunning || job.Kind != "bash" || !strings.Contains(job.Command, "sleep 60") || job.StartedAt == 0 {
+		t.Errorf("running job: %+v", job)
+	}
+	h.restartDaemon(false)
+	c, _ = h.auth(c.credential)
+	if snap := c.subscribe(id, nil); len(snap.Jobs) != 1 || snap.Jobs[0] != job {
+		t.Fatalf("jobs after a restart: %+v, before: %+v", snap.Jobs, job)
+	}
+	c.must("session.job.stop", protocol.JobParams{SessionID: id, JobID: job.ID}, nil)
+	jobs("the end", func(ended protocol.Job) bool {
+		return ended.ID == job.ID && ended.Status == protocol.JobStatusCancelled && ended.EndedAt > 0
+	})
+	if err := c.call("session.job.stop", protocol.JobParams{SessionID: id, JobID: job.ID}, nil); err == nil {
+		t.Error("stopped twice")
+	}
+	var commands protocol.CommandsResult
+	c.must("session.commands", protocol.SessionParams{SessionID: id}, &commands)
+	if slices.ContainsFunc(commands.Commands, func(command protocol.SlashCommand) bool { return command.Name == omp.StopJobCommand }) {
+		t.Error("the internal command is listed")
+	}
+}

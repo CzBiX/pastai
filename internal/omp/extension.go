@@ -14,6 +14,13 @@ const WakesStatus = "pastai-wakes"
 // generation speed in tokens per second; no text when it is unknown.
 const RateStatus = "pastai-rate"
 
+// JobsStatus is the setStatus key under which the extension lists the background
+// jobs, as JSON; no text when there are none.
+const JobsStatus = "pastai-jobs"
+
+// StopJobCommand is the extension's command that ends a background job.
+const StopJobCommand = "pastai-stop-job"
+
 //go:embed extension.js
 var extension []byte
 

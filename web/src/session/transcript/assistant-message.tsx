@@ -44,7 +44,9 @@ export function AssistantMessage(props: { row: Row }) {
                 <CopyButton label="Copy reply" class="-ml-1.5 touch:-ml-3.5" text={() => blockText(answer())} />
               )}
             </Show>
-            <Fork item={props.row.item!} class={props.row.answer ? undefined : "-ml-1.5 touch:-ml-3.5"} />
+            <Show when={!transcript.session.data.state.subagent}>
+              <Fork item={props.row.item!} class={props.row.answer ? undefined : "-ml-1.5 touch:-ml-3.5"} />
+            </Show>
             <Show when={props.row.end}>
               {end => (
                 <>

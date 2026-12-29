@@ -5,7 +5,7 @@
 pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon runs omp sessions; a SolidJS 2 PWA drives them from desktop and phone browsers. It ships as one binary with the web app embedded.
 
 - omp only, no multi-agent abstraction. Feature behavior, names and defaults follow omp; UI follows paseo.
-- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Only phase 1 is built. Terminal, files/git, "open in TUI", Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
+- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Only phase 1 and the subagents of phase 4 are built. Terminal, files/git, "open in TUI", Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
 
 ## Architecture & Data Flow
 
@@ -32,7 +32,8 @@ Invariants:
 - The supervisor outlives upgrades of the daemon: keep it small and unaware of the omp protocol, and raise `linkVersion` when old and new cannot work together.
 - Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it, or when a new session is shown: its model and settings come from omp.
 - Bash commands are presented by omp's native addon through a helper process (`internal/omp/shellview.go`), which is not a session. It is an internal interface of omp: when it fails, the original command is shown.
-- Every omp process loads an omp extension (`internal/omp/extension.js`), which uses internal modules of omp. It predicts the next message (the result is read from the session entries), names the background work a paused run waits for, reports the generation speed (both sent with `setStatus`), and turns on `tools.intentTracing` unless the user configured it.
+- Every omp process loads an omp extension (`internal/omp/extension.js`), which uses internal modules of omp. It predicts the next message (the result is read from the session entries), names the background work a paused run waits for, reports the generation speed and the background jobs (all sent with `setStatus`), stops a job, and turns on `tools.intentTracing` unless the user configured it.
+- The conversation of a subagent is a read-only `hub.Session` with the id `<session id>/<subagent id>`: it follows the subagent's file, never has a process and is not listed.
 - Existing sessions open with `switch_session`, not `--resume`, which exits when the session's model is gone.
 - The first WebSocket frame must be `auth` or `pair`. No exemption for localhost, no cookies. SQLite holds only credential hashes.
 
@@ -52,7 +53,7 @@ Invariants:
 | `web/src/lib` | Connection, markdown, `ask` form parser, virtual list |
 | `web/src/state` | Hosts, sessions, layout, outbox, toasts |
 | `web/src/shell` | Page frame: sidebar, tabs, panes, phone layout, pairing |
-| `web/src/session` | `transcript/`, `composer/`, `request/` (approvals, forms, plans) |
+| `web/src/session` | `transcript/`, `composer/`, `request/` (approvals, forms, plans), `work/` (subagents, background tasks) |
 | `web/src/ui` | Shared primitives: `Button`, `Menu`, `Sheet`, `Toasts` |
 
 ## Development Commands
@@ -143,7 +144,7 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - `internal/supervisor/supervisor.go`: daemon restarts, control socket (`supervisor.sock`) and single-instance lock; `keeper.go`: omp processes and their unsaved output
 - `internal/protocol/protocol.go`: the whole wire protocol
 - `internal/server/methods.go`: every RPC method; `conn.go`: handshake, send queues, uploads
-- `internal/hub/session.go`: session state and commands; `proc.go`: omp process and frames; `client.go`: RPC connection that survives restarts; `restore.go`: saved state; `hub.go`: list and lifecycle
+- `internal/hub/session.go`: session state and commands; `proc.go`: omp process and frames; `client.go`: RPC connection that survives restarts; `restore.go`: saved state; `agents.go`, `jobs.go`: subagents and background jobs; `hub.go`: list and lifecycle
 - `internal/omp/transcript.go`, `entry.go`, `list.go`: omp's JSONL format, conversion and listing
 - `web/src/main.tsx` → `app.tsx` → `shell/shell.tsx`: web entry
 - `web/src/lib/connection.ts`, `web/src/state/host.ts`: transport and session client

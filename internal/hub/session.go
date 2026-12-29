@@ -85,9 +85,14 @@ type Session struct {
 	shells   map[string]omp.ShellRun
 	requests []*protocol.Request
 	// btw is the side question on screen; it outlives the process.
-	btw       *protocol.BtwTopic
+	btw *protocol.BtwTopic
+	// agents are the subagents, in the order they were started.
+	agents []*agent
+	// self is set when this is the conversation of a subagent.
+	self      *protocol.Subagent
 	sentState []byte
 	sentRate  float64
+	sentJobs  []protocol.Job
 	usedAt    time.Time
 }
 
@@ -230,6 +235,10 @@ func (s *Session) state() protocol.SessionState {
 	if s.working {
 		st.Intent = s.intents.line()
 	}
+	if self := s.self; self != nil {
+		st.Subagent, st.Status, st.Intent = self, agentSessionStatus(self.Status), self.Activity
+		return st
+	}
 	// While omp starts the conversation is still the same.
 	if st.Status == protocol.SessionStatusIdle || st.Status == protocol.SessionStatusStarting {
 		st.Predictions = meta.Predictions
@@ -332,6 +341,9 @@ func (s *Session) maintain(idle time.Duration) bool {
 		if len(s.subs) > 0 {
 			change := s.load()
 			s.publishChange(change)
+			if len(change.Appended) > 0 || change.Reset || s.held {
+				s.loadAgents()
+			}
 			s.publishState()
 			if s.held && time.Since(s.heldAt) > heldRecheck {
 				s.heldAt = time.Now()
@@ -379,10 +391,13 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	if s.loadErr != nil {
 		return s.fileError()
 	}
+	if s.proc == nil {
+		s.loadAgents()
+	}
 	s.publishState()
 	s.subs[sub] = true
 	s.usedAt = time.Now()
-	if s.proc == nil && !s.booting {
+	if s.proc == nil && !s.booting && !s.isAgent() {
 		if s.path != "" {
 			go s.checkHeld()
 		} else {
@@ -401,10 +416,13 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	}
 	snap := &protocol.Snapshot{
 		Cursor: protocol.Cursor{Epoch: s.epoch, Seq: s.seq},
-		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(), Btw: s.btw,
+		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(), Btw: s.btw, Jobs: s.jobs(),
 	}
 	for _, tool := range s.tools {
 		snap.Tools = append(snap.Tools, *tool)
+	}
+	for _, a := range s.agents {
+		snap.Agents = append(snap.Agents, a.Subagent)
 	}
 	for _, request := range s.requests {
 		snap.Requests = append(snap.Requests, *request)
@@ -586,6 +604,9 @@ func (s *Session) Image(p protocol.BlobParams) ([]byte, string, error) {
 
 // ensure returns the session's process, starting it when needed.
 func (s *Session) ensure(ctx context.Context) (*proc, error) {
+	if s.isAgent() {
+		return nil, badRequest("The conversation of a subagent is read-only")
+	}
 	s.starting.Lock()
 	defer s.starting.Unlock()
 	s.mu.Lock()
@@ -717,6 +738,7 @@ func (s *Session) detach() {
 		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeRequestDone, RequestID: request.ID})
 	}
 	s.requests = nil
+	s.abandonAgents()
 	if s.btwRunning() {
 		s.btwLast().Status = protocol.BtwStatusInterrupted
 		s.setBtw(s.btw)
@@ -730,6 +752,7 @@ func (s *Session) detach() {
 	s.publishChange(s.load())
 	s.publishState()
 	s.publishRate()
+	s.publishJobs()
 }
 
 func (s *Session) setLive(live *protocol.Live) {
@@ -1153,7 +1176,7 @@ func (s *Session) Commands(ctx context.Context) (protocol.CommandsResult, error)
 		return result, err
 	}
 	for _, command := range list.Commands {
-		if command.Name == omp.PredictCommand {
+		if command.Name == omp.PredictCommand || command.Name == omp.StopJobCommand {
 			continue
 		}
 		command.SlashCommand.Hint = command.Input.Hint

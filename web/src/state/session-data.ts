@@ -2,6 +2,7 @@ import type {
   BtwTopic,
   Cursor,
   Item,
+  Job,
   Live,
   Page,
   Request,
@@ -9,6 +10,7 @@ import type {
   SessionState,
   SessionSummary,
   Snapshot,
+  Subagent,
   ToolRun,
 } from "../protocol.gen";
 
@@ -28,6 +30,10 @@ export interface SessionData {
   rate: number;
   /** The side question on screen. */
   btw: BtwTopic | null;
+  /** In the order they were started. */
+  agents: Subagent[];
+  /** Background tasks. */
+  jobs: Job[];
 }
 
 /** Whether a turn is going on, perhaps waiting for the user. */
@@ -62,6 +68,8 @@ export function emptySession(): SessionData {
     requests: [],
     rate: 0,
     btw: null,
+    agents: [],
+    jobs: [],
   };
 }
 
@@ -85,12 +93,23 @@ export function applySnapshot(data: SessionData, snapshot: Snapshot): void {
   data.requests = snapshot.requests ?? [];
   data.rate = snapshot.rate ?? 0;
   data.btw = snapshot.btw ?? null;
+  data.agents = snapshot.agents ?? [];
+  data.jobs = snapshot.jobs ?? [];
 }
 
 export function prependPage(data: SessionData, page: Page): void {
   data.items = [...page.items, ...data.items];
   data.hasMore = page.hasMore;
   addResults(data, page.items);
+}
+
+/** Puts new versions in the place of old ones, and what is new at the end. */
+function update<T extends { id: string }>(list: T[], changed: T[] = []): void {
+  for (const item of changed) {
+    const at = list.findIndex(({ id }) => id === item.id);
+    if (at < 0) list.push(item);
+    else list[at] = item;
+  }
 }
 
 /** Applies an event; false when events are missing before it, so the session must be subscribed again. */
@@ -134,6 +153,13 @@ export function applyEvent(data: SessionData, event: SessionEvent): boolean {
       break;
     case "rate":
       data.rate = event.rate ?? 0;
+      break;
+    case "agents":
+      update(data.agents, event.agents);
+      break;
+    case "jobs":
+      data.jobs = data.jobs.filter(({ id }) => !event.removed?.includes(id));
+      update(data.jobs, event.jobs);
       break;
     case "btw":
       data.btw = event.btw ?? null;
