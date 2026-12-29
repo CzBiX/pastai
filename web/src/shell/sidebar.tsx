@@ -17,7 +17,7 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
     groupSessions(props.host.list.workspaces, sessions(), { query: query(), archived: archived() }),
   );
   const searching = () => query().trim() !== "";
-  const empty = () => groups().pending.length + groups().working.length + groups().workspaces.length === 0;
+  const empty = () => Object.values(groups()).every(group => group.length === 0);
   return (
     <nav class="flex min-h-0 flex-1 flex-col" aria-label="Sessions">
       <div class="flex h-10 shrink-0 items-center gap-1 px-2 touch:h-13">
@@ -65,16 +65,20 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
           }
         >
           <Section
-            title="Needs attention"
-            icon="icon-[carbon--warning-alt-filled]"
-            color="text-warning"
+            title="Needs input"
+            icon="icon-[carbon--warning] text-status-input"
             host={props.host}
-            sessions={groups().pending}
+            sessions={groups().needsInput}
+          />
+          <Section
+            title="Ready to review"
+            icon="icon-[carbon--checkmark-outline] text-status-ready"
+            host={props.host}
+            sessions={groups().ready}
           />
           <Section
             title="Working"
-            icon="icon-[carbon--in-progress]"
-            color="text-accent-text"
+            icon="icon-[carbon--contrast] text-status-working"
             host={props.host}
             sessions={groups().working}
           />
@@ -106,16 +110,16 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   );
 }
 
-/** Sessions of all workspaces that need attention or are at work. */
-function Section(props: { title: string; icon: string; color: string; host: Host; sessions: SessionSummary[] }) {
+/** Sessions of all workspaces that need the user or are at work. */
+function Section(props: { title: string; icon: string; host: Host; sessions: SessionSummary[] }) {
   const sessions = createMemo(() => sortSessions(props.sessions));
   return (
     <Show when={sessions().length > 0}>
       <section class="mt-2 first:mt-0" aria-label={props.title}>
-        <h2 class={["flex h-7 items-center gap-2 px-2 text-[13px]/5 font-medium touch:text-sm", props.color]}>
+        <h2 class="flex h-7 items-center gap-2 px-2 text-[13px]/5 font-medium text-muted touch:text-sm">
           <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
           {props.title}
-          <span class="text-xs font-normal text-muted">{sessions().length}</span>
+          <span class="text-xs font-normal">{sessions().length}</span>
         </h2>
         <SessionList host={props.host} sessions={sessions()} first={10} mixed />
       </section>

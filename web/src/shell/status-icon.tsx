@@ -3,11 +3,11 @@ import type { SessionStatus } from "../protocol.gen";
 const STATUS: Record<SessionStatus, { icon: string; label: string }> = {
   idle: { icon: "", label: "" },
   starting: { icon: "icon-[carbon--circle-dash] animate-spin text-muted", label: "Starting" },
-  working: { icon: "icon-[carbon--circle-dash] animate-spin text-accent-text", label: "Working" },
-  needs_input: { icon: "icon-[carbon--warning-alt-filled] text-warning", label: "Needs attention" },
+  working: { icon: "icon-[carbon--circle-dash] animate-spin text-status-working", label: "Working" },
+  needs_input: { icon: "icon-[carbon--warning-filled] text-status-input", label: "Needs input" },
   interrupted: { icon: "icon-[carbon--pause-outline] text-muted", label: "Interrupted" },
   aborted: { icon: "icon-[carbon--stop-outline] text-muted", label: "Stopped" },
-  error: { icon: "icon-[carbon--error] text-danger", label: "Error" },
+  error: { icon: "icon-[carbon--error] text-status-error", label: "Error" },
 };
 
 /** What a session is doing; nothing while it is idle. */

@@ -23,6 +23,11 @@
   --color-danger: light-dark(#c02626, #f38a8a);
   --color-warning: light-dark(#96580a, #e7b25c);
   --color-info: light-dark(#1d63c4, #83b4f8);
+  /* What a session is doing. Brighter than the text colors, because they are only for small icons and dots. */
+  --color-status-input: light-dark(#b37824, #db932e);
+  --color-status-working: light-dark(#268ae0, #5caaf6);
+  --color-status-ready: light-dark(#299f51, #35c264);
+  --color-status-error: light-dark(#f12e2f, #f7796d);
   --color-added: light-dark(#dcf5e6, #17362a);
   --color-removed: light-dark(#fde6e6, #432223);
 

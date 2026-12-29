@@ -111,7 +111,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
           </Show>
           {timeAgo(props.session.modifiedAt)}
           <Show when={props.session.unread}>
-            <span class="size-2 rounded-full bg-accent-text" role="img" aria-label="Unread" />
+            <span class="size-2 rounded-full bg-status-ready" role="img" aria-label="Unread" />
           </Show>
         </span>
       </button>

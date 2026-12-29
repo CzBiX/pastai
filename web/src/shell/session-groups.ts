@@ -16,8 +16,10 @@ export interface WorkspaceSessions {
 }
 
 export interface SessionGroups {
-  /** Waits for the user, or ended since they last looked. */
-  pending: SessionSummary[];
+  /** Waits for an answer of the user. */
+  needsInput: SessionSummary[];
+  /** Ended since the user last looked. */
+  ready: SessionSummary[];
   working: SessionSummary[];
   /** The other sessions by directory. */
   workspaces: WorkspaceSessions[];
@@ -38,7 +40,8 @@ export function groupSessions(
     const lower = text.toLowerCase();
     return terms.every(term => lower.includes(term));
   };
-  const pending: SessionSummary[] = [];
+  const needsInput: SessionSummary[] = [];
+  const ready: SessionSummary[] = [];
   const working: SessionSummary[] = [];
   const groups = new Map<string, WorkspaceSessions>();
   for (const { path, added } of workspaces) groups.set(path, { path, added: added === true, sessions: [] });
@@ -50,7 +53,8 @@ export function groupSessions(
     if (terms.length > 0 && !matches(`${session.title}\n${session.preview}\n${session.cwd}`)) continue;
     const { cwd, status } = session;
     if (status === "working" || status === "starting") working.push(session);
-    else if (status === "needs_input" || session.unread) pending.push(session);
+    else if (status === "needs_input") needsInput.push(session);
+    else if (session.unread) ready.push(session);
     else {
       const group = groups.get(cwd);
       if (group) group.sessions.push(session);
@@ -60,7 +64,8 @@ export function groupSessions(
     if (terms.length === 0) used.add(cwd);
   }
   return {
-    pending,
+    needsInput,
+    ready,
     working,
     workspaces: [...groups.values()].filter(
       group => group.sessions.length > 0 || used.has(group.path) || (group.added && matches(group.path)),
