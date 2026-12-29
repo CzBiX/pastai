@@ -5,7 +5,7 @@
 pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon runs omp sessions; a SolidJS 2 PWA drives them from desktop and phone browsers. It ships as one binary with the web app embedded.
 
 - omp only, no multi-agent abstraction. Feature behavior, names and defaults follow omp; UI follows paseo.
-- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Phase 1, phase 2 without worktrees and the subagents of phase 4 are built. Worktrees, Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
+- `docs/` (Chinese) holds the design documents: `docs/plan.md` is the overview (scope, architecture, phases) and lists the others. Read the matching one before changing behavior, and update it there. Phase 1, phase 2 without worktrees and the subagents of phase 4 are built. Worktrees, Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
 
 ## Architecture & Data Flow
 
