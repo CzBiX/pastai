@@ -6,8 +6,8 @@ import { focusedTab } from "./tab-info";
 import { setDrawerOpen } from "./sidebar-state";
 
 /** Shows the session the address names, opening it again when it was closed. */
-function followAddress(): void {
-  const tab = parsePath(location.pathname);
+function followAddress(path = location.pathname): void {
+  const tab = parsePath(path);
   if (tab) openSession(tab.hostId, tab.sessionId);
 }
 
@@ -61,6 +61,13 @@ window.addEventListener("popstate", () => {
   // An entry without a session cannot be shown while one is open.
   const path = tabPath(untrack(focusedTab));
   if (location.pathname !== path) history.replaceState(null, "", path);
+});
+
+// A notification was clicked: public/notifications.js picked this page to show its session.
+navigator.serviceWorker?.addEventListener("message", (event: MessageEvent<{ open?: string }>) => {
+  if (!event.data.open) return;
+  setDrawerOpen(false);
+  followAddress(event.data.open);
 });
 
 /** Keeps the address at the focused session. */

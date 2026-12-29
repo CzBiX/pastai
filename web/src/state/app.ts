@@ -13,6 +13,8 @@ import {
   splitTab,
   type Tab,
 } from "./layout";
+import { notify } from "./notifications";
+import { tabPath } from "./route";
 import { isMobile } from "./ui";
 
 const HOSTS = "pastai.hosts";
@@ -27,7 +29,7 @@ function loadHosts(): HostRecord[] {
   }
 }
 
-const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(record => new Host(record, moved)));
+const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(record => new Host(record, moved, notifyTurnEnd)));
 const [layout, setLayout] = createStore<Layout>(parseLayout(localStorage.getItem(LAYOUT)) ?? emptyLayout());
 export { hosts, layout };
 
@@ -40,7 +42,7 @@ export async function pair(url: string, token: string, deviceName: string): Prom
   removeHost(record.id);
   const records = [...loadHosts(), record];
   localStorage.setItem(HOSTS, JSON.stringify(records));
-  const host = new Host(record, moved);
+  const host = new Host(record, moved, notifyTurnEnd);
   setHosts(list => [...list.filter(other => other.id !== record.id), host]);
 }
 
@@ -94,6 +96,17 @@ function moved(from: Session, event: SessionEvent): void {
     from.setDraft("");
     closeSession(tab);
   }
+}
+
+function notifyTurnEnd(host: Host, session: SessionSummary): void {
+  const path = tabPath({ hostId: host.id, sessionId: session.id });
+  void notify({
+    title: sessionTitle(session),
+    body: `${session.status === "error" ? "Turn failed" : "Turn finished"} · ${host.record.name}`,
+    path,
+    tag: `${path}#${session.modifiedAt}`,
+    open: () => openSession(host.id, session.id),
+  });
 }
 
 /** What a session is called while it may have no title. */

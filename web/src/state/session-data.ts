@@ -1,4 +1,15 @@
-import type { Cursor, Item, Live, Page, Request, SessionEvent, SessionState, Snapshot, ToolRun } from "../protocol.gen";
+import type {
+  Cursor,
+  Item,
+  Live,
+  Page,
+  Request,
+  SessionEvent,
+  SessionState,
+  SessionSummary,
+  Snapshot,
+  ToolRun,
+} from "../protocol.gen";
 
 /** What the UI shows of one session: a snapshot kept current by events. */
 export interface SessionData {
@@ -17,6 +28,20 @@ export interface SessionData {
 /** Whether a turn is going on, perhaps waiting for the user. */
 export const isBusy = (state: Pick<SessionState, "status">): boolean =>
   state.status === "working" || state.status === "needs_input";
+
+type TurnSummary = Pick<SessionSummary, "status" | "unread" | "modifiedAt">;
+
+/**
+ * Whether a list change means that a turn finished or failed by itself. Work without
+ * new messages, like compaction, is no turn and leaves the session read. The list skips
+ * the working state of a very short turn; its new messages still make the session unread,
+ * and unlike marking it as unread they change its file.
+ */
+export const turnEnded = (before: TurnSummary | undefined, now: TurnSummary): boolean =>
+  before !== undefined &&
+  (now.status === "idle" || now.status === "error") &&
+  now.unread === true &&
+  (isBusy(before) || (!before.unread && now.modifiedAt > before.modifiedAt));
 
 export function emptySession(): SessionData {
   return {

@@ -15,7 +15,15 @@ import type {
   Workspace,
 } from "../protocol.gen";
 import { hasArrived, holdUnsent, loadUnsent, storeUnsent, type Unsent, whenAbandoned } from "./outbox";
-import { applyEvent, applySnapshot, emptySession, isBusy, prependPage, type SessionData } from "./session-data";
+import {
+  applyEvent,
+  applySnapshot,
+  emptySession,
+  isBusy,
+  prependPage,
+  type SessionData,
+  turnEnded,
+} from "./session-data";
 import { showToast } from "./toast";
 
 /** A paired daemon as stored in this browser. */
@@ -44,11 +52,17 @@ export class Host {
   /** Released while sending: dropped once that ended, unless opened again. */
   readonly #released = new Set<string>();
   readonly #onMoved: (from: Session, event: SessionEvent) => void;
+  readonly #onTurnEnd: (host: Host, session: SessionSummary) => void;
 
-  constructor(record: HostRecord, onMoved: (from: Session, event: SessionEvent) => void) {
+  constructor(
+    record: HostRecord,
+    onMoved: (from: Session, event: SessionEvent) => void,
+    onTurnEnd: (host: Host, session: SessionSummary) => void,
+  ) {
     this.id = record.id;
     this.record = record;
     this.#onMoved = onMoved;
+    this.#onTurnEnd = onTurnEnd;
     const [list, setList] = createStore<HostList>({ loaded: false, workspaces: [], sessions: {} });
     this.list = list;
     this.#setList = change =>
@@ -112,6 +126,8 @@ export class Host {
         this.#setList(list => {
           list.loaded = true;
           list.workspaces = workspaces;
+          // Turns may have ended while the connection was down.
+          this.#reportEnded(list, sessions);
           list.sessions = Object.fromEntries(sessions.map(session => [session.id, session]));
         }),
       () => {},
@@ -119,11 +135,17 @@ export class Host {
     for (const session of this.#sessions.values()) void session.subscribe();
   }
 
+  /** Compares new summaries with the list they are about to change. */
+  #reportEnded(list: HostList, sessions: SessionSummary[]): void {
+    for (const session of sessions) if (turnEnded(list.sessions[session.id], session)) this.#onTurnEnd(this, session);
+  }
+
   #event(event: string, data: unknown): void {
     if (event === "sessions") {
       const change = data as SessionListChange;
       this.#setList(list => {
         if (change.workspaces) list.workspaces = change.workspaces;
+        this.#reportEnded(list, change.upserts ?? []);
         for (const session of change.upserts ?? []) list.sessions[session.id] = session;
         for (const id of change.removed ?? []) delete list.sessions[id];
       });

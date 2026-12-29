@@ -3,6 +3,7 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 import type { Device } from "../protocol.gen";
 import { removeHost } from "../state/app";
 import type { Host } from "../state/host";
+import { canNotify, notificationsBlocked, notificationsOn, setNotifications } from "../state/notifications";
 import { attempt } from "../state/toast";
 import { setTheme, type Theme, theme } from "../state/ui";
 import { Spinner } from "../ui/spinner";
@@ -35,6 +36,9 @@ export function Settings(props: { host: Host }) {
             )}
           </For>
         </div>
+      </Group>
+      <Group title="Notifications">
+        <Notifications />
       </Group>
       <Group title="Paired devices">
         <Devices host={props.host} />
@@ -72,6 +76,35 @@ function Group(props: { title: string; children: JSX.Element }) {
       <h3 class="mb-2 text-xs font-medium text-muted">{props.title}</h3>
       {props.children}
     </section>
+  );
+}
+
+function Notifications() {
+  const [blocked, setBlocked] = createSignal(notificationsBlocked());
+  const change = async (input: HTMLInputElement) => {
+    input.checked = await setNotifications(input.checked);
+    setBlocked(notificationsBlocked());
+  };
+  return (
+    <label class={["flex min-h-8 items-start gap-3 touch:min-h-11", { "cursor-pointer": canNotify }]}>
+      <input
+        type="checkbox"
+        class="mt-0.5 size-4 shrink-0"
+        checked={notificationsOn()}
+        disabled={!canNotify}
+        onChange={event => void change(event.currentTarget)}
+      />
+      <span>
+        <span class="block">Notify when a turn ends</span>
+        <span class="block text-xs text-muted">
+          {!canNotify
+            ? "Needs HTTPS or localhost. On iPhone and iPad, add pastai to the Home Screen first."
+            : blocked()
+              ? "Blocked for this site. Allow notifications in the browser's site settings, then turn this on."
+              : "On this browser, while pastai is open but not in front."}
+        </span>
+      </span>
+    </label>
   );
 }
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Item, SessionEvent, Snapshot } from "../protocol.gen";
-import { applyEvent, applySnapshot, emptySession, prependPage } from "./session-data";
+import type { Item, SessionEvent, SessionStatus, Snapshot } from "../protocol.gen";
+import { applyEvent, applySnapshot, emptySession, prependPage, turnEnded } from "./session-data";
 
 const item = (id: string, extra: Partial<Item> = {}): Item => ({ id, kind: "assistant", time: 0, ...extra });
 const snapshot = (seq: number, items: Item[]): Snapshot => ({
@@ -59,4 +59,22 @@ test("tool runs, requests and paging", () => {
   expect(data.items.map(entry => entry.id)).toEqual(["a", "b"]);
   expect(Object.keys(data.results).sort()).toEqual(["t0", "t1"]);
   expect(data.hasMore).toBe(false);
+});
+
+test("a turn ends when its session stops working and has something new", () => {
+  const summary = (status: SessionStatus, unread = false, modifiedAt = 1) => ({ status, unread, modifiedAt });
+  const working = summary("working");
+  expect(turnEnded(working, summary("idle", true))).toBe(true);
+  expect(turnEnded(working, summary("error", true))).toBe(true);
+  expect(turnEnded(summary("needs_input", true), summary("idle", true))).toBe(true);
+  // Too short to be seen working.
+  expect(turnEnded(summary("idle"), summary("idle", true, 2))).toBe(true);
+  // Stopped by the user, waiting for the user, and compaction.
+  expect(turnEnded(working, summary("aborted", true))).toBe(false);
+  expect(turnEnded(working, summary("needs_input", true))).toBe(false);
+  expect(turnEnded(working, summary("idle", false, 2))).toBe(false);
+  // Marked as unread, written to without a message, and first seen.
+  expect(turnEnded(summary("idle"), summary("idle", true))).toBe(false);
+  expect(turnEnded(summary("idle", true), summary("idle", true, 2))).toBe(false);
+  expect(turnEnded(undefined, summary("idle", true))).toBe(false);
 });
