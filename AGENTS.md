@@ -80,13 +80,14 @@ just generate   # internal/protocol → web/src/protocol.gen.ts
 just format     # gofmt + oxfmt
 just check      # formatting, go vet, staticcheck, tsc, oxlint
 just test       # go test ./... + vitest run
-just dev        # devhost on 127.0.0.1:7718 + Vite on localhost:5174; open the Vite URL with the printed #pair= token
+just dev        # devhost on 127.0.0.1:7718 + Vite on localhost:5174; pages of the Vite URL pair by themselves
 just run        # real daemon on 127.0.0.1:7717 + Vite on localhost:5173: your omp config, models and sessions
 just restart    # rebuild and restart the daemon of `just run`; its sessions go on
 ```
 
 - `just dev` needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). It does not touch your real omp sessions.
 - `go run ./cmd/devhost --approve` asks before every tool call; `--dir <path>` keeps the data.
+- `just dev` hands a random `PASTAI_PAIR_TOKEN` to devhost and Vite, which puts it into the page. Never do this for `just run`: whoever can load the page gets the token. To see the unpaired page, open port 7718, which serves `web/dist`.
 - The Go binary serves whatever is in `web/dist`: rebuild the web app before judging UI through it.
 - Daemon settings: `--listen`/`PASTAI_LISTEN` (default `127.0.0.1:7717`), `--public-url`/`PASTAI_PUBLIC_URL`, `--idle-timeout`, `PASTAI_HOME` (default `~/.pastai`).
 

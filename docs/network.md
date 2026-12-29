@@ -4,7 +4,7 @@ daemon 等同于远程 shell。除静态文件和配对请求外，所有操作�
 
 ## 配对流程
 
-1. daemon 每次启动时生成一个随机配对 token（128 位以上），启动输出只有监听 URL，不含 token。`pastai pair` 打印可直接打开的链接 `https://<host>/#pair=<token>`。token 放在 `#` 后面，不会进入代理日志。
+1. daemon 每次启动时生成一个随机配对 token（UUID v4，122 位随机），启动输出只有监听 URL，不含 token。`pastai pair` 打印可直接打开的链接 `https://<host>/#pair=<token>`。token 放在 `#` 后面，不会进入代理日志。
 2. 新设备打开链接，或手动填入 token。
 3. daemon 校验后签发该设备专用的长期凭证，浏览器保存。
 4. 之后的连接只用设备凭证，daemon 重启不需要重新配对。

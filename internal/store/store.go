@@ -95,8 +95,8 @@ func RandomID() string {
 	return hex.EncodeToString(b)
 }
 
-// RandomSecret is a 256-bit secret for a token or credential.
-func RandomSecret() string {
+// randomSecret is a 256-bit secret for a credential.
+func randomSecret() string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
@@ -118,7 +118,7 @@ type Device struct {
 func (s *Store) AddDevice(name string) (Device, string, error) {
 	now := time.Now().UnixMilli()
 	device := Device{ID: RandomID(), Name: name, CreatedAt: now, LastSeenAt: now}
-	credential := RandomSecret()
+	credential := randomSecret()
 	_, err := s.db.Exec(`INSERT INTO devices VALUES (?, ?, ?, ?, ?)`, device.ID, name, hash(credential), now, now)
 	return device, credential, err
 }

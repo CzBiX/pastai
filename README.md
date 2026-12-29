@@ -80,7 +80,7 @@ just check      # formatting, go vet, staticcheck, tsc, oxlint
 just test       # all Go and web tests
 ```
 
-`just dev` needs no model provider and does not touch your real omp sessions. To pair, open the URL printed by Vite with the daemon's `#pair=…` appended.
+`just dev` needs no model provider and does not touch your real omp sessions. Open http://localhost:5174: it pairs by itself, also after a restart.
 
 Run a single test:
 

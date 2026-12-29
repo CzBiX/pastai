@@ -12,6 +12,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"uuid"
 
 	"github.com/coder/websocket"
 
@@ -32,6 +33,9 @@ type Config struct {
 	Web       fs.FS
 	Version   string
 	Log       *slog.Logger
+	// PairToken is the first pairing token; a random one by default. Whoever
+	// knows it gets a shell, so it must not be guessable.
+	PairToken string
 }
 
 type Server struct {
@@ -45,7 +49,10 @@ type Server struct {
 }
 
 func New(cfg Config) *Server {
-	s := &Server{cfg: cfg, token: store.RandomSecret(), conns: map[*conn]bool{}}
+	s := &Server{cfg: cfg, token: cfg.PairToken, conns: map[*conn]bool{}}
+	if s.token == "" {
+		s.token = uuid.NewV4().String()
+	}
 	s.hostName, _ = os.Hostname()
 	s.hostName = strings.TrimSuffix(s.hostName, ".local")
 	s.homeDir, _ = os.UserHomeDir()
@@ -63,7 +70,7 @@ func (s *Server) PairToken() string {
 func (s *Server) RotateToken() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.token = store.RandomSecret()
+	s.token = uuid.NewV4().String()
 	return s.token
 }
 
