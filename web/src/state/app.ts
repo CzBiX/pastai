@@ -73,7 +73,7 @@ export function changeLayout(change: (layout: Layout) => void): void {
 
 export const tabOf = (session: Session): Tab => ({ hostId: session.host.id, sessionId: session.id });
 
-/** Shows a session. When it has no tab yet it gets a preview, which stays only once a message is sent. */
+/** Shows a session. When it has no tab yet it gets a preview, which stays only once a message or an answer is sent. */
 export function openSession(hostId: string, sessionId: string, after?: Session): void {
   changeLayout(draft => {
     replaced = openTab(

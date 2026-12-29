@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { RequestError } from "../../lib/connection";
 import type { Request } from "../../protocol.gen";
+import { keepSession, tabOf } from "../../state/app";
 import type { Session } from "../../state/host";
 import { showToast } from "../../state/toast";
 
@@ -41,6 +42,8 @@ export function createAnswering(props: RequestProps): Answering {
     if (sending || performance.now() - movedAt < SETTLE_MS) return;
     sending = true;
     setSent(answer);
+    // An answer keeps the tab like a message does.
+    keepSession(tabOf(props.session));
     try {
       await props.session.call("answer", { requestId: props.request.id, ...answer });
       return;
