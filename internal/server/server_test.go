@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -1985,16 +1986,80 @@ func TestBackgroundJobs(t *testing.T) {
 	}
 }
 
-// A named service belongs to the directory and to omp's own daemon, which this
-// test shares with the user.
+// ownDaemon gives the test a daemon of omp apart from the user's. The result
+// finds its processes: the daemon first, then the services in dir.
+func ownDaemon(t *testing.T) func(dir string) []int {
+	t.Helper()
+	runtime, err := os.MkdirTemp("/tmp", "pastai-omp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(runtime) })
+	t.Setenv("OMP_DAEMON_DIR", runtime)
+	t.Setenv("OMP_DAEMON_TCP", "")
+	t.Setenv("OMP_DAEMON_IDLE_GRACE_MS", "500")
+	return func(dir string) []int {
+		// It does not start the daemon.
+		cmd := exec.Command("omp", "ps", "--json", "--dir", dir)
+		cmd.Env = append(os.Environ(), "OMP_DAEMON_DIR="+runtime)
+		out, err := cmd.Output()
+		var report struct {
+			Daemon *struct {
+				PID int `json:"pid"`
+			} `json:"daemon"`
+			Reports []struct {
+				Units []struct {
+					PIDs []int `json:"pids"`
+				} `json:"units"`
+			} `json:"reports"`
+		}
+		if err == nil {
+			err = json.Unmarshal(out, &report)
+		}
+		if err != nil {
+			t.Errorf("list the processes of omp's daemon: %v", err)
+		}
+		if report.Daemon == nil {
+			return nil
+		}
+		pids := []int{report.Daemon.PID}
+		for _, r := range report.Reports {
+			for _, unit := range r.Units {
+				pids = append(pids, unit.PIDs...)
+			}
+		}
+		return pids
+	}
+}
+
+// ends reports whether a process is gone in time.
+func ends(pid int, within time.Duration) bool {
+	for deadline := time.Now().Add(within); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+	return true
+}
+
+// A named service belongs to the directory and to omp's own daemon.
 func TestServices(t *testing.T) {
+	processes := ownDaemon(t)
 	h := newHost(t, "")
 	name := "pastai-test-" + strings.ToLower(store.RandomID()[:8])
 	t.Cleanup(func() {
 		// With omp stopped nothing can start the service any more.
 		h.stop()
-		if out, err := exec.Command("omp", "ps", "stop", name, "--dir", h.cwd).CombinedOutput(); err != nil {
-			t.Logf("stop the service: %v: %s", err, out)
+		pids := processes(h.cwd)
+		if len(pids) > 0 {
+			// It stops its services.
+			_ = syscall.Kill(pids[0], syscall.SIGTERM)
+		}
+		for _, pid := range pids {
+			if !ends(pid, 10*time.Second) {
+				t.Errorf("process %d did not end", pid)
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
 		}
 	})
 	c := h.pair()
@@ -2003,7 +2068,8 @@ func TestServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, second, elsewhere := c.create(h.cwd), c.create(h.cwd), c.create(other)
-	c.prompt(id, `call: bash {"i":"Serving","name":"`+name+`","command":"echo started; sleep 300"}`)
+	const command = "echo started; until [ -e go ]; do sleep 0.1; done; echo more; sleep 300"
+	c.prompt(id, `call: bash {"i":"Serving","name":"`+name+`","command":"`+command+`"}`)
 	live := func(service protocol.Service) bool {
 		return service.Status == protocol.ServiceStatusRunning || service.Status == protocol.ServiceStatusReady
 	}
@@ -2018,7 +2084,7 @@ func TestServices(t *testing.T) {
 		return ev.Services[0]
 	}
 	service := listed("the service", id, live)
-	if service.Name != name || service.Command != "echo started; sleep 300" || service.Owner != id || service.StartedAt == 0 || service.EndedAt != 0 {
+	if service.Name != name || service.Command != command || service.Owner != id || service.StartedAt == 0 || service.EndedAt != 0 {
 		t.Errorf("running service: %+v", service)
 	}
 	if snap := c.subscribe(second, nil); len(snap.Services) != 1 || snap.Services[0] != service {
@@ -2028,15 +2094,28 @@ func TestServices(t *testing.T) {
 		t.Errorf("services of another directory: %+v", snap.Services)
 	}
 	params := protocol.ServiceParams{SessionID: id, ServiceID: service.ID}
-	logs := func() {
+	logs := func() protocol.ServiceLogsResult {
 		t.Helper()
 		var result protocol.ServiceLogsResult
 		c.must("session.service.logs", params, &result)
 		if !strings.Contains(result.Text, "started") || strings.Contains(result.Text, name) {
 			t.Errorf("logs: %q", result.Text)
 		}
+		return result
 	}
-	logs()
+	// Waits for the first output.
+	c.must("session.service.logs", protocol.ServiceLogsParams{SessionID: id, ServiceID: service.ID, Cursor: ptr(int64(0))}, nil)
+	before := logs()
+	if strings.Contains(before.Text, "more") {
+		t.Errorf("logs before there is more: %q", before.Text)
+	}
+	more := time.AfterFunc(300*time.Millisecond, func() { _ = os.WriteFile(filepath.Join(h.cwd, "go"), nil, 0o600) })
+	defer more.Stop()
+	var after protocol.ServiceLogsResult
+	c.must("session.service.logs", protocol.ServiceLogsParams{SessionID: id, ServiceID: service.ID, Cursor: &before.Cursor}, &after)
+	if !strings.Contains(after.Text, "more") || after.Cursor <= before.Cursor {
+		t.Errorf("logs followed from %+v: %+v", before, after)
+	}
 	for _, method := range []string{"session.service.logs", "session.service.stop"} {
 		for _, params := range []protocol.ServiceParams{{SessionID: id, ServiceID: "unknown"}, {SessionID: elsewhere, ServiceID: service.ID}} {
 			if err := c.call(method, params, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
@@ -2061,7 +2140,17 @@ func TestServices(t *testing.T) {
 	logs()
 	stopped()
 
+	pids := processes(h.cwd)
+	if len(pids) != 2 {
+		t.Fatalf("omp's daemon and the service: %v", pids)
+	}
 	c.must("session.service.stop", params, nil)
+	// omp's daemon reported the end before it answered.
+	if !slices.ContainsFunc(c.events, func(ev protocol.SessionEvent) bool {
+		return ev.SessionID == id && len(ev.Services) == 1 && ev.Services[0].EndedAt > 0
+	}) {
+		t.Error("the list was not updated with the stop")
+	}
 	ended := listed("the end", id, func(service protocol.Service) bool { return service.EndedAt > 0 })
 	if ended.ID != service.ID || ended.Status != protocol.ServiceStatusExited || ended.ExitCode != 0 {
 		t.Errorf("stopped service: %+v", ended)
@@ -2071,4 +2160,13 @@ func TestServices(t *testing.T) {
 		t.Errorf("stopped twice: %v", err)
 	}
 	stopped()
+
+	// omp's daemon stays for those who watch, and only for them.
+	if ends(pids[0], 2*time.Second) {
+		t.Error("omp's daemon exited while a client watches")
+	}
+	c.ws.CloseNow()
+	if !ends(pids[0], 15*time.Second) {
+		t.Error("omp's daemon did not exit after the last client left")
+	}
 }

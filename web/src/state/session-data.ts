@@ -37,6 +37,8 @@ export interface SessionData {
   jobs: Job[];
   /** Named processes of the project, shared by its sessions. */
   services: Service[];
+  /** Why they cannot be read. */
+  servicesError: string | undefined;
 }
 
 /** Whether a turn is going on, perhaps waiting for the user. */
@@ -74,6 +76,7 @@ export function emptySession(): SessionData {
     agents: [],
     jobs: [],
     services: [],
+    servicesError: undefined,
   };
 }
 
@@ -100,6 +103,7 @@ export function applySnapshot(data: SessionData, snapshot: Snapshot): void {
   data.agents = snapshot.agents ?? [];
   data.jobs = snapshot.jobs ?? [];
   data.services = snapshot.services ?? [];
+  data.servicesError = snapshot.servicesError;
 }
 
 export function prependPage(data: SessionData, page: Page): void {
@@ -168,6 +172,7 @@ export function applyEvent(data: SessionData, event: SessionEvent): boolean {
       break;
     case "services":
       data.services = event.services ?? [];
+      data.servicesError = event.servicesError;
       break;
     case "btw":
       data.btw = event.btw ?? null;

@@ -22,15 +22,11 @@ type Dirs struct {
 // PI_CONFIG_DIR, OMP_PROFILE/PI_PROFILE, PI_CODING_AGENT_DIR and, once its omp
 // directory exists, XDG_DATA_HOME.
 func ResolveDirs(getenv func(string) string, home string) Dirs {
-	configDir := getenv("PI_CONFIG_DIR")
-	if configDir == "" {
-		configDir = ".omp"
-	}
 	profile := strings.TrimSpace(getenv("OMP_PROFILE"))
 	if profile == "" {
 		profile = strings.TrimSpace(getenv("PI_PROFILE"))
 	}
-	root := filepath.Join(home, configDir)
+	root := configRoot(getenv, home)
 	if profile == "default" {
 		profile = ""
 	}
@@ -56,6 +52,15 @@ func ResolveDirs(getenv func(string) string, home string) Dirs {
 		}
 	}
 	return Dirs{Sessions: filepath.Join(data, "sessions"), Blobs: filepath.Join(data, "blobs"), Agent: agent}
+}
+
+// configRoot is the directory all profiles share.
+func configRoot(getenv func(string) string, home string) string {
+	name := getenv("PI_CONFIG_DIR")
+	if name == "" {
+		name = ".omp"
+	}
+	return filepath.Join(home, name)
 }
 
 // Pins returns the ids of pinned sessions.

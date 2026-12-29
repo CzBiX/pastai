@@ -34,7 +34,7 @@ Invariants:
 - Bash commands are presented by omp's native addon through a helper process (`internal/omp/shellview.go`), which is not a session. It is an internal interface of omp: when it fails, the original command is shown.
 - Every omp process loads an omp extension (`internal/omp/extension.js`), which uses internal modules of omp. It predicts the next message (the result is read from the session entries), names the background work a paused run waits for, reports the generation speed and the background jobs (all sent with `setStatus`), stops a job, and turns on `tools.intentTracing` unless the user configured it.
 - The conversation of a subagent is a read-only `hub.Session` with the id `<session id>/<subagent id>`: it follows the subagent's file, never has a process and is not listed.
-- Named services (bash with `name`) belong to omp's own daemon and to the project directory, not to a session. The hub reads them with `omp ps`, never through the extension, so that they show without an omp process.
+- Named services (bash with `name`) belong to omp's own daemon and to the project directory, not to a session. The hub reads them over one connection to that daemon, never through the extension, so that they show without an omp process. The protocol is internal to omp. An open connection keeps omp's daemon from exiting: hold it only while a client watches a session, and never start the daemon.
 - Existing sessions open with `switch_session`, not `--resume`, which exits when the session's model is gone.
 - The first WebSocket frame must be `auth` or `pair`. No exemption for localhost, no cookies. SQLite holds only credential hashes.
 

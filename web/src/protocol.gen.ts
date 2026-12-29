@@ -680,6 +680,10 @@ export interface Snapshot {
    */
   services?: Service[];
   /**
+   * ServicesError is why they cannot be read.
+   */
+  servicesError?: string;
+  /**
    * Rate is how many tokens per second the model generates, or last did; 0
    * when unknown.
    */
@@ -787,7 +791,7 @@ export const SessionEventTypeAgents = "agents";
  */
 export const SessionEventTypeJobs = "jobs";
 /**
- * SessionEventTypeServices replaces the list of services; none are left when it is absent.
+ * SessionEventTypeServices replaces the list of services and servicesError; what is absent is gone.
  */
 export const SessionEventTypeServices = "services";
 /**
@@ -826,6 +830,7 @@ export interface SessionEvent {
   agents?: Subagent[];
   jobs?: Job[];
   services?: Service[];
+  servicesError?: string;
   removed?: string[];
   /**
    * NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
@@ -881,11 +886,24 @@ export interface ServiceParams {
   sessionId: string;
   serviceId: string;
 }
+export interface ServiceLogsParams {
+  sessionId: string;
+  serviceId: string;
+  /**
+   * Cursor is that of the last answer. With it the answer waits, for a limited
+   * time, until there is more output or the service ended.
+   */
+  cursor?: number /* int64 */;
+}
 export interface ServiceLogsResult {
   /**
    * Text is the end of the output; it may hold terminal escapes.
    */
   text: string;
+  /**
+   * Cursor is how much the service has written since it was started last.
+   */
+  cursor: number /* int64 */;
 }
 export interface JobParams {
   sessionId: string;

@@ -1,18 +1,21 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { Service, ServiceLogsResult } from "../../protocol.gen";
 import { sessionTitle } from "../../state/app";
 import type { Session } from "../../state/host";
 import { Output } from "../transcript/parts";
 import { plainText } from "../transcript/text";
+import { LogFollower } from "./log-follower";
 import { isRunning, serviceFacts, serviceStatus } from "./work";
 import { WorkGroup, WorkRow } from "./work-list";
-
-const LOGS_INTERVAL = 2000;
 
 /** Named processes that omp runs for the project of the session. */
 export function ServiceList(props: { session: Session; single: boolean }) {
   return (
-    <WorkGroup heading="Services in this project" note="Shared by all sessions of this project.">
+    <WorkGroup
+      heading="Services in this project"
+      note="Shared by all sessions of this project."
+      error={props.session.data.servicesError}
+    >
       <For each={props.session.data.services} keyed={service => service.id}>
         {service => <ServiceRow session={props.session} service={service()} initial={props.single} />}
       </For>
@@ -45,48 +48,29 @@ function Logs(props: { session: Session; service: Service }) {
   const [text, setText] = createSignal<string>();
   const [error, setError] = createSignal<string>();
   const output = () => plainText(text() ?? "").trimEnd();
-  const live = createMemo(() => isRunning(props.service));
-  let loading = false;
-  let again = false;
-  let closed = false;
-  onSettled(() => () => {
-    closed = true;
-  });
-  const load = async () => {
-    loading = true;
-    try {
+  const follower = new LogFollower(
+    cursor => {
       const { session, id } = untrack(() => ({ session: props.session, id: props.service.id }));
-      const logs = await session.call<ServiceLogsResult>("service.logs", { serviceId: id });
-      if (closed) return;
-      setText(logs.text);
+      return session.call<ServiceLogsResult>("service.logs", { serviceId: id, cursor });
+    },
+    shown => {
+      setText(shown);
       setError(undefined);
-    } catch (reason) {
-      if (closed) return;
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      loading = false;
-    }
-    if (again) {
-      again = false;
-      void load();
-    }
-  };
+    },
+    reason => setError(reason instanceof Error ? reason.message : String(reason)),
+  );
+  onSettled(() => () => follower.close());
   createEffect(
-    () => [live(), props.session.host.connection.status() === "online"] as const,
-    ([running, online]) => {
-      if (!online) return;
-      const check = () => {
-        if (!document.hidden && !loading) void load();
-      };
-      // What is on its way may miss the last lines of a service that just ended.
-      if (loading) again = true;
-      else check();
-      const timer = running ? setInterval(check, LOGS_INTERVAL) : undefined;
-      document.addEventListener("visibilitychange", check);
-      return () => {
-        clearInterval(timer);
-        document.removeEventListener("visibilitychange", check);
-      };
+    () => ({
+      run: props.service.startedAt,
+      running: isRunning(props.service),
+      online: props.session.host.connection.status() === "online",
+    }),
+    ({ run, running, online }) => {
+      const update = () => follower.update({ run, running, active: online && !document.hidden });
+      update();
+      document.addEventListener("visibilitychange", update);
+      return () => document.removeEventListener("visibilitychange", update);
     },
   );
   return (

@@ -11,6 +11,7 @@ import (
 // the client disconnects: the prompt was sent.
 func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 	h := c.server.cfg.Hub
+	connected := ctx
 	ctx = context.WithoutCancel(ctx)
 	switch frame.Method {
 	case "ping":
@@ -46,6 +47,10 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		s, err := h.Session(p.SessionID)
 		if err == nil {
 			err = s.Subscribe(c, p.Cursor, func(result protocol.SubscribeResult) { c.reply(frame.ID, result) })
+			if connected.Err() != nil {
+				// Hub.Drop may have come before.
+				s.Unsubscribe(c)
+			}
 		}
 		if err != nil {
 			c.fail(frame.ID, err)
@@ -131,12 +136,13 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			return nil, s.StopJob(ctx, p.JobID)
 		})
 	case "session.service.logs":
-		handle(c, frame, func(p protocol.ServiceParams) (any, error) {
+		handle(c, frame, func(p protocol.ServiceLogsParams) (any, error) {
 			s, err := h.Session(p.SessionID)
 			if err != nil {
 				return nil, err
 			}
-			return s.ServiceLogs(ctx, p.ServiceID)
+			// It may wait for output, which nobody else needs.
+			return s.ServiceLogs(connected, p.ServiceID, p.Cursor)
 		})
 	case "session.service.stop":
 		handle(c, frame, func(p protocol.ServiceParams) (any, error) {

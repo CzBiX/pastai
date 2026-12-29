@@ -6,7 +6,7 @@ import { StopButton } from "./stop-button";
 import { isRunning, type Status } from "./work";
 
 /** A list of rows, with a heading when there are others beside it. */
-export function WorkGroup(props: { heading?: string; note?: string; children: JSX.Element }) {
+export function WorkGroup(props: { heading?: string; note?: string; error?: string; children: JSX.Element }) {
   const id = createUniqueId();
   return (
     <div class="flex flex-col gap-2">
@@ -20,10 +20,15 @@ export function WorkGroup(props: { heading?: string; note?: string; children: JS
           </Show>
         </div>
       </Show>
+      <Show when={props.error}>
+        <p role="status" class="[overflow-wrap:anywhere] text-danger">
+          {props.error}
+        </p>
+      </Show>
       {/* Safari takes a list without markers for none unless it has the role. */}
       <ul
         role="list"
-        class="flex flex-col gap-2"
+        class="flex flex-col gap-2 empty:hidden"
         aria-labelledby={props.heading ? id : undefined}
         aria-describedby={props.heading && props.note ? `${id}-note` : undefined}
       >

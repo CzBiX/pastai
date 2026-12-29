@@ -94,8 +94,11 @@ type Session struct {
 	sentRate  float64
 	sentJobs  []protocol.Job
 	// sentServices are those of the project, as subscribers know them.
-	sentServices []protocol.Service
-	usedAt       time.Time
+	sentServices      []protocol.Service
+	sentServicesError string
+	// servicesDir is the directory they were looked up for.
+	servicesDir string
+	usedAt      time.Time
 }
 
 // rpcState is the part of get_state shown to users.
@@ -282,6 +285,9 @@ func (s *Session) publishState() {
 	s.sentState = data
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeState, State: &st})
 	s.hub.touch()
+	if len(s.subs) > 0 && s.servicesDir != s.tr.Meta.Cwd {
+		s.publishServices()
+	}
 }
 
 // rate is the generation speed the process reported last. Callers hold mu.
@@ -400,10 +406,7 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	s.publishServices()
 	s.subs[sub] = true
 	s.usedAt = time.Now()
-	if !s.isAgent() {
-		// The known list may be old.
-		s.hub.services.touch(s.tr.Meta.Cwd)
-	}
+	s.hub.services.touch()
 	if s.proc == nil && !s.booting && !s.isAgent() {
 		if s.path != "" {
 			go s.checkHeld()
@@ -423,7 +426,7 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	}
 	snap := &protocol.Snapshot{
 		Cursor: protocol.Cursor{Epoch: s.epoch, Seq: s.seq},
-		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(), Btw: s.btw, Jobs: s.jobs(), Services: s.sentServices,
+		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(), Btw: s.btw, Jobs: s.jobs(), Services: s.sentServices, ServicesError: s.sentServicesError,
 	}
 	for _, tool := range s.tools {
 		snap.Tools = append(snap.Tools, *tool)
@@ -465,6 +468,7 @@ func (s *Session) Unsubscribe(sub Subscriber) {
 	if s.subs[sub] {
 		delete(s.subs, sub)
 		s.usedAt = time.Now()
+		s.hub.services.touch()
 	}
 }
 

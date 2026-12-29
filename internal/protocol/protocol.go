@@ -560,6 +560,8 @@ type Snapshot struct {
 	Jobs   []Job      `json:"jobs,omitempty"`
 	// Services are those of the project, not only of this session.
 	Services []Service `json:"services,omitempty"`
+	// ServicesError is why they cannot be read.
+	ServicesError string `json:"servicesError,omitempty"`
 	// Rate is how many tokens per second the model generates, or last did; 0
 	// when unknown.
 	Rate float64 `json:"rate,omitempty"`
@@ -639,7 +641,7 @@ const (
 	SessionEventTypeAgents SessionEventType = "agents"
 	// SessionEventTypeJobs adds or updates background jobs, and drops those in removed.
 	SessionEventTypeJobs SessionEventType = "jobs"
-	// SessionEventTypeServices replaces the list of services; none are left when it is absent.
+	// SessionEventTypeServices replaces the list of services and servicesError; what is absent is gone.
 	SessionEventTypeServices SessionEventType = "services"
 	// SessionEventTypeBtw shows a side question, or (btw absent) puts it away.
 	SessionEventTypeBtw SessionEventType = "btw"
@@ -655,23 +657,24 @@ type SessionEvent struct {
 	Seq       int64            `json:"seq"`
 	Type      SessionEventType `json:"type"`
 
-	Rate      float64       `json:"rate,omitempty"`
-	Items     []Item        `json:"items,omitempty"`
-	Page      *Page         `json:"page,omitempty"`
-	Live      *Live         `json:"live,omitempty"`
-	Index     int           `json:"index,omitempty"`
-	Block     *Block        `json:"block,omitempty"`
-	Text      string        `json:"text,omitempty"`
-	Tool      *ToolRun      `json:"tool,omitempty"`
-	State     *SessionState `json:"state,omitempty"`
-	Request   *Request      `json:"request,omitempty"`
-	RequestID string        `json:"requestId,omitempty"`
-	Notice    *Notice       `json:"notice,omitempty"`
-	Btw       *BtwTopic     `json:"btw,omitempty"`
-	Agents    []Subagent    `json:"agents,omitempty"`
-	Jobs      []Job         `json:"jobs,omitempty"`
-	Services  []Service     `json:"services,omitempty"`
-	Removed   []string      `json:"removed,omitempty"`
+	Rate          float64       `json:"rate,omitempty"`
+	Items         []Item        `json:"items,omitempty"`
+	Page          *Page         `json:"page,omitempty"`
+	Live          *Live         `json:"live,omitempty"`
+	Index         int           `json:"index,omitempty"`
+	Block         *Block        `json:"block,omitempty"`
+	Text          string        `json:"text,omitempty"`
+	Tool          *ToolRun      `json:"tool,omitempty"`
+	State         *SessionState `json:"state,omitempty"`
+	Request       *Request      `json:"request,omitempty"`
+	RequestID     string        `json:"requestId,omitempty"`
+	Notice        *Notice       `json:"notice,omitempty"`
+	Btw           *BtwTopic     `json:"btw,omitempty"`
+	Agents        []Subagent    `json:"agents,omitempty"`
+	Jobs          []Job         `json:"jobs,omitempty"`
+	Services      []Service     `json:"services,omitempty"`
+	ServicesError string        `json:"servicesError,omitempty"`
+	Removed       []string      `json:"removed,omitempty"`
 	// NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
 	NewSessionID string     `json:"newSessionId,omitempty"`
 	Reason       MoveReason `json:"reason,omitempty"`
@@ -731,9 +734,19 @@ type ServiceParams struct {
 	ServiceID string `json:"serviceId"`
 }
 
+type ServiceLogsParams struct {
+	SessionID string `json:"sessionId"`
+	ServiceID string `json:"serviceId"`
+	// Cursor is that of the last answer. With it the answer waits, for a limited
+	// time, until there is more output or the service ended.
+	Cursor *int64 `json:"cursor,omitempty"`
+}
+
 type ServiceLogsResult struct {
 	// Text is the end of the output; it may hold terminal escapes.
 	Text string `json:"text"`
+	// Cursor is how much the service has written since it was started last.
+	Cursor int64 `json:"cursor"`
 }
 
 type JobParams struct {

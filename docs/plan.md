@@ -276,8 +276,10 @@ RPC 模式会关闭 omp 的自动触发（`PI_NO_TITLE=1`），但生成器仍�
 - **后台任务**：显示用途、命令、输出末尾（8 KB）、时长和退出码，可以停止。结束后由 omp 保留一段时间，之后从列表消失。
 - RPC 没有后台任务的列表，由 omp 扩展每秒读取一次，变化时用 `setStatus` 报告；停止时调用内部命令 `/pastai-stop-job`。用到 omp 的内部接口，升级 omp 后要重跑 `TestBackgroundJobs`。
 - **命名服务**：bash 工具带 `name` 启动的长期进程，由 omp 自己的 daemon 管理，属于项目目录，会话的 omp 进程停止后继续运行。它与后台任务在同一个面板里分组显示：“This session”是本会话的任务，“Services in this project”是项目共用的服务。按钮上的数字只算本会话的任务。
-- 服务不经过扩展读取，否则 omp 进程被回收后就看不到了。pastai 的 daemon 每 5 秒运行一次 `omp ps --json --dir <目录>`，只查有人在看的会话所在目录，变化时推送。日志用 `omp ps logs`，展开时才读取；停止用 `omp ps stop`。
-- `omp ps` 里 `kind` 为 `proc` 的还有 omp 的共享浏览器（`omp.browser.headless`、`omp.browser.headed`），不显示。omp 会一直保留已结束服务的记录，只显示最近一小时内结束的。
+- 服务不经过扩展读取，否则 omp 进程被回收后就看不到了。pastai 的 daemon 直接连接 omp 的 daemon（Unix socket，每行一个 JSON，与 `omp ps` 用的协议相同）：先 `watch` 再 `list`，之后由对方推送变化；日志用带游标的 `logs` 长轮询，展开时才读取；停止用 `stop`。
+- 整个 pastai 只用一条连接，只在有人看会话时保持：有连接时 omp 的 daemon 不会空闲退出。pastai 从不启动它；它没有运行时，已结束服务的记录看不到。
+- 这是 omp 的内部协议，有版本号（目前是 1）。版本不符时界面提示无法读取服务，没有后备方案。升级 omp 后要重跑 `TestServices`。
+- `kind` 为 `proc` 的还有 omp 的共享浏览器（`omp.browser.headless`、`omp.browser.headed`），不显示。omp 会一直保留已结束服务的记录，只显示最近一小时内结束的。
 - 用 `&` 启动的任务不是命名服务：空闲回收后进程仍在运行，但 omp 不再管理它，列表里也不再出现。
 
 ### bash 命令

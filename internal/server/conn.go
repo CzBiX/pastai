@@ -81,7 +81,11 @@ func (c *conn) run(ctx context.Context) {
 	}
 	c.server.register(c)
 	defer c.server.unregister(c)
-	defer c.server.cfg.Hub.Drop(c)
+	defer func() {
+		// First, so that a request still running does not subscribe after Drop.
+		c.cancel()
+		c.server.cfg.Hub.Drop(c)
+	}()
 	// Revoked between the handshake and register?
 	if devices, err := c.server.cfg.Store.Devices(); err != nil ||
 		!slices.ContainsFunc(devices, func(d store.Device) bool { return d.ID == c.device.ID }) {

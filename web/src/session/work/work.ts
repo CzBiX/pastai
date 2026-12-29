@@ -20,9 +20,19 @@ export function countLabel(list: readonly Pick<Subagent | Job, "status">[], noun
   return `${count} ${noun}${count === 1 ? "" : "s"}${running ? " running" : ""}`;
 }
 
-/** What the button to the background tasks says. Services alone are not counted: they are not the session's work. */
-export const tasksLabel = (jobs: readonly Pick<Job, "status">[], services: readonly Service[]): string | undefined =>
-  jobs.length > 0 ? countLabel(jobs, "background task") : services.length > 0 ? "Services" : undefined;
+/**
+ * What the button to the background tasks says. Services alone are not counted: they are not the session's work.
+ * `servicesError` is why there may be more services than known.
+ */
+export function tasksLabel(
+  jobs: readonly Pick<Job, "status">[],
+  services: readonly Service[],
+  servicesError?: string,
+): string | undefined {
+  if (jobs.length > 0) return countLabel(jobs, "background task");
+  if (services.length > 0) return "Services";
+  return servicesError ? "Services unavailable" : undefined;
+}
 
 /** The status to show of a service: one that exited with an error has failed. */
 export const serviceStatus = ({ status, exitCode }: Pick<Service, "status" | "exitCode">): Service["status"] =>

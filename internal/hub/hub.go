@@ -90,7 +90,7 @@ func New(cfg Config) *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{
 		cfg: cfg, lister: omp.NewLister(cfg.Dirs), shell: omp.NewShellEngine(cfg.Omp, cfg.Env), kick: make(chan struct{}, 1),
-		ctx: ctx, cancel: cancel, done: make(chan struct{}), services: newServices(),
+		ctx: ctx, cancel: cancel, done: make(chan struct{}), services: newServices(defaultServiceTimes),
 		sessions: map[string]*Session{}, watchers: map[Subscriber]bool{},
 		list: map[string]protocol.SessionSummary{}, paths: map[string]string{}, held: map[string]bool{},
 	}
@@ -102,7 +102,7 @@ func New(cfg Config) *Hub {
 	h.restore()
 	h.refresh()
 	go h.loop()
-	go h.pollServices()
+	go h.followServices()
 	return h
 }
 
@@ -438,6 +438,7 @@ func (h *Hub) forget(id string) {
 	delete(h.paths, id)
 	h.mu.Unlock()
 	h.touch()
+	h.services.touch()
 }
 
 func (h *Hub) Session(id string) (*Session, error) { return h.session(id) }

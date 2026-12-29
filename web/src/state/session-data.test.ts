@@ -92,8 +92,13 @@ test("the project's services come with the snapshot and are replaced as a whole"
     ["api", "running"],
     ["web", "exited"],
   ]);
-  send({ type: "services" });
+  send({ type: "services", servicesError: "Can't read services" });
   expect(data.services).toEqual([]);
+  expect(data.servicesError).toBe("Can't read services");
+  send({ type: "services" });
+  expect(data.servicesError).toBeUndefined();
+  applySnapshot(data, { ...snapshot(8, []), servicesError: "Can't read services" });
+  expect(data.servicesError).toBe("Can't read services");
   send({ type: "services", services: [service("web", "running")] });
   applySnapshot(data, snapshot(20, []));
   expect(data.services).toEqual([]);

@@ -23,6 +23,8 @@ test("the button counts only the session's own tasks, and names services when th
   expect(tasksLabel([{ status: "completed" }], [service({})])).toBe("1 background task");
   expect(tasksLabel([], [service({}), service({ id: "2" })])).toBe("Services");
   expect(tasksLabel([], [])).toBeUndefined();
+  expect(tasksLabel([], [], "Can't read services")).toBe("Services unavailable");
+  expect(tasksLabel([{ status: "completed" }], [], "Can't read services")).toBe("1 background task");
 });
 
 test("a service is live until it exited or failed", () => {

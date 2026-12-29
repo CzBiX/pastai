@@ -10,7 +10,7 @@ import { countLabel, isRunning, tasksLabel } from "./work";
 export function WorkStrip(props: { session: Session }) {
   const agents = () => props.session.data.agents;
   const jobs = () => props.session.data.jobs;
-  const tasks = () => tasksLabel(jobs(), props.session.data.services);
+  const tasks = () => tasksLabel(jobs(), props.session.data.services, props.session.data.servicesError);
   return (
     <>
       <Show when={agents().length > 0 || tasks()}>
