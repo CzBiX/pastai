@@ -3,7 +3,7 @@ import { changePanel, panel } from "../files/panel-state";
 import { changeLayout, layout, moveTab } from "../state/app";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
-import { createNewSession } from "./new-session";
+import { createNewSession, createNewTerminal } from "./new-session";
 import { PaneContent } from "./pane-content";
 import { Resizer } from "./resizer";
 import { changeSidebar, sidebar } from "./sidebar-state";
@@ -42,6 +42,7 @@ export function Panes(props: { host: Host }) {
         {(pane, index) => {
           const tab = () => pane().tabs[pane().active];
           const newSession = createNewSession(() => props.host, tab);
+          const newTerminal = createNewTerminal(() => props.host, tab);
           const focus = () => {
             if (layout.focused !== index()) changeLayout(draft => void (draft.focused = index()));
           };
@@ -75,6 +76,7 @@ export function Panes(props: { host: Host }) {
                   pane={pane()}
                   index={index()}
                   newSession={newSession}
+                  newTerminal={newTerminal}
                   leading={
                     <Show when={index() === 0 && sidebar.collapsed}>
                       <div class="flex items-center border-r border-line px-1">

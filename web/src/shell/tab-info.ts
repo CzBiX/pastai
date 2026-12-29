@@ -32,6 +32,7 @@ export interface TabInfo {
 
 /** What a tab shows. A folded session is not in the list, so its own state answers. */
 export function tabInfo(tab: Tab): TabInfo {
+  const host = findHost(tab.hostId);
   if (tab.kind === "file") {
     return {
       title: baseName(tab.path),
@@ -42,7 +43,16 @@ export function tabInfo(tab: Tab): TabInfo {
       detail: tab.path,
     };
   }
-  const list = findHost(tab.hostId)?.list;
+  if (tab.kind === "terminal") {
+    const terminal = host?.terminals.find(tab.terminalId);
+    return {
+      title: terminal?.title ?? "Terminal",
+      status: "idle",
+      cwd: terminal?.cwd ?? tab.cwd ?? "",
+      icon: "icon-[carbon--terminal]",
+    };
+  }
+  const list = host?.list;
   const summary = list?.sessions[tab.sessionId];
   if (summary) return { title: sessionTitle(summary), status: summary.status, cwd: summary.cwd };
   const state = list?.loaded || isShown(tab) ? tabSession(tab)?.data.state : undefined;

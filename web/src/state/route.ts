@@ -1,4 +1,4 @@
-import { fileTab, sessionTab, type Tab } from "./layout";
+import { fileTab, sessionTab, type Tab, terminalTab } from "./layout";
 
 /** What the page shows, as far as the address and the browser history care. */
 export interface View {
@@ -17,6 +17,8 @@ export function tabPath(tab: Tab | undefined): string {
       return `${host}/session/${encodeURIComponent(tab.sessionId)}`;
     case "file":
       return `${host}/file?${new URLSearchParams({ cwd: tab.cwd, path: tab.path }).toString()}`;
+    case "terminal":
+      return `${host}/terminal/${encodeURIComponent(tab.terminalId)}`;
   }
 }
 
@@ -25,10 +27,14 @@ export const pathOf = (address: Pick<URL, "pathname" | "search">): string => add
 
 /** The tab an address names. */
 export function parsePath(path: string): Tab | undefined {
-  const [, hostId, kind, rest, query] = /^\/h\/([^/?]+)\/(session|file)(?:\/([^/?]*))?\/?(?:\?(.*))?$/.exec(path) ?? [];
+  const [, hostId, kind, rest, query] =
+    /^\/h\/([^/?]+)\/(session|file|terminal)(?:\/([^/?]*))?\/?(?:\?(.*))?$/.exec(path) ?? [];
   if (!hostId) return undefined;
   try {
-    if (kind === "session") return rest ? sessionTab(decodeURIComponent(hostId), decodeURIComponent(rest)) : undefined;
+    if (kind !== "file") {
+      const open = kind === "terminal" ? terminalTab : sessionTab;
+      return rest ? open(decodeURIComponent(hostId), decodeURIComponent(rest)) : undefined;
+    }
     const params = new URLSearchParams(query);
     const [cwd, file] = [params.get("cwd"), params.get("path")];
     return !rest && cwd?.startsWith("/") && file ? fileTab(decodeURIComponent(hostId), cwd, file) : undefined;

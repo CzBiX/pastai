@@ -1,6 +1,7 @@
 import { createSignal, createStore, snapshot } from "solid-js";
-import { openSession } from "../state/app";
+import { openSession, showTab } from "../state/app";
 import type { Host } from "../state/host";
+import { type Tab, terminalTab } from "../state/layout";
 
 const KEY = "pastai.sidebar";
 export const MIN_WIDTH = 220;
@@ -54,4 +55,15 @@ export function goTo(hostId: string, sessionId: string): void {
 
 export async function startSession(host: Host, cwd: string): Promise<void> {
   goTo(host.id, await host.create(cwd));
+}
+
+export function goToTerminal(host: Host, terminalId: string, cwd: string, after?: Tab): void {
+  showTab(terminalTab(host.id, terminalId, cwd), after);
+  setDrawerOpen(false);
+}
+
+/** Opens a new terminal, next to the tab `after` if one is given. */
+export async function startTerminal(host: Host, cwd: string, after?: Tab): Promise<void> {
+  const terminal = await host.terminals.create(cwd);
+  goToTerminal(host, terminal.id, terminal.cwd, after);
 }

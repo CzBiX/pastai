@@ -52,6 +52,16 @@ interface Download {
   reject: (error: Error) => void;
 }
 
+/** The binary frames that follow the answer to a request, both ways, under its id. */
+export interface Stream<T> {
+  /** The answer to the request. */
+  opened: Promise<T>;
+  /** Dropped once the connection it was opened on is lost. */
+  send: (kind: number, data: Uint8Array) => void;
+  /** Stops listening. */
+  close: () => void;
+}
+
 const REVOKED = 4001;
 const MAX_RETRY_DELAY = 10_000;
 /** A returning page gives up on a socket after this long without a sign of life. */
@@ -114,6 +124,7 @@ export class Connection {
   #nextId = 1;
   #pending = new Map<number, Pending>();
   #downloads = new Map<number, Download>();
+  #streams = new Map<number, (kind: number, data: Uint8Array) => void>();
   #retry: ReturnType<typeof setTimeout> | undefined;
   #failures = 0;
   #connecting = false;
@@ -227,6 +238,7 @@ export class Connection {
     for (const pending of [...this.#pending.values(), ...this.#downloads.values()]) pending.reject(error);
     this.#pending.clear();
     this.#downloads.clear();
+    this.#streams.clear();
     this.#scheduleRetry();
   }
 
@@ -285,9 +297,37 @@ export class Connection {
     }
   }
 
+  /** Sends a request whose answer binary frames follow. */
+  stream<T>(method: string, params: object, onFrame: (kind: number, data: Uint8Array) => void): Stream<T> {
+    const socket = this.#socket;
+    const { id, result } = this.#send(method, params);
+    if (socket) this.#streams.set(id, onFrame);
+    return {
+      opened: result as Promise<T>,
+      send: (kind, data) => {
+        if (socket && socket === this.#socket) this.#sendBinary(socket, kind, id, data);
+      },
+      close: () => {
+        if (socket === this.#socket) this.#streams.delete(id);
+      },
+    };
+  }
+
+  #sendBinary(socket: WebSocket, kind: number, id: number, data: Uint8Array): void {
+    const frame = new Uint8Array(data.length + 5);
+    frame[0] = kind;
+    new DataView(frame.buffer).setUint32(1, id);
+    frame.set(data, 5);
+    socket.send(frame);
+    this.#written += frame.length;
+  }
+
   #chunk(data: Uint8Array<ArrayBuffer>): void {
-    if (data[0] !== BinaryDownload) return;
     const id = new DataView(data.buffer).getUint32(1);
+    if (data[0] !== BinaryDownload) {
+      this.#streams.get(id)?.(data[0]!, data.subarray(5));
+      return;
+    }
     const download = this.#downloads.get(id);
     if (!download) return;
     const part = data.subarray(5);
@@ -317,16 +357,11 @@ export class Connection {
     const socket = this.#socket;
     for (let at = 0; at < file.size; at += ChunkSize) {
       const chunk = new Uint8Array(await file.slice(at, at + ChunkSize).arrayBuffer());
-      const frame = new Uint8Array(chunk.length + 5);
-      frame[0] = BinaryUpload;
-      new DataView(frame.buffer).setUint32(1, uploadId);
-      frame.set(chunk, 5);
       while (socket && socket === this.#socket && socket.bufferedAmount > UPLOAD_WINDOW) {
         await new Promise(resolve => setTimeout(resolve, 20));
       }
       if (!socket || socket !== this.#socket) throw new RequestError("disconnected", "Upload interrupted");
-      socket.send(frame);
-      this.#written += frame.length;
+      this.#sendBinary(socket, BinaryUpload, uploadId, chunk);
     }
     await this.request("upload.finish", { uploadId });
     return uploadId;

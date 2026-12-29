@@ -1,5 +1,5 @@
 import { createEffect, flush, untrack } from "solid-js";
-import { isShown, layout, showTab, wasReplaced } from "../state/app";
+import { isEnded, isShown, layout, showTab, wasReplaced } from "../state/app";
 import { findTab } from "../state/layout";
 import { addsEntry, parsePath, pathOf, tabPath, type View } from "../state/route";
 import { focusedTab } from "./tab-info";
@@ -55,7 +55,8 @@ window.addEventListener("popstate", () => {
     flush();
   } else {
     closeDrawers();
-    followAddress();
+    const tab = parsePath(pathOf(location));
+    if (tab && !untrack(() => isEnded(tab))) showTab(tab);
     flush();
   }
   // An entry without a tab cannot be shown while one is open.

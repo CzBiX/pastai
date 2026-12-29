@@ -14,8 +14,18 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   const [query, setQuery] = createSignal("");
   const [archived, setArchived] = createSignal(false);
   const sessions = createMemo(() => listSessions(props.host));
+  // Apart, and compared: titles of terminals change often, and must not group the sessions again.
+  const terminalDirectories = createMemo(
+    () => [...new Set(Object.values(props.host.terminals.list.terminals).map(terminal => terminal.cwd))],
+    { equals: (a, b) => a.length === b.length && a.every((path, index) => path === b[index]) },
+  );
   const groups = createMemo(() =>
-    groupSessions(props.host.list.workspaces, sessions(), { query: query(), archived: archived() }),
+    groupSessions(
+      props.host.list.workspaces,
+      sessions(),
+      { query: query(), archived: archived() },
+      terminalDirectories(),
+    ),
   );
   const searching = () => query().trim() !== "";
   const empty = () => Object.values(groups()).every(group => group.length === 0);

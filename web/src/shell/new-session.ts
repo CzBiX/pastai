@@ -3,17 +3,17 @@ import type { Host } from "../state/host";
 import type { Tab } from "../state/layout";
 import { attempt } from "../state/toast";
 import { setDialog } from "./dialog-state";
-import { startSession } from "./sidebar-state";
+import { startSession, startTerminal } from "./sidebar-state";
 import { tabInfo } from "./tab-info";
 import { baseName } from "./text";
+
+/** The directory of a shown tab, if it is on this host. */
+const directoryOf = (host: Host, tab: Tab | undefined): string => (tab?.hostId === host.id ? tabInfo(tab).cwd : "");
 
 /** Starts sessions in the workspace of the shown tab; without one it asks for a directory. */
 export function createNewSession(host: () => Host, tab: () => Tab | undefined) {
   const [starting, setStarting] = createSignal(false);
-  const cwd = () => {
-    const shown = tab();
-    return shown?.hostId === host().id ? tabInfo(shown).cwd : "";
-  };
+  const cwd = () => directoryOf(host(), tab());
   return {
     starting,
     label: () => (cwd() ? `New session in ${baseName(cwd())}` : "New session"),
@@ -30,3 +30,20 @@ export function createNewSession(host: () => Host, tab: () => Tab | undefined) {
 }
 
 export type NewSession = ReturnType<typeof createNewSession>;
+
+/** Opens terminals in the workspace of the shown tab, or else in the home directory. */
+export function createNewTerminal(host: () => Host, tab: () => Tab | undefined) {
+  const [starting, setStarting] = createSignal(false);
+  const cwd = () => directoryOf(host(), tab());
+  return {
+    starting,
+    label: () => (cwd() ? `New terminal in ${baseName(cwd())}` : "New terminal"),
+    start: async (): Promise<void> => {
+      setStarting(true);
+      await attempt(startTerminal(host(), cwd() || "~"));
+      setStarting(false);
+    },
+  };
+}
+
+export type NewTerminal = ReturnType<typeof createNewTerminal>;

@@ -6,7 +6,7 @@ import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import type { MenuItem } from "../ui/menu";
 import { setDialog } from "./dialog-state";
-import { setDrawerOpen } from "./sidebar-state";
+import { setDrawerOpen, startTerminal } from "./sidebar-state";
 import { tabInfo } from "./tab-info";
 
 /** Lets the menu give the focus back first, so that the dialog can return it there too. */
@@ -50,6 +50,7 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
         if (await fork(host, sessionId)) setDrawerOpen(false);
       },
     },
+    ...terminalActions(host, info.cwd),
     ...(summary?.unread
       ? [{ label: "Mark as read", icon: "icon-[carbon--email]", onSelect: () => update({ read: true }) }]
       : []),
@@ -79,11 +80,26 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
   ];
 }
 
+/** Opens a terminal in a directory; nothing when that is not known. */
+export function terminalActions(host: Host, cwd: string): MenuItem[] {
+  if (!cwd) return [];
+  return [
+    {
+      label: "New terminal",
+      icon: "icon-[carbon--terminal]",
+      onSelect: () => void attempt(startTerminal(host, cwd)),
+    },
+  ];
+}
+
 /** What can be done with what a tab shows. */
 export function tabActions(tab: Tab): MenuItem[] {
   if (tab.kind === "file") return fileActions(tab);
   const host = findHost(tab.hostId);
-  return host ? [...sessionActions(host, tab.sessionId), ...copyActions(tab)] : [];
+  if (!host) return [];
+  if (tab.kind === "session") return [...sessionActions(host, tab.sessionId), ...copyActions(tab)];
+  const { cwd } = tabInfo(tab);
+  return [...terminalActions(host, cwd), ...copyDirectory(cwd)];
 }
 
 const copy = (text: string) =>
@@ -114,21 +130,25 @@ export function keepActions(tab: Tab): MenuItem[] {
   ];
 }
 
+/** Shows a directory and copies its path. */
+function copyDirectory(cwd: string): MenuItem[] {
+  if (!cwd) return [];
+  return [
+    {
+      label: "Copy directory path",
+      description: cwd,
+      icon: "icon-[carbon--folder]",
+      separated: true,
+      onSelect: () => copy(cwd),
+    },
+  ];
+}
+
 /** Shows where the session of a tab works, and copies that or its id. */
 export function copyActions(tab: SessionTab): MenuItem[] {
   const { cwd } = tabInfo(tab);
   return [
-    ...(cwd
-      ? [
-          {
-            label: "Copy directory path",
-            description: cwd,
-            icon: "icon-[carbon--folder]",
-            separated: true,
-            onSelect: () => copy(cwd),
-          },
-        ]
-      : []),
+    ...copyDirectory(cwd),
     {
       label: "Copy session ID",
       icon: "icon-[carbon--copy]",

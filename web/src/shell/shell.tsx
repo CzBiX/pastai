@@ -1,5 +1,4 @@
 import { createEffect, Match, onSettled, Show, Switch } from "solid-js";
-import { CloseForm } from "../files/close-form";
 import { createQuickOpen, FilesPanel } from "../files/files-panel";
 import { changePanel, MAX_WIDTH as MAX_FILES_WIDTH, MIN_WIDTH as MIN_FILES_WIDTH, panel } from "../files/panel-state";
 import { hosts } from "../state/app";
@@ -9,6 +8,7 @@ import { isMobile } from "../state/ui";
 import { Button } from "../ui/button";
 import { ContextMenu } from "../ui/menu";
 import { createAddress } from "./address";
+import { CloseForm } from "./close-form";
 import { ConnectionBanner } from "./connection-banner";
 import { closeDialog } from "./dialog-state";
 import { Dialogs } from "./dialogs";

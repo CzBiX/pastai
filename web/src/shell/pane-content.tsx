@@ -1,10 +1,12 @@
-import { createMemo, Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch, untrack } from "solid-js";
 import { FileView } from "../files/file-view";
 import { SessionView } from "../session/session-view";
-import { closeTab, tabDocument } from "../state/app";
-import type { FileTab, Tab } from "../state/layout";
+import { closeTab, findHost, tabDocument } from "../state/app";
+import { copyTab, type FileTab, type Tab, tabKey, type TerminalTab } from "../state/layout";
+import { TerminalView } from "../terminal/terminal-view";
 import { Button } from "../ui/button";
-import { tabSession } from "./tab-info";
+import { startTerminal } from "./sidebar-state";
+import { focusedTab, tabInfo, tabSession } from "./tab-info";
 
 /** What the shown tab holds, or what to do when there is none. */
 export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) {
@@ -12,6 +14,10 @@ export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) 
   const file = createMemo(() => (props.tab?.kind === "file" ? tabDocument(props.tab) : undefined));
   // The view of a closed tab still reads it on the way out.
   const fileTab = createMemo<FileTab | undefined>(before => (props.tab?.kind === "file" ? props.tab : before));
+  /** By key: the tab itself can change while it shows the same terminal. */
+  const terminal = createMemo(() =>
+    props.tab?.kind === "terminal" && findHost(props.tab.hostId) ? tabKey(props.tab) : undefined,
+  );
   return (
     <Switch
       fallback={
@@ -43,6 +49,28 @@ export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) 
       <Match when={file()} keyed>
         {open => <FileView tab={fileTab()!} document={open} />}
       </Match>
+      <Match when={terminal()} keyed>
+        {key => <TerminalPane tab={props.tab as TerminalTab} tabKey={key} />}
+      </Match>
     </Switch>
+  );
+}
+
+function TerminalPane(props: { tab: TerminalTab; tabKey: string }) {
+  // Taken once: while another tab takes its place, the pane still acts on this one.
+  const tab = untrack(() => copyTab(props.tab) as TerminalTab);
+  const host = findHost(tab.hostId)!;
+  const restart = async () => {
+    await startTerminal(host, tabInfo(tab).cwd || "~", tab);
+    closeTab(tab);
+  };
+  return (
+    <TerminalView
+      host={host}
+      terminalId={tab.terminalId}
+      focused={focusedTab() !== undefined && tabKey(focusedTab()!) === props.tabKey}
+      onRestart={restart}
+      onClose={() => closeTab(tab)}
+    />
   );
 }

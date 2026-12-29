@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // Client is the daemon's side of the link.
@@ -33,11 +34,19 @@ type Process struct {
 	out    *queue[[]byte]
 	unread [][]byte
 	stderr string
+	exit   *Exit
+	// asking is held while a question waits for its answer in foreground.
+	asking     sync.Mutex
+	foreground chan int
 
 	// State is what an earlier daemon saved, nil for a new process. It covers the
 	// output before Offset, where reading starts.
 	State  []byte
 	Offset int64
+	// PTY: it runs in a terminal.
+	PTY bool
+	// End is where the output of this daemon's time starts.
+	End int64
 }
 
 // Info is what a daemon says about itself.
@@ -84,7 +93,7 @@ func connect(conn io.ReadWriteCloser) (*Client, error) {
 			return nil, fmt.Errorf("connect to the supervisor: %w", err)
 		}
 		p := c.process(m.ID)
-		p.State, p.Offset = m.body, m.Offset
+		p.State, p.Offset, p.PTY, p.End = m.body, m.Offset, m.PTY, m.End
 		c.held = append(c.held, p)
 	}
 	go c.read()
@@ -92,7 +101,7 @@ func connect(conn io.ReadWriteCloser) (*Client, error) {
 }
 
 func (c *Client) process(id string) *Process {
-	p := &Process{client: c, id: id, out: newQueue[[]byte]()}
+	p := &Process{client: c, id: id, out: newQueue[[]byte](), foreground: make(chan int, 1)}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -123,8 +132,13 @@ func (c *Client) read() {
 		case opData:
 			p.out.put(m.body)
 		case opExit:
-			p.stderr = string(m.body)
+			p.stderr, p.exit = string(m.body), m.Exit
 			p.out.close()
+		case opForeground:
+			select {
+			case p.foreground <- m.Group:
+			default:
+			}
 		}
 	}
 	c.mu.Lock()
@@ -156,6 +170,7 @@ func (c *Client) Held() []*Process { return slices.Clone(c.held) }
 // Start starts a process. When that fails, its output ends and Stderr says why.
 func (c *Client) Start(spec Spec) *Process {
 	p := c.process(rand.Text())
+	p.PTY = spec.PTY != nil
 	c.link.out.put(message{Op: opStart, ID: p.id, Spec: &spec})
 	return p
 }
@@ -200,3 +215,32 @@ func (p *Process) Save(offset int64, state []byte) {
 
 // Stderr is the end of what the process wrote there, once its output has ended.
 func (p *Process) Stderr() string { return p.stderr }
+
+// Exit is how the process ended, once its output has. It is nil when the output
+// ended because the supervisor is gone or the client closed.
+func (p *Process) Exit() *Exit { return p.exit }
+
+// Resize changes the size of its terminal.
+func (p *Process) Resize(size Size) {
+	p.client.link.out.put(message{Op: opResize, ID: p.id, Size: &size})
+}
+
+// Foreground is the process group in the foreground of its terminal, 0 when that
+// is its own or it does not answer.
+func (p *Process) Foreground() int {
+	p.asking.Lock()
+	defer p.asking.Unlock()
+	select {
+	case <-p.foreground:
+		// Came too late for the last question.
+	default:
+	}
+	p.client.link.out.put(message{Op: opForeground, ID: p.id})
+	select {
+	case group := <-p.foreground:
+		return group
+	case <-p.client.done:
+	case <-time.After(grace):
+	}
+	return 0
+}

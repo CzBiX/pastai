@@ -5,8 +5,8 @@
 // ServerFrame of the same id and pushes ServerFrames with an event name. The
 // first client frame must be "auth" or "pair".
 //
-// Binary frames carry attachment bytes: one kind byte, a big-endian uint32
-// transfer id, then the data (see BinaryUpload and BinaryDownload).
+// Binary frames carry attachments and terminals: one kind byte, a big-endian
+// uint32 transfer id, then the data (see the Binary constants).
 package protocol
 
 import "encoding/json"
@@ -1207,4 +1207,80 @@ type GitDiff struct {
 	Nested bool `json:"nested,omitempty"`
 	// DefaultBranch is what the file is compared with; empty when that is the head.
 	DefaultBranch string `json:"defaultBranch,omitempty"`
+}
+
+// Terminals. Their output and input travel in binary frames whose id is that of
+// the terminal.attach request.
+
+const (
+	// BinaryTerminalOutput is output to show.
+	BinaryTerminalOutput = 3
+	// BinaryTerminalReset comes before the output of a new attachment, and of one
+	// that fell behind what the daemon keeps: the output starts over. The data is a
+	// big-endian uint32: how many bytes of it hold only queries that were answered
+	// before.
+	BinaryTerminalReset = 4
+	// BinaryTerminalInput is what the user typed.
+	BinaryTerminalInput = 5
+	// BinaryTerminalAnswer is what the client's terminal answers to a query of the
+	// program. The daemon passes on those of one client.
+	BinaryTerminalAnswer = 6
+	// BinaryTerminalAck says how many more bytes of output were shown, as a
+	// big-endian uint32. Without it the daemon stops after TerminalWindow bytes.
+	BinaryTerminalAck = 7
+	TerminalWindow    = 256 * 1024
+)
+
+type Terminal struct {
+	ID string `json:"id"`
+	// Cwd is the directory it was opened in.
+	Cwd       string `json:"cwd"`
+	Title     string `json:"title"`
+	CreatedAt int64  `json:"createdAt"`
+	// Cols and Rows are what the client that used it last can show. All others show
+	// this size too.
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
+	// Exit is set once the program ended.
+	Exit *TerminalExit `json:"exit,omitempty"`
+}
+
+type TerminalExit struct {
+	// Code is -1 when a signal ended the program, or it did not start.
+	Code   int    `json:"code"`
+	Signal string `json:"signal,omitempty"`
+	// Error says why it did not start.
+	Error string `json:"error,omitempty"`
+}
+
+// TerminalList answers terminals.watch, and is the data of the terminals event.
+type TerminalList struct {
+	Terminals []Terminal `json:"terminals"`
+}
+
+type TerminalCreateParams struct {
+	Cwd  string `json:"cwd"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+}
+
+type TerminalParams struct {
+	TerminalID string `json:"terminalId"`
+}
+
+type TerminalResizeParams struct {
+	TerminalID string `json:"terminalId"`
+	Cols       int    `json:"cols"`
+	Rows       int    `json:"rows"`
+}
+
+type TerminalCloseParams struct {
+	TerminalID string `json:"terminalId"`
+	// Force also ends a program that runs in the foreground of the shell.
+	Force bool `json:"force,omitempty"`
+}
+
+type TerminalCloseResult struct {
+	// Running names the program that kept the terminal from being closed.
+	Running string `json:"running,omitempty"`
 }

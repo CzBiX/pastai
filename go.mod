@@ -6,6 +6,7 @@ require (
 	github.com/can1357/oh-my-pi/sdk/go/omp-rpc v0.0.0-20261227225511-30ed3f8ed5e0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/coder/websocket v1.8.17
+	github.com/creack/pty v1.1.24
 	golang.org/x/sys v0.49.0
 	modernc.org/sqlite v1.64.0
 )

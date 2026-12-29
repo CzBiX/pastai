@@ -5,7 +5,7 @@ import { copyTab, type Pane, type Tab, tabKey } from "../state/layout";
 import { IconButton } from "../ui/button";
 import { Menu, type MenuItem, openContextMenu } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
-import type { NewSession } from "./new-session";
+import type { NewSession, NewTerminal } from "./new-session";
 import { keepActions, tabActions } from "./session-actions";
 import { TabIcon, UnsavedMark } from "./tab-icon";
 import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
@@ -15,6 +15,7 @@ interface TabBarProps {
   pane: Pane;
   index: number;
   newSession: NewSession;
+  newTerminal: NewTerminal;
   /** Before the tabs, e.g. the button that brings the sidebar back. */
   leading?: JSX.Element;
   /** At the end of the bar, e.g. the button of the files. */
@@ -220,6 +221,12 @@ export function TabBar(props: TabBarProps) {
             onClick={() => void props.newSession.start()}
           />
         </Show>
+        <IconButton
+          icon="icon-[carbon--terminal]"
+          label={props.newTerminal.label()}
+          disabled={props.newTerminal.starting()}
+          onClick={() => void props.newTerminal.start()}
+        />
       </div>
       <div class="ml-auto flex items-center px-1">
         <Show when={activeTab()}>

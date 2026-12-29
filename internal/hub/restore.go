@@ -131,6 +131,9 @@ func (p *proc) load(state saved) {
 func (h *Hub) restore() {
 	var group sync.WaitGroup
 	for _, process := range h.cfg.Processes.Held() {
+		if process.PTY {
+			continue
+		}
 		group.Go(func() {
 			if err := h.resume(process); err != nil {
 				h.cfg.Log.Error("take over an omp process, it is stopped", "err", err)

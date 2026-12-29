@@ -20,16 +20,18 @@ import (
 	"pastai/internal/hub"
 	"pastai/internal/protocol"
 	"pastai/internal/store"
+	"pastai/internal/terminal"
 )
 
 type Config struct {
-	Hub     *hub.Hub
-	Files   *files.Files
-	Git     *git.Git
-	Store   *store.Store
-	Web     fs.FS
-	Version string
-	Log     *slog.Logger
+	Hub       *hub.Hub
+	Files     *files.Files
+	Git       *git.Git
+	Terminals *terminal.Manager
+	Store     *store.Store
+	Web       fs.FS
+	Version   string
+	Log       *slog.Logger
 }
 
 type Server struct {

@@ -116,6 +116,7 @@ func showStatus(ctx context.Context, dir string, asJSON bool) error {
 	}
 	fmt.Printf("  supervisor    %s, pid %d, up %s\n", status.Version, status.PID, time.Since(status.StartedAt).Round(time.Second))
 	fmt.Printf("  omp processes %d\n", status.Processes)
+	fmt.Printf("  terminals     %d\n", status.Terminals)
 	return nil
 }
 

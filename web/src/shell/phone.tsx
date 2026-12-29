@@ -7,7 +7,7 @@ import { Button, IconButton } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Sheet, SideDrawer } from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
-import { createNewSession } from "./new-session";
+import { createNewSession, createNewTerminal } from "./new-session";
 import { PaneContent } from "./pane-content";
 import { keepActions, tabActions } from "./session-actions";
 import { Sidebar } from "./sidebar";
@@ -21,6 +21,7 @@ export function Phone(props: { host: Host }) {
   const [tabsOpen, setTabsOpen] = createSignal(false);
   const tabs = () => layout.panes.flatMap(pane => pane.tabs);
   const newSession = createNewSession(() => props.host, focusedTab);
+  const newTerminal = createNewTerminal(() => props.host, focusedTab);
   return (
     <>
       <header class="flex h-12 shrink-0 items-center border-b border-line bg-sidebar px-1">
@@ -135,6 +136,19 @@ export function Phone(props: { host: Host }) {
             <Spinner />
           </Show>
           <span class="min-w-0 truncate">{newSession.label()}</span>
+        </Button>
+        <Button
+          class="mt-2 h-11 w-full"
+          disabled={newTerminal.starting()}
+          onClick={() => void newTerminal.start().then(() => setTabsOpen(false))}
+        >
+          <Show
+            when={newTerminal.starting()}
+            fallback={<span class="icon-[carbon--terminal] size-4" aria-hidden="true" />}
+          >
+            <Spinner />
+          </Show>
+          <span class="min-w-0 truncate">{newTerminal.label()}</span>
         </Button>
       </Sheet>
     </>

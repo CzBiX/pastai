@@ -1,8 +1,13 @@
 import { expect, test } from "vitest";
-import { fileTab, sessionTab } from "./layout";
+import { fileTab, sessionTab, terminalTab } from "./layout";
 import { addsEntry, parsePath, tabPath, type View } from "./route";
 
 const tab = (sessionId: string) => sessionTab("h", sessionId);
+
+test("an address names its terminal", () => {
+  expect(tabPath(terminalTab("h", "a", "/dir"))).toBe("/h/h/terminal/a");
+  expect(parsePath("/h/h/terminal/a")).toEqual(terminalTab("h", "a"));
+});
 
 test("an address names its session", () => {
   expect(tabPath(tab("a"))).toBe("/h/h/session/a");
@@ -31,7 +36,15 @@ test("an address names a file with its directory", () => {
 
 test("other addresses name none", () => {
   expect(tabPath(undefined)).toBe("/");
-  for (const path of ["/", "/h/h", "/h/h/session/", "/h/h/session/a/b", "/x/h/h/session/a", "/h/h/session/%E0%A4%A"])
+  for (const path of [
+    "/",
+    "/h/h",
+    "/h/h/session/",
+    "/h/h/session/a/b",
+    "/x/h/h/session/a",
+    "/h/h/other/a",
+    "/h/h/session/%E0%A4%A",
+  ])
     expect(parsePath(path)).toBeUndefined();
 });
 

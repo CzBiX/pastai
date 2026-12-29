@@ -15,13 +15,14 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Git changes of the working tree, uncommitted or since the default branch, as diffs
 - Select code in a file or diff and add it to the message of a session
 - Browser notifications when a session in an open tab finishes a turn or needs input while pastai is open in the background (turn on in Settings)
+- Terminals in the browser, on phones with a bar of helper keys; the programs in them go on when you disconnect
 - Automatic recovery after a disconnect, without losing messages
-- Running sessions go on while the daemon restarts, for example into a new version
+- Running sessions and terminals go on while the daemon restarts, for example into a new version
 - Desktop and phone layouts, installable as a PWA
-- Every session and file has its own address, with browser back and forward between them
+- Every session, file and terminal has its own address, with browser back and forward between them
 - Per-device pairing, revocable at any time
 
-Terminal, Web Push and multi-host support are not implemented yet; see [docs/plan.md](docs/plan.md) (in Chinese).
+Web Push and multi-host support are not implemented yet; see [docs/plan.md](docs/plan.md) (in Chinese).
 
 ## Usage
 
@@ -37,11 +38,11 @@ bin/pastai pair         # show the pairing link; --new replaces it
 |---|---|
 | `pastai [serve] [options]` | Run in the foreground, for example under launchd or systemd |
 | `pastai daemon start [options]` | Run in the background; logs go to `daemon.log` in the data directory |
-| `pastai daemon restart` | Restart the daemon with the same options, running the binary now installed at its path. Sessions keep running |
-| `pastai daemon stop` | Stop the daemon **and all sessions** |
-| `pastai daemon status [--json]` | Show address, versions, process ids and the number of omp processes; fails when not running |
+| `pastai daemon restart` | Restart the daemon with the same options, running the binary now installed at its path. Sessions and terminals keep running |
+| `pastai daemon stop` | Stop the daemon **and all sessions and terminals** |
+| `pastai daemon status [--json]` | Show address, versions, process ids and the number of omp processes and terminals; fails when not running |
 
-A small supervisor process owns the omp processes and restarts the daemon when it crashes. To upgrade, replace the binary and run `pastai daemon restart`; the supervisor itself and omp processes that are already running stay at their old version until `daemon stop` and `daemon start`.
+A small supervisor process owns the omp processes and terminals and restarts the daemon when it crashes. To upgrade, replace the binary and run `pastai daemon restart`; the supervisor itself and omp processes that are already running stay at their old version until `daemon stop` and `daemon start`. When the new daemon says that the running supervisor is of another version, those two commands are needed; they end running sessions and terminals.
 
 Run `bin/pastai pair` while the daemon is running and open the link it prints. Every device must be paired, including the local machine.
 

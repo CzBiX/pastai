@@ -5,25 +5,27 @@
 pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon runs omp sessions; a SolidJS 2 PWA drives them from desktop and phone browsers. It ships as one binary with the web app embedded.
 
 - omp only, no multi-agent abstraction. Feature behavior, names and defaults follow omp; UI follows paseo.
-- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Phase 1, the files and git changes of phase 2 and the subagents of phase 4 are built. Terminal, worktrees, "open in TUI", Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
+- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Phase 1, the terminals, files and git changes of phase 2 and the subagents of phase 4 are built. Worktrees, "open in TUI", Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
 
 ## Architecture & Data Flow
 
 ```
-browser ── WebSocket /ws ── server ── hub ── supervisor ── omp --mode rpc-ui (one process per active session)
-                              │        ├──── omp session JSONL (read-only: list, history)
-                              ├────────┴──── store (SQLite)
-                              └──── files, git (files on disk, git processes)
+browser ── WebSocket /ws ── server ─┬─ hub ─────── supervisor ── omp --mode rpc-ui (one process per active session)
+                              │     │   └──── omp session JSONL (read-only: list, history)
+                              │     ├─ terminal ── supervisor ── shell in a PTY (one process per terminal)
+                              │     └─ files, git (files on disk, git processes)
+                              └──── store (SQLite; also used by hub)
 ```
 
-Go dependencies: `cmd/*` → `server` → `hub` → `omp`, `store`, `supervisor` → `protocol`, and `server` → `files` → `git` → `protocol`. Never import upward.
+Go dependencies: `cmd/*` → `server` → `hub`, `terminal` → `omp`, `store`, `supervisor` → `protocol`, and `server` → `files` → `git` → `protocol`. Never import upward.
 
-`pastai serve` is the supervisor. It owns the omp processes and runs the daemon (server and hub) as a child, which it can replace while omp goes on.
+`pastai serve` is the supervisor. It owns the omp processes and the terminals, and runs the daemon (server and hub) as a child, which it can replace while they go on.
 
 - **Request**: `Host.request` / `Session.call` (web) → `ClientFrame` → `conn.serve` (`internal/server/methods.go`) → `Hub`/`Session` method → `ServerFrame` with the same id. Requests of one client run concurrently, and keep running after it disconnects (`context.WithoutCancel`).
 - **Event**: omp frame → `proc.handle` → mutate `hub.Session` → `Session.publish` → `ServerFrame{event}` → `applyEvent` (`web/src/state/session-data.ts`) → store → components.
 - **Resync**: each session has a cursor `{epoch, seq}` and an in-memory event ring. A client that reconnects gets the missed events, or a full snapshot. A sequence gap in the browser triggers a new `subscribe`.
-- **Binary frames** carry image bytes only: kind byte, big-endian uint32 id, data.
+- **Terminal**: output → `terminal.Terminal` ring → each connection pulls at its own position (`conn.output`), as far as the browser acknowledged what it got. One that fell behind the ring starts over with a reset. Input goes from the read loop straight to the supervisor.
+- **Binary frames** carry images, and output and input of terminals: kind byte, big-endian uint32 id, data.
 
 Invariants:
 
@@ -31,6 +33,9 @@ Invariants:
 - The session id is omp's own. When omp changes id (fork, branch, takeover), the process follows the new session and the old one publishes `moved`.
 - A daemon restart or crash must not interrupt omp. State of a session that omp cannot be asked for (streamed message, running tools, open requests) belongs in `saved` (`internal/hub/restore.go`), or it is lost on a restart. When such state changes outside of a frame, call `client.mark()`.
 - The supervisor outlives upgrades of the daemon: keep it small and unaware of the omp protocol, and raise `linkVersion` when old and new cannot work together.
+- What the supervisor keeps of a terminal starts at the start of the ring, together with the terminal modes set before it (`internal/terminal/tracker.go`). Its limit for unsaved output must stay above the size of the ring, or the program blocks for good.
+- Queries of a program in replayed output were answered before: the browser must not answer them again. Nor may it answer one that is a few seconds old: another program would read the answer. Of several clients, only the one that chose the size answers.
+- `Hub.Close` closes the connection to the supervisor, so `terminal.Manager.Close` comes before it.
 - Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it, or when a new session is shown: its model and settings come from omp.
 - Bash commands are presented by omp's native addon through a helper process (`internal/omp/shellview.go`), which is not a session. It is an internal interface of omp: when it fails, the original command is shown.
 - pastai never changes a git repository. Run git only through `Git.run`: it keeps the user's configuration from changing the output, takes no locks and has a timeout. A new option of git that changes a format has to be pinned there or in `diffOptions`.
@@ -50,7 +55,8 @@ Invariants:
 | `internal/protocol` | Wire types; source of the TypeScript types |
 | `internal/server` | HTTP, WebSocket, auth, uploads, method dispatch |
 | `internal/hub` | omp processes, live session state, session list |
-| `internal/supervisor` | Keeps omp processes across daemon restarts; restarts the daemon |
+| `internal/terminal` | Terminals: scrollback, viewers, state across daemon restarts |
+| `internal/supervisor` | Keeps omp processes and terminals across daemon restarts; restarts the daemon |
 | `internal/omp` | Reads omp files, directories, shell environment |
 | `internal/files` | Lists, finds, reads and writes files |
 | `internal/git` | Status and diffs, from git processes |
@@ -61,6 +67,7 @@ Invariants:
 | `web/src/shell` | Page frame: sidebar, tabs, panes, phone layout, pairing |
 | `web/src/session` | `transcript/`, `composer/`, `request/` (approvals, forms, plans), `work/` (subagents, background tasks, services) |
 | `web/src/files` | Files and changes panel, file tabs: editor, diff, sending code to a session |
+| `web/src/terminal` | xterm.js (`xterm.ts`), its tab and the phone's key bar |
 | `web/src/ui` | Shared primitives: `Button`, `Menu`, `Sheet`, `Toasts` |
 
 ## Development Commands
@@ -138,11 +145,13 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 **Web state and UI**
 
 - `state/app.ts` holds module-level `hosts` and `layout`; `Host` owns the connection and session list; `Session` owns transcript, draft and sending. Keep `session-data.ts` and `layout.ts` free of I/O so they stay testable.
+- Close tabs with `closeTab` of `state/app.ts` only: it ends the terminal of a tab, and asks (`shell/close-form.tsx`) before unsaved text or a running program is lost.
 - `Shell` drives only `hosts()[0]`, but keep `hostId` in tabs and storage keys.
 - Wrap user actions in `attempt(promise)` to turn failures into toasts. `RequestError.code === "disconnected"` means the outcome is **unknown**: never resend automatically.
 - A new kind of tab: a member of `Tab` in `state/layout.ts` with its case in `tabKey` and `isSound`, then a case in `losesInput`/`release` (`state/app.ts`), `tabPath`/`parsePath` (`state/route.ts`), `tabInfo`, `tabActions` and `PaneContent`.
 - Data that agents change loads through `createRefresh` (`files/refresh.ts`), which follows `Host.changes`, the visibility of the page and a slow poll.
-- CodeMirror is only imported by `files/editor.ts`, which is loaded with `import()`. Chunks of such packages go to `assets/lazy/`, which the service worker does not precache (`vite.config.ts`).
+- CodeMirror is only imported by `files/editor.ts`, and xterm.js by `terminal/xterm.ts`; both are loaded with `import()`. Chunks of such packages go to `assets/lazy/`, which the service worker does not precache (`vite.config.ts`).
+- Shortcuts check `hasModifier` (`files/keys.ts`), which leaves Ctrl to a focused terminal.
 - Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Icons are classes: `icon-[carbon--close]`.
 - Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
 - Never insert model output as HTML. Markdown goes through `lib/markdown.ts` (DOMPurify allowlist, no remote images); `ask` forms are parsed to data by `lib/form.ts`, whose semantics must match omp's parser.
@@ -151,7 +160,7 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 ## Important Files
 
 - `cmd/pastai/main.go`: startup, flags, pairing socket (`pastai.sock`); `daemon.go`: `serve` and `daemon` commands
-- `internal/supervisor/supervisor.go`: daemon restarts, control socket (`supervisor.sock`) and single-instance lock; `keeper.go`: omp processes and their unsaved output
+- `internal/supervisor/supervisor.go`: daemon restarts, control socket (`supervisor.sock`) and single-instance lock; `keeper.go`: omp processes and terminals, and their unsaved output
 - `internal/protocol/protocol.go`: the whole wire protocol
 - `internal/server/methods.go`: every RPC method; `conn.go`: handshake, send queues, uploads
 - `internal/hub/session.go`: session state and commands; `proc.go`: omp process and frames; `client.go`: RPC connection that survives restarts; `restore.go`: saved state; `agents.go`, `jobs.go`, `services.go`: subagents, background jobs and named services; `hub.go`: list and lifecycle

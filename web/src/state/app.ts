@@ -14,9 +14,11 @@ import {
   sessionTab,
   type Tab,
   tabKey,
+  type TerminalTab,
 } from "./layout";
 import { notify } from "./notifications";
 import { tabPath } from "./route";
+import { attempt } from "./toast";
 import { isMobile } from "./ui";
 
 const HOSTS = "pastai.hosts";
@@ -87,6 +89,8 @@ function losesInput(tab: Tab): boolean {
       return findHost(tab.hostId)?.losesInput(tab.sessionId) ?? false;
     case "file":
       return tabDocument(tab)?.state.unsaved ?? false;
+    case "terminal":
+      return false;
   }
 }
 
@@ -98,12 +102,18 @@ function release(tab: Tab): void {
       return host?.release(tab.sessionId);
     case "file":
       return host?.closeDocument(filePath(tab));
+    case "terminal":
+      // Its view detaches from it.
+      return;
   }
 }
 
-/** Shows a tab. When it is not open yet it gets a preview, which the next one replaces unless it is kept. */
+/**
+ * Shows a tab. When it is not open yet it gets a preview, which the next one replaces unless it is kept.
+ * A terminal is no preview: closing its tab ends it.
+ */
 export function showTab(tab: Tab, after?: Tab): void {
-  openInPlace(draft => tabs.openTab(draft, tab, { after, preview: true, mustKeep: losesInput }));
+  openInPlace(draft => tabs.openTab(draft, tab, { after, preview: tab.kind !== "terminal", mustKeep: losesInput }));
 }
 
 /** Opens a tab, and lets go of the preview it replaced. */
@@ -148,22 +158,52 @@ export function openSessionBeside(hostId: string, sessionId: string, companion: 
 
 export const keepTab = (tab: Tab): void => changeLayout(draft => tabs.keepTab(draft, tab));
 
-/** Tabs to close whose text is not saved: the user is asked, one after the other. */
-const [closingTabs, setClosingTabs] = createSignal<FileTab[]>([]);
+/** Whether a tab shows a terminal that was closed and has no tab any more: there is nothing to go back to. */
+export const isEnded = (tab: Tab): boolean =>
+  tab.kind === "terminal" && !findTab(layout, tab) && (findHost(tab.hostId)?.terminals.isGone(tab.terminalId) ?? false);
+
+/** A tab to close, and what the user has to be asked about it. */
+export type ClosingTab =
+  /** Its text is not saved. */
+  | { tab: FileTab; program?: undefined }
+  /** A program runs in it. */
+  | { tab: TerminalTab; program: string };
+
+/** The user is asked about one after the other. */
+const [closingTabs, setClosingTabs] = createSignal<ClosingTab[]>([]);
 export { closingTabs };
 
-export function closeTab(tab: Tab): void {
-  if (tab.kind === "file" && losesInput(tab)) {
-    const copy = tabs.copyTab(tab) as FileTab;
-    setClosingTabs(list => (list.some(other => tabKey(other) === tabKey(copy)) ? list : [...list, copy]));
-  } else dropTab(tab);
-}
+const ask = (closing: ClosingTab): void =>
+  void setClosingTabs(list =>
+    list.some(other => tabKey(other.tab) === tabKey(closing.tab)) ? list : [...list, closing],
+  );
 
 export const cancelClosing = (tab: Tab): void =>
-  void setClosingTabs(list => list.filter(other => tabKey(other) !== tabKey(tab)));
+  void setClosingTabs(list => list.filter(other => tabKey(other.tab) !== tabKey(tab)));
 
-/** Closes a tab with what is not saved. */
-export function dropTab(tab: Tab): void {
+/** Closes a tab, after a question if something would be lost. A terminal ends with its tab, and needs none for that. */
+export function closeTab(tab: Tab): void {
+  const copy = tabs.copyTab(tab);
+  if (copy.kind === "file" && losesInput(copy)) ask({ tab: copy });
+  else if (copy.kind === "terminal") void attempt(endTerminal(copy, false));
+  else dropTab(copy);
+}
+
+/** Closes a tab with what would be lost. */
+export function discardTab(tab: Tab): void {
+  cancelClosing(tab);
+  if (tab.kind === "terminal") void attempt(endTerminal(tabs.copyTab(tab) as TerminalTab, true));
+  else dropTab(tab);
+}
+
+async function endTerminal(tab: TerminalTab, force: boolean): Promise<void> {
+  const terminals = findHost(tab.hostId)?.terminals;
+  const program = terminals && !terminals.isGone(tab.terminalId) && (await terminals.close(tab.terminalId, force));
+  if (program) ask({ tab, program });
+  else dropTab(tab);
+}
+
+function dropTab(tab: Tab): void {
   cancelClosing(tab);
   if (wasReplaced(tab)) replaced = undefined;
   changeLayout(draft => tabs.closeTab(draft, tab));

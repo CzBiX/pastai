@@ -1,5 +1,5 @@
-// Package supervisor keeps omp processes running while the daemon that drives
-// them restarts. The supervisor starts the processes and the daemon, and passes
+// Package supervisor keeps omp processes and terminals running while the daemon
+// that drives them restarts. The supervisor starts the processes and the daemon, and passes
 // bytes between them over a link.
 //
 // A supervisor goes on running when the daemon is replaced by a newer version, so
@@ -16,7 +16,7 @@ import (
 )
 
 // linkVersion changes when a daemon could not work with an older supervisor.
-const linkVersion = 1
+const linkVersion = 2
 
 // Operations of the link. The body of a message is raw bytes.
 const (
@@ -27,12 +27,16 @@ const (
 	opData  = "data"
 	// opExit says that a process is gone; the body is the end of its stderr.
 	opExit = "exit"
+	// opForeground asks which job of a terminal is in the foreground, and answers.
+	opForeground = "foreground"
 
 	// To the supervisor.
 	opStart = "start"
 	opWrite = "write"
 	opStop  = "stop"
 	opSave  = "save"
+	// opResize changes the size of a terminal.
+	opResize = "resize"
 	// opReady says that the daemon serves clients; the body is an Info.
 	opReady = "ready"
 )
@@ -47,6 +51,14 @@ type message struct {
 	// Held is how many opHeld messages follow.
 	Held int   `json:"held,omitempty"`
 	Spec *Spec `json:"spec,omitempty"`
+	// PTY: the held process runs in a terminal. End is the position after all its
+	// output so far.
+	PTY  bool  `json:"pty,omitempty"`
+	End  int64 `json:"end,omitempty"`
+	Size *Size `json:"size,omitempty"`
+	Exit *Exit `json:"exit,omitempty"`
+	// Group is a process group, 0 for that of the process itself.
+	Group int `json:"group,omitempty"`
 
 	body []byte
 }
@@ -57,6 +69,21 @@ type Spec struct {
 	Args []string `json:"args"`
 	Dir  string   `json:"dir"`
 	Env  []string `json:"env"`
+	// PTY runs it in a terminal of this size, which stands for all its files.
+	PTY *Size `json:"pty,omitempty"`
+}
+
+// Size is that of a terminal, in characters.
+type Size struct {
+	Cols uint16 `json:"cols"`
+	Rows uint16 `json:"rows"`
+}
+
+// Exit is how a process ended.
+type Exit struct {
+	// Code is -1 when it did not start or a signal ended it.
+	Code   int    `json:"code"`
+	Signal string `json:"signal,omitempty"`
 }
 
 // link carries messages both ways. Sending never blocks.

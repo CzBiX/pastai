@@ -30,6 +30,7 @@ import (
 	"pastai/internal/server"
 	"pastai/internal/store"
 	"pastai/internal/supervisor"
+	"pastai/internal/terminal"
 )
 
 // host is a daemon with its own data and omp agent directory.
@@ -43,6 +44,7 @@ type host struct {
 	keeper    *supervisor.Keeper
 	processes *supervisor.Client
 	hub       *hub.Hub
+	terminals *terminal.Manager
 	api       *server.Server
 	web       *httptest.Server
 	db        *store.Store
@@ -95,7 +97,11 @@ func (h *host) start() {
 	// Without git, files work and changes do not.
 	gitPath, _ := omp.LookPath(env, "git")
 	repositories := git.New(git.Config{Path: gitPath, Env: env})
-	h.api = server.New(server.Config{Hub: h.hub, Files: files.New(files.Config{Git: repositories}), Git: repositories, Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log})
+	h.terminals = terminal.New(terminal.Config{Env: append(env, "SHELL=/bin/sh", "HOME="+h.data, "PS1=$ ", "BASH_SILENCE_DEPRECATION_WARNING=1"), Processes: processes, Log: log})
+	h.api = server.New(server.Config{
+		Hub: h.hub, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: h.terminals,
+		Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log,
+	})
 	h.web = httptest.NewServer(h.api.Handler())
 }
 
@@ -113,6 +119,7 @@ func (h *host) stopDaemon() {
 		return
 	}
 	h.api.Close()
+	h.terminals.Close()
 	h.hub.Close()
 	h.web.Close()
 	h.db.Close()
@@ -120,11 +127,15 @@ func (h *host) stopDaemon() {
 }
 
 type client struct {
-	t          *testing.T
-	ws         *websocket.Conn
-	nextID     int64
-	events     []protocol.SessionEvent
-	binary     []byte
+	t         *testing.T
+	ws        *websocket.Conn
+	nextID    int64
+	events    []protocol.SessionEvent
+	binary    []byte
+	shown     map[uint32]*shown
+	terminals []protocol.Terminal
+	// busy: it does not acknowledge the output of terminals.
+	busy       bool
 	credential string
 	deviceID   string
 }
@@ -145,7 +156,7 @@ func (h *host) dial() *client {
 	}
 	ws.SetReadLimit(-1)
 	h.t.Cleanup(func() { ws.CloseNow() })
-	return &client{t: h.t, ws: ws}
+	return &client{t: h.t, ws: ws, shown: map[uint32]*shown{}}
 }
 
 func (h *host) pair() *client {
@@ -173,7 +184,11 @@ func (c *client) read() (answer, error) {
 		return answer{}, err
 	}
 	if kind == websocket.MessageBinary {
-		c.binary = append(c.binary, data[5:]...)
+		if data[0] == protocol.BinaryDownload {
+			c.binary = append(c.binary, data[5:]...)
+		} else {
+			c.show(data)
+		}
 		return answer{}, nil
 	}
 	var a answer
@@ -186,6 +201,9 @@ func (c *client) read() (answer, error) {
 			c.t.Fatal(err)
 		}
 		c.events = append(c.events, ev)
+	}
+	if a.Event == "terminals" {
+		c.listed(a.Data)
 	}
 	return a, nil
 }
@@ -323,8 +341,9 @@ func ptr[T any](v T) *T { return &v }
 func TestSessionAddressServesPage(t *testing.T) {
 	handler := server.New(server.Config{Web: fstest.MapFS{"index.html": {Data: []byte("app")}}}).Handler()
 	for path, want := range map[string]int{
-		"/": http.StatusOK, "/h/host/session/id": http.StatusOK, "/h/host/file?cwd=/a&path=b.go": http.StatusOK,
-		"/assets/gone.js": http.StatusNotFound, "/other": http.StatusNotFound,
+		"/": http.StatusOK, "/h/host/session/id": http.StatusOK, "/h/host/terminal/id": http.StatusOK,
+		"/h/host/file?cwd=/a&path=b.go": http.StatusOK,
+		"/assets/gone.js":               http.StatusNotFound, "/other": http.StatusNotFound,
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))

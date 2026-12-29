@@ -42,7 +42,8 @@ type Config struct {
 	Omp string
 	// Env is the environment of omp processes.
 	Env []string
-	// Processes runs the omp processes. The hub closes it.
+	// Processes runs the omp processes. The hub closes it, so whatever else uses it
+	// has to close before the hub.
 	Processes *supervisor.Client
 	Dirs      omp.Dirs
 	Store     *store.Store

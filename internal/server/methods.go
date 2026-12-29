@@ -321,6 +321,29 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return nil, s.SwitchBranch(ctx, p.ItemID)
 		})
+	case "terminals.watch":
+		c.server.cfg.Terminals.Watch(c, func(list protocol.TerminalList) { c.reply(frame.ID, list) })
+	case "terminal.create":
+		handle(c, frame, func(p protocol.TerminalCreateParams) (any, error) { return c.createTerminal(p) })
+	case "terminal.attach":
+		if p, ok := decode[protocol.TerminalParams](c, frame); ok {
+			c.attach(frame.ID, p.TerminalID)
+		}
+	case "terminal.detach":
+		handle(c, frame, func(p protocol.TerminalParams) (any, error) {
+			c.detach(p.TerminalID)
+			return nil, nil
+		})
+	case "terminal.resize":
+		handle(c, frame, func(p protocol.TerminalResizeParams) (any, error) { return nil, c.resize(p) })
+	case "terminal.close":
+		handle(c, frame, func(p protocol.TerminalCloseParams) (any, error) {
+			t, err := c.server.cfg.Terminals.Get(p.TerminalID)
+			if err != nil {
+				return nil, err
+			}
+			return protocol.TerminalCloseResult{Running: t.Close(p.Force)}, nil
+		})
 	case "upload.begin":
 		handle(c, frame, func(p protocol.UploadParams) (any, error) { return c.beginUpload(p) })
 	case "upload.finish":

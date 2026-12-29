@@ -14,10 +14,12 @@ import {
   splitTab,
   type Tab,
   tabKey,
+  terminalTab,
 } from "./layout";
 
 const tab = (sessionId: string) => sessionTab("h", sessionId);
-const nameOf = (item: Tab) => (item.kind === "session" ? item.sessionId : item.path);
+const nameOf = (item: Tab) =>
+  item.kind === "session" ? item.sessionId : item.kind === "file" ? item.path : item.terminalId;
 const show = (layout: Layout) =>
   layout.panes
     .map((pane, index) => {
@@ -156,9 +158,25 @@ test("stored file tabs need a directory and a path", () => {
   expect(parseLayout(JSON.stringify(layout).replace(`"kind":"file"`, `"kind":"other"`))).toBeUndefined();
 });
 
+test("a terminal and a session with the same id are different tabs", () => {
+  const layout = open("a");
+  openTab(layout, terminalTab("h", "a", "/dir"));
+  expect(show(layout)).toBe("*a [a]");
+  closeTab(layout, terminalTab("h", "a"));
+  expect(layout.panes[0]!.tabs).toEqual([tab("a")]);
+});
+
 test("only a sound stored layout is used", () => {
   const layout = open("a");
   expect(parseLayout(JSON.stringify(layout))).toEqual(layout);
+  openTab(layout, terminalTab("h", "t", "/dir"));
+  expect(parseLayout(JSON.stringify(layout))).toEqual(layout);
+  for (const [from, to] of [
+    ["terminalId", "sessionId"],
+    ['"kind":"terminal"', '"kind":"other"'],
+  ] as const)
+    expect(parseLayout(JSON.stringify(layout).replace(from, to))).toBeUndefined();
+  closeTab(layout, terminalTab("h", "t"));
   // As stored before tabs had a kind.
   const old = JSON.stringify(layout).replace(`"kind":"session",`, "");
   expect(parseLayout(old)).toEqual(layout);

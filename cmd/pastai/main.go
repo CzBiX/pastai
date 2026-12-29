@@ -24,6 +24,7 @@ import (
 	"pastai/internal/server"
 	"pastai/internal/store"
 	"pastai/internal/supervisor"
+	"pastai/internal/terminal"
 	"pastai/web"
 )
 
@@ -32,8 +33,8 @@ var version = "dev"
 const usage = `Usage:
   pastai [serve] [options]         Run in the foreground
   pastai daemon start [options]    Run in the background
-  pastai daemon restart            Restart the daemon; omp sessions keep running
-  pastai daemon stop               Stop the daemon and all omp sessions
+  pastai daemon restart            Restart the daemon; omp sessions and terminals keep running
+  pastai daemon stop               Stop the daemon, all omp sessions and terminals
   pastai daemon status [--json]    Show whether the daemon runs, and where
   pastai pair [--new]              Show the current pairing links; --new replaces them
   pastai version
@@ -174,7 +175,11 @@ func serve(args []string) error {
 	// Without git, files work and changes do not.
 	gitPath, _ := omp.LookPath(environ, "git")
 	repositories := git.New(git.Config{Path: gitPath, Env: environ})
-	api := server.New(server.Config{Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Store: db, Web: web.FS(), Version: version, Log: log})
+	terminals := terminal.New(terminal.Config{Env: environ, Processes: processes, Log: log})
+	api := server.New(server.Config{
+		Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: terminals,
+		Store: db, Web: web.FS(), Version: version, Log: log,
+	})
 
 	meta := links{Public: strings.TrimRight(o.publicURL, "/"), Local: localURL(listener.Addr().(*net.TCPAddr))}
 	adminMux := http.NewServeMux()
@@ -199,6 +204,8 @@ func serve(args []string) error {
 	// A second signal kills at once.
 	stop()
 	api.Close()
+	// Before the hub, which closes the connection to the supervisor.
+	terminals.Close()
 	sessions.Close()
 	_ = webServer.Close()
 	_ = adminServer.Close()

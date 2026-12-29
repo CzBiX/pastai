@@ -6,7 +6,7 @@
 @custom-variant can-hover (@media (hover: hover));
 @custom-variant touch (@media (pointer: coarse));
 
-@theme {
+@theme static {
   --breakpoint-sm: 600px;
 
   --color-bg: light-dark(#ffffff, #181b1a);
@@ -41,6 +41,25 @@
 
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;
+
+  /* The colors programs in a terminal choose from; the others are those of the text above. */
+  --color-term-black: light-dark(#3f3f46, #3a3e3c);
+  --color-term-red: var(--color-danger);
+  --color-term-green: var(--color-accent-text);
+  --color-term-yellow: var(--color-warning);
+  --color-term-blue: var(--color-info);
+  --color-term-magenta: light-dark(#8f3fb5, #cf9bea);
+  --color-term-cyan: light-dark(#0f7285, #78c7d6);
+  --color-term-white: light-dark(#a1a1aa, #d4d7d5);
+  --color-term-bright-black: light-dark(#71717a, #828785);
+  --color-term-bright-red: var(--color-status-error);
+  --color-term-bright-green: var(--color-status-ready);
+  --color-term-bright-yellow: var(--color-status-input);
+  --color-term-bright-blue: var(--color-status-working);
+  --color-term-bright-magenta: light-dark(#a855cf, #e0b5f5);
+  --color-term-bright-cyan: light-dark(#1590a6, #97dcea);
+  --color-term-bright-white: light-dark(#d4d4d8, #ffffff);
+  --color-term-selection: light-dark(#20744a40, #7ccba04d);
 
   --text-xs: 12px;
   --text-xs--line-height: 16px;

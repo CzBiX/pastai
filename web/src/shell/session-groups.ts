@@ -34,6 +34,8 @@ export function groupSessions(
   workspaces: readonly Workspace[],
   sessions: readonly SessionSummary[],
   filter: SessionFilter,
+  /** More directories to show, because they have terminals. */
+  directories: readonly string[] = [],
 ): SessionGroups {
   const terms = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (text: string) => {
@@ -45,8 +47,9 @@ export function groupSessions(
   const working: SessionSummary[] = [];
   const groups = new Map<string, WorkspaceSessions>();
   for (const { path, added } of workspaces) groups.set(path, { path, added: added === true, sessions: [] });
-  /** Directories to show although their sessions are all listed above. */
-  const used = new Set<string>();
+  /** Directories to show without sessions of their own: those are all listed above, or there are only terminals. */
+  const used = new Set<string>(terms.length === 0 ? directories : []);
+  for (const path of used) if (!groups.has(path)) groups.set(path, { path, added: false, sessions: [] });
 
   for (const session of sessions) {
     if (session.archived && !filter.archived) continue;

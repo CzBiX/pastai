@@ -12,6 +12,7 @@ import type {
   ShellView,
   Snapshot,
   SubscribeResult,
+  TerminalList,
   Workspace,
 } from "../protocol.gen";
 import { AccountUsage } from "./account-usage";
@@ -28,6 +29,7 @@ import {
   type SessionData,
   turnEnded,
 } from "./session-data";
+import { Terminals } from "./terminals";
 import { showToast } from "./toast";
 
 /** A paired daemon as stored in this browser. */
@@ -54,6 +56,7 @@ export class Host {
   readonly usage = new AccountUsage(() => this.request("usage.limits"));
   /** Tells when an agent may have changed files. */
   readonly changes = new ChangeFeed();
+  readonly terminals = new Terminals((method, params) => this.request(method, params));
   readonly #setList: (change: (list: HostList) => void) => void;
   readonly #sessions = new Map<string, Session>();
   /** Files open here, by absolute path. */
@@ -165,6 +168,10 @@ export class Host {
         }),
       () => {},
     );
+    this.request<TerminalList>("terminals.watch").then(
+      list => this.terminals.replace(list),
+      () => {},
+    );
     for (const session of this.#sessions.values()) void session.subscribe();
   }
 
@@ -191,6 +198,8 @@ export class Host {
         }
         for (const id of change.removed ?? []) delete list.sessions[id];
       });
+    } else if (event === "terminals") {
+      this.terminals.replace(data as TerminalList);
     } else if (event === "session") {
       const change = data as SessionEvent;
       const session = this.#sessions.get(change.sessionId);

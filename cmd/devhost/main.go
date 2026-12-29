@@ -23,6 +23,7 @@ import (
 	"pastai/internal/server"
 	"pastai/internal/store"
 	"pastai/internal/supervisor"
+	"pastai/internal/terminal"
 	"pastai/web"
 )
 
@@ -89,7 +90,12 @@ func run(listen, root string, approve bool) error {
 	// Without git, files work and changes do not.
 	gitPath, _ := omp.LookPath(env, "git")
 	repositories := git.New(git.Config{Path: gitPath, Env: env})
-	api := server.New(server.Config{Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Store: db, Web: web.FS(), Version: "devhost", Log: logger})
+	terminals := terminal.New(terminal.Config{Env: env, Processes: processes, Log: logger})
+	defer terminals.Close()
+	api := server.New(server.Config{
+		Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: terminals,
+		Store: db, Web: web.FS(), Version: "devhost", Log: logger,
+	})
 	defer api.Close()
 	if err := sessions.AddWorkspace(project); err != nil {
 		return err

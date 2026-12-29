@@ -1,20 +1,27 @@
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Host } from "../state/host";
 import { attempt } from "../state/toast";
 import { IconButton } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
+import { terminalActions } from "./session-actions";
 import { sortSessions, type WorkspaceSessions } from "./session-groups";
 import { SessionList } from "./session-row";
 import { changeSidebar, sidebar, startSession } from "./sidebar-state";
+import { TerminalRow } from "./terminal-row";
 import { baseName, parentPath, shortPath } from "./text";
 
-/** A workspace and its sessions. While searching it is always unfolded. */
+/** A workspace with its terminals and sessions. While searching for sessions it is always unfolded. */
 export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; searching: boolean }) {
   const [starting, setStarting] = createSignal(false);
   const key = () => `${props.host.id}:${props.group.path}`;
   const open = () => props.searching || !sidebar.folded[key()];
   const sessions = createMemo(() => (open() ? sortSessions(props.group.sessions) : []));
+  const terminals = createMemo(() =>
+    open() && !props.searching
+      ? Object.values(props.host.terminals.list.terminals).filter(terminal => terminal.cwd === props.group.path)
+      : [],
+  );
   const start = async () => {
     setStarting(true);
     await attempt(startSession(props.host, props.group.path));
@@ -49,17 +56,22 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
             {shortPath(parentPath(props.group.path), props.host.connection.hello()?.homeDir)}
           </span>
         </button>
-        <Show when={props.group.added}>
+        <Show when={props.group.path}>
           <Menu
             label="Workspace actions"
             class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
             items={[
-              {
-                label: "Remove workspace",
-                description: "Keeps the directory and its sessions",
-                icon: "icon-[carbon--subtract-alt]",
-                onSelect: () => void attempt(props.host.request("workspaces.remove", { path: props.group.path })),
-              },
+              ...terminalActions(props.host, props.group.path),
+              ...(props.group.added
+                ? [
+                    {
+                      label: "Remove workspace",
+                      description: "Keeps the directory and its sessions",
+                      icon: "icon-[carbon--subtract-alt]",
+                      onSelect: () => void attempt(props.host.request("workspaces.remove", { path: props.group.path })),
+                    },
+                  ]
+                : []),
             ]}
           >
             <span class="icon-[carbon--overflow-menu-horizontal] size-4" aria-hidden="true" />
@@ -82,6 +94,11 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
           </Show>
         </Show>
       </div>
+      <ul>
+        <For each={terminals()} keyed={terminal => terminal.id}>
+          {terminal => <TerminalRow host={props.host} terminal={terminal()} />}
+        </For>
+      </ul>
       <SessionList host={props.host} sessions={sessions()} first={props.searching ? 20 : 5} />
     </section>
   );

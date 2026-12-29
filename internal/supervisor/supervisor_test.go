@@ -232,3 +232,149 @@ func TestSupervisor(t *testing.T) {
 		t.Fatalf("the process outlived the supervisor: %v", err)
 	}
 }
+
+func inTerminal(script string) Spec {
+	return Spec{Path: "/bin/sh", Args: []string{"-c", script}, Dir: "/", Env: os.Environ(), PTY: &Size{Cols: 80, Rows: 24}}
+}
+
+// readUntil returns the output up to a text.
+func readUntil(t *testing.T, r io.Reader, text string) string {
+	t.Helper()
+	var out strings.Builder
+	buffer := make([]byte, 4096)
+	for !strings.Contains(out.String(), text) {
+		n, err := r.Read(buffer)
+		if err != nil {
+			t.Fatalf("no %q in %q: %v", text, out.String(), err)
+		}
+		out.Write(buffer[:n])
+	}
+	return out.String()
+}
+
+func TestTerminal(t *testing.T) {
+	k := NewKeeper()
+	defer k.Close()
+	c := connected(t, k)
+	p := c.Start(inTerminal("stty size; read x; stty size; read x; echo last; exit 3"))
+	readUntil(t, p, "24 80")
+	p.Save(3, []byte("state"))
+	p.Resize(Size{Cols: 100, Rows: 30})
+	_, _ = p.Write([]byte("\n"))
+	readUntil(t, p, "30 100")
+	if group := p.Foreground(); group != 0 {
+		t.Errorf("foreground: %d, want its own", group)
+	}
+	c.Close()
+
+	c = connected(t, k)
+	defer c.Close()
+	p = c.Held()[0]
+	if !p.PTY || p.Offset != 3 || p.End != int64(len("24 80\r\n\r\n30 100\r\n")) {
+		t.Fatalf("held: %+v", p)
+	}
+	readUntil(t, p, "30 100")
+	_, _ = p.Write([]byte("\n"))
+	if rest, err := io.ReadAll(p); err != nil || !strings.HasSuffix(string(rest), "last\r\n") {
+		t.Errorf("the end: %q, %v", rest, err)
+	}
+	if exit := p.Exit(); exit == nil || *exit != (Exit{Code: 3}) {
+		t.Errorf("exit: %+v", exit)
+	}
+}
+
+// A program that floods its terminal while no daemon saves what it wrote is
+// blocked, and goes on when one does.
+func TestFloodWaits(t *testing.T) {
+	k := NewKeeper()
+	defer k.Close()
+	c := connected(t, k)
+	p := c.Start(inTerminal("echo start; read x; yes | head -c 6000000; echo done; read x"))
+	readUntil(t, p, "start")
+	p.Save(0, []byte("state"))
+	_, _ = p.Write([]byte("\n"))
+	c.Close()
+
+	held := func() (total int) {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		for _, p := range k.processes {
+			for _, data := range p.output {
+				total += len(data)
+			}
+			if total != p.unsaved {
+				t.Fatalf("%d bytes held, %d counted", total, p.unsaved)
+			}
+		}
+		return total
+	}
+	for deadline := time.Now().Add(20 * time.Second); held() <= maxUnsaved; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d bytes arrived", held())
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	if total := held(); total > maxUnsaved+64<<10 {
+		t.Fatalf("%d bytes held", total)
+	}
+
+	c = connected(t, k)
+	defer c.Close()
+	p = c.Held()[0]
+	buffer, end, saved, read := make([]byte, 64<<10), "", int64(0), int64(0)
+	for !strings.Contains(end, "done") {
+		n, err := p.Read(buffer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read += int64(n)
+		end = (end + string(buffer[:n]))[max(0, len(end)+n-10):]
+		if read-saved > 100<<10 {
+			saved = read
+			p.Save(saved, []byte("state"))
+		}
+	}
+	// Each line break takes two bytes there.
+	if want := int64(9_000_000); read < want || read > want+100 {
+		t.Errorf("%d bytes arrived, want %d", read, want)
+	}
+}
+
+// Ending a terminal hangs up on the shell and its jobs, which have groups of their
+// own, and kills a job that ignores that.
+func TestEndTerminal(t *testing.T) {
+	for name, job := range map[string]string{
+		"hangup":  "sleep 100",
+		"ignored": `/bin/sh -c 'trap "" HUP TERM; while :; do sleep 1; done'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := NewKeeper()
+			defer k.Close()
+			c := connected(t, k)
+			defer c.Close()
+			p := c.Start(Spec{Path: "/bin/sh", Args: []string{"-i"}, Dir: "/", Env: append(os.Environ(), "PS1=ready$ ", "ENV="), PTY: &Size{Cols: 80, Rows: 24}})
+			readUntil(t, p, "ready$ ")
+			_, _ = p.Write([]byte(job + "\n"))
+			group := 0
+			for deadline := time.Now().Add(5 * time.Second); group == 0; time.Sleep(10 * time.Millisecond) {
+				if group = p.Foreground(); time.Now().After(deadline) {
+					t.Fatal("no job in the foreground")
+				}
+			}
+			// Its trap needs a moment.
+			time.Sleep(200 * time.Millisecond)
+			_ = p.Close()
+			_, _ = io.ReadAll(p)
+			if exit := p.Exit(); exit == nil || exit.Code == 0 {
+				t.Errorf("exit: %+v", exit)
+			}
+			for range 200 {
+				if syscall.Kill(-group, 0) == syscall.ESRCH {
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			t.Fatal("the job still runs")
+		})
+	}
+}

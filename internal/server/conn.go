@@ -17,6 +17,7 @@ import (
 
 	"pastai/internal/protocol"
 	"pastai/internal/store"
+	"pastai/internal/terminal"
 )
 
 const (
@@ -47,8 +48,18 @@ type download struct {
 	data []byte
 }
 
-// conn is one client. Messages wait in urgent; blob bytes are sent one chunk at
-// a time only while urgent is empty, so an image never delays an approval.
+// stream shows a terminal to a client.
+type stream struct {
+	id       uint32
+	terminal *terminal.Terminal
+	viewer   *terminal.Viewer
+	// unshown is how many bytes were sent that the client did not acknowledge.
+	unshown int
+}
+
+// conn is one client. Messages wait in urgent; the output of terminals, and after
+// it blob bytes, are sent one chunk at a time only while urgent is empty, so
+// neither delays an approval.
 type conn struct {
 	server *Server
 	ws     *websocket.Conn
@@ -58,6 +69,8 @@ type conn struct {
 	mu      sync.Mutex
 	urgent  [][]byte
 	backlog int
+	// streams take turns: the one that sent moves to the end.
+	streams []*stream
 	bulk    []download
 	wake    chan struct{}
 
@@ -84,6 +97,8 @@ func (c *conn) run(ctx context.Context) {
 	defer func() {
 		// First, so that a request still running does not subscribe after Drop.
 		c.cancel()
+		c.detachAll()
+		c.server.cfg.Terminals.Drop(c)
 		c.server.cfg.Hub.Drop(c)
 	}()
 	// Revoked between the handshake and register?
@@ -102,13 +117,17 @@ func (c *conn) run(ctx context.Context) {
 			return
 		}
 		if kind == websocket.MessageBinary {
-			c.chunk(data)
+			c.binary(data)
 			continue
 		}
 		var frame protocol.ClientFrame
 		if json.Unmarshal(data, &frame) != nil {
 			c.close(websocket.StatusPolicyViolation, "invalid frame")
 			return
+		}
+		if inOrder[frame.Method] {
+			c.serve(ctx, frame)
+			continue
 		}
 		slots <- struct{}{}
 		go func() {
@@ -286,6 +305,8 @@ func (c *conn) write(ctx context.Context) {
 			c.urgent[0] = nil
 			c.urgent = c.urgent[1:]
 			c.backlog -= len(data)
+		} else if output := c.output(); output != nil {
+			kind, data = websocket.MessageBinary, output
 		} else if len(c.bulk) > 0 {
 			next := &c.bulk[0]
 			n := min(len(next.data), protocol.ChunkSize)
@@ -332,15 +353,35 @@ func (c *conn) beginUpload(p protocol.UploadParams) (protocol.UploadResult, erro
 	return protocol.UploadResult{UploadID: c.nextUpload}, nil
 }
 
-func (c *conn) chunk(data []byte) {
-	if len(data) < 5 || data[0] != protocol.BinaryUpload {
+// binary handles a binary frame.
+func (c *conn) binary(frame []byte) {
+	if len(frame) < 5 {
 		return
 	}
+	kind, id, data := frame[0], binary.BigEndian.Uint32(frame[1:]), frame[5:]
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	u := c.uploads[binary.BigEndian.Uint32(data[1:])]
-	if u != nil && !u.done && len(u.data)+len(data)-5 <= u.size {
-		u.data = append(u.data, data[5:]...)
+	if kind == protocol.BinaryUpload {
+		u := c.uploads[id]
+		if u != nil && !u.done && len(u.data)+len(data) <= u.size {
+			u.data = append(u.data, data...)
+		}
+		return
+	}
+	i := slices.IndexFunc(c.streams, func(s *stream) bool { return s.id == id })
+	if i < 0 {
+		return
+	}
+	switch s := c.streams[i]; kind {
+	case protocol.BinaryTerminalInput:
+		s.terminal.Write(data)
+	case protocol.BinaryTerminalAnswer:
+		s.viewer.Answer(data)
+	case protocol.BinaryTerminalAck:
+		if len(data) == 4 {
+			s.unshown = max(0, s.unshown-int(binary.BigEndian.Uint32(data)))
+			c.signal()
+		}
 	}
 }
 

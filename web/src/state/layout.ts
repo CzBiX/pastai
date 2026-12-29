@@ -24,8 +24,15 @@ export interface FileTab extends AnyTab {
   view?: FileView;
 }
 
+export interface TerminalTab extends AnyTab {
+  kind: "terminal";
+  terminalId: string;
+  /** Where it was opened, known also when the daemon lost the terminal. */
+  cwd?: string;
+}
+
 /** What a tab shows. */
-export type Tab = SessionTab | FileTab;
+export type Tab = SessionTab | FileTab | TerminalTab;
 
 export interface Pane {
   id: string;
@@ -53,12 +60,23 @@ export function fileTab(hostId: string, cwd: string, path: string, view?: FileVi
   return view ? { kind: "file", hostId, cwd, path: own, view } : { kind: "file", hostId, cwd, path: own };
 }
 
+export const terminalTab = (hostId: string, terminalId: string, cwd?: string): TerminalTab =>
+  cwd ? { kind: "terminal", hostId, terminalId, cwd } : { kind: "terminal", hostId, terminalId };
+
 /** Absolute path of the file of a tab. */
 export const filePath = (tab: Pick<FileTab, "cwd" | "path">): string => joinPath(tab.cwd, tab.path);
 
 /** Tells tabs apart. A file has one tab, whatever directory it was opened from. */
-export const tabKey = (tab: Tab): string =>
-  tab.kind === "file" ? `${tab.hostId}:file:${filePath(tab)}` : `${tab.hostId}:${tab.sessionId}`;
+export function tabKey(tab: Tab): string {
+  switch (tab.kind) {
+    case "session":
+      return `${tab.hostId}:${tab.sessionId}`;
+    case "file":
+      return `${tab.hostId}:file:${filePath(tab)}`;
+    case "terminal":
+      return `${tab.hostId}:terminal:${tab.terminalId}`;
+  }
+}
 
 const isTab = (tab: Tab, other: Tab) => tabKey(tab) === tabKey(other);
 
@@ -197,6 +215,8 @@ function isSound(tab: Tab): boolean {
       return !!tab.sessionId;
     case "file":
       return !!tab.cwd && !!tab.path;
+    case "terminal":
+      return !!tab.terminalId;
     default:
       return false;
   }

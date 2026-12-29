@@ -48,6 +48,7 @@ type Status struct {
 	Daemon *DaemonStatus `json:"daemon"`
 	// Processes is the number of omp processes.
 	Processes int `json:"processes"`
+	Terminals int `json:"terminals"`
 }
 
 type DaemonStatus struct {
@@ -276,7 +277,8 @@ func (t tee) Write(p []byte) (int, error) {
 func (s *supervisor) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
-		status := Status{PID: os.Getpid(), Version: s.cfg.Version, StartedAt: s.startedAt, Processes: s.keeper.Count()}
+		status := Status{PID: os.Getpid(), Version: s.cfg.Version, StartedAt: s.startedAt}
+		status.Processes, status.Terminals = s.keeper.Count()
 		s.mu.Lock()
 		if s.daemon != nil {
 			daemon := *s.daemon
@@ -345,13 +347,14 @@ func GetStatus(ctx context.Context, dir string) (Status, error) {
 }
 
 // Restart replaces the daemon and waits until the new one is ready. The omp
-// processes keep running.
+// processes and terminals keep running.
 func Restart(ctx context.Context, dir string) error {
 	_, err := request(ctx, dir, http.MethodPost, "/restart")
 	return err
 }
 
-// Stop ends the daemon, the omp processes and the supervisor, and waits for it.
+// Stop ends the daemon, the omp processes, the terminals and the supervisor, and
+// waits for it.
 func Stop(ctx context.Context, dir string) error {
 	if _, err := request(ctx, dir, http.MethodPost, "/stop"); err != nil {
 		return err

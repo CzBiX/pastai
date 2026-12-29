@@ -1,0 +1,79 @@
+import type { JSX } from "@solidjs/web";
+import { For } from "solid-js";
+import { keyboardInset } from "../state/ui";
+import type { HelperKey } from "./keys";
+
+const KEYS: { label: string; icon?: string; press: { key: HelperKey } | { text: string } }[] = [
+  { label: "Esc", press: { key: "Escape" } },
+  { label: "Tab", press: { key: "Tab" } },
+];
+const MORE_KEYS: typeof KEYS = [
+  { label: "Left", icon: "icon-[carbon--arrow-left]", press: { key: "ArrowLeft" } },
+  { label: "Up", icon: "icon-[carbon--arrow-up]", press: { key: "ArrowUp" } },
+  { label: "Down", icon: "icon-[carbon--arrow-down]", press: { key: "ArrowDown" } },
+  { label: "Right", icon: "icon-[carbon--arrow-right]", press: { key: "ArrowRight" } },
+  { label: "|", press: { text: "|" } },
+  { label: "/", press: { text: "/" } },
+  { label: "~", press: { text: "~" } },
+  { label: "-", press: { text: "-" } },
+];
+
+interface KeyBarProps {
+  ctrl: boolean;
+  onCtrl: () => void;
+  onPress: (key: { key: HelperKey } | { text: string }) => void;
+  onPaste: () => void;
+}
+
+/** Keys that on-screen keyboards lack. */
+export function KeyBar(props: KeyBarProps) {
+  const keys = (list: typeof KEYS) => (
+    <For each={list} keyed={key => key.label}>
+      {key => (
+        <Key label={key().label} onPress={() => props.onPress(key().press)}>
+          {key().icon ? <span class={["size-5", key().icon]} aria-hidden="true" /> : key().label}
+        </Key>
+      )}
+    </For>
+  );
+  return (
+    <div
+      role="group"
+      aria-label="Terminal keys"
+      class={[
+        "flex shrink-0 scrollbar-none gap-1 overflow-x-auto overscroll-x-contain border-t border-line bg-sidebar p-1",
+        // Above the bar of the system, which the keyboard covers.
+        { "pb-[max(4px,env(safe-area-inset-bottom))]": keyboardInset() === 0 },
+      ]}
+      // The keyboard stays open only while the terminal has the focus.
+      onMouseDown={event => event.preventDefault()}
+    >
+      {keys(KEYS)}
+      <Key label="Ctrl" pressed={props.ctrl} onPress={() => props.onCtrl()}>
+        Ctrl
+      </Key>
+      {keys(MORE_KEYS)}
+      <Key label="Paste" onPress={() => props.onPaste()}>
+        <span class="icon-[carbon--paste] size-5" aria-hidden="true" />
+      </Key>
+    </div>
+  );
+}
+
+function Key(props: { label: string; pressed?: boolean; onPress: () => void; children: JSX.Element }) {
+  return (
+    <button
+      type="button"
+      tabindex={-1}
+      aria-label={props.label}
+      aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
+      class={[
+        "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 font-mono text-sm select-none",
+        props.pressed ? "bg-accent text-accent-fg" : "bg-bg active:bg-control-strong",
+      ]}
+      onClick={() => props.onPress()}
+    >
+      {props.children}
+    </button>
+  );
+}

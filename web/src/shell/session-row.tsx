@@ -44,10 +44,10 @@ export function SessionList(props: SessionListProps) {
   );
 }
 
-const MENU_BUTTON =
+export const MENU_BUTTON =
   "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:text-fg can-hover:absolute can-hover:right-0.5 can-hover:opacity-0 can-hover:group-focus-within:opacity-100 can-hover:group-hover:opacity-100 can-hover:aria-expanded:opacity-100 touch:size-11";
 
-function MenuIcon() {
+export function MenuIcon() {
   return <span class="icon-[carbon--overflow-menu-horizontal] size-4" aria-hidden="true" />;
 }
 

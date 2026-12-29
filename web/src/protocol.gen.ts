@@ -10,8 +10,8 @@ Text frames carry JSON: a client sends ClientFrame, the server answers with a
 ServerFrame of the same id and pushes ServerFrames with an event name. The
 first client frame must be "auth" or "pair".
 
-Binary frames carry attachment bytes: one kind byte, a big-endian uint32
-transfer id, then the data (see BinaryUpload and BinaryDownload).
+Binary frames carry attachments and terminals: one kind byte, a big-endian
+uint32 transfer id, then the data (see the Binary constants).
 */
 
 /**
@@ -1446,4 +1446,92 @@ export interface GitDiff {
    * DefaultBranch is what the file is compared with; empty when that is the head.
    */
   defaultBranch?: string;
+}
+/**
+ * BinaryTerminalOutput is output to show.
+ */
+export const BinaryTerminalOutput = 3;
+/**
+ * BinaryTerminalReset comes before the output of a new attachment, and of one
+ * that fell behind what the daemon keeps: the output starts over. The data is a
+ * big-endian uint32: how many bytes of it hold only queries that were answered
+ * before.
+ */
+export const BinaryTerminalReset = 4;
+/**
+ * BinaryTerminalInput is what the user typed.
+ */
+export const BinaryTerminalInput = 5;
+/**
+ * BinaryTerminalAnswer is what the client's terminal answers to a query of the
+ * program. The daemon passes on those of one client.
+ */
+export const BinaryTerminalAnswer = 6;
+/**
+ * BinaryTerminalAck says how many more bytes of output were shown, as a
+ * big-endian uint32. Without it the daemon stops after TerminalWindow bytes.
+ */
+export const BinaryTerminalAck = 7;
+export const TerminalWindow = 256 * 1024;
+export interface Terminal {
+  id: string;
+  /**
+   * Cwd is the directory it was opened in.
+   */
+  cwd: string;
+  title: string;
+  createdAt: number /* int64 */;
+  /**
+   * Cols and Rows are what the client that used it last can show. All others show
+   * this size too.
+   */
+  cols: number /* int */;
+  rows: number /* int */;
+  /**
+   * Exit is set once the program ended.
+   */
+  exit?: TerminalExit;
+}
+export interface TerminalExit {
+  /**
+   * Code is -1 when a signal ended the program, or it did not start.
+   */
+  code: number /* int */;
+  signal?: string;
+  /**
+   * Error says why it did not start.
+   */
+  error?: string;
+}
+/**
+ * TerminalList answers terminals.watch, and is the data of the terminals event.
+ */
+export interface TerminalList {
+  terminals: Terminal[];
+}
+export interface TerminalCreateParams {
+  cwd: string;
+  cols: number /* int */;
+  rows: number /* int */;
+}
+export interface TerminalParams {
+  terminalId: string;
+}
+export interface TerminalResizeParams {
+  terminalId: string;
+  cols: number /* int */;
+  rows: number /* int */;
+}
+export interface TerminalCloseParams {
+  terminalId: string;
+  /**
+   * Force also ends a program that runs in the foreground of the shell.
+   */
+  force?: boolean;
+}
+export interface TerminalCloseResult {
+  /**
+   * Running names the program that kept the terminal from being closed.
+   */
+  running?: string;
 }
