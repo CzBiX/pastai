@@ -89,6 +89,27 @@ test("tool calls of several messages are one part until the agent says something
   expect(lastCall(rowsOf(items))).toBe("d0");
 });
 
+test("the last tool call counts until a message follows it", () => {
+  const call = message("a", "tool");
+  const last = (...after: Item[]) => lastCall(rowsOf([call, ...after]));
+  expect(last()).toBe("a0");
+  expect(last(item("r", "tool_result"), message("b", "thinking"))).toBe("a0");
+  expect(last(message("b", "tool"))).toBe("b0");
+  expect(last(message("b", "text"))).toBeUndefined();
+  expect(last(message("b", "thinking", "text"))).toBeUndefined();
+  expect(last(message("b", "text", "tool"))).toBe("b1");
+  expect(last(item("u", "user"))).toBeUndefined();
+  expect(lastCall(rowsOf([message("c", "tool", "text")]))).toBeUndefined();
+
+  const streamed = (...types: Block["type"][]) => {
+    const { time, blocks } = message("l", ...types);
+    return lastCall(buildRows([call], { id: "l", time, blocks: blocks! }, undefined), blocks);
+  };
+  expect(streamed("thinking")).toBe("a0");
+  expect(streamed("thinking", "text")).toBeUndefined();
+  expect(streamed("text", "tool")).toBe("l1");
+});
+
 test("tool calls stay apart across turns, notes, failures and branches", () => {
   const calls = (...between: Item[]) => rowsOf([message("a", "tool"), ...between, message("b", "tool")]).length;
   expect(calls()).toBe(1);

@@ -92,9 +92,9 @@ function SessionTranscript(props: { session: Session }) {
   });
 
   const latestCall = createMemo(() => {
-    const live = liveBlocks().findLast(block => block.type === "tool" && block.toolCallId);
+    const live = liveBlocks();
     const list = rows();
-    return live?.toolCallId ?? untrack(() => lastCall(list));
+    return untrack(() => lastCall(list, live));
   });
   const keys = createMemo(() => visible().map(item => String(item.key)));
 
@@ -150,12 +150,6 @@ function SessionTranscript(props: { session: Session }) {
   const state: TranscriptState = {
     session,
     busy,
-    isRead(element) {
-      if (virtualizer.isAtEnd()) return false;
-      const view = scroller.getBoundingClientRect();
-      const { top, bottom } = element.getBoundingClientRect();
-      return bottom > view.top && top < view.bottom;
-    },
     liveBlocks,
     latestCall,
     isOpen: (key, initial = false) => opened[key] ?? initial,

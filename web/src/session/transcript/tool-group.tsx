@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show, useContext } from "solid-js";
+import { createMemo, For, Show, useContext } from "solid-js";
 import { Spinner } from "../../ui/spinner";
 import { TranscriptContext } from "./context";
 import { Markdown } from "./markdown";
@@ -35,9 +35,9 @@ export function ToolGroup(props: { pieces: Piece[]; latest: boolean }) {
         <Toggle
           id={groupId(props.pieces[0]!)}
           initial={initial()}
-          class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2"
+          class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2 text-muted hover:text-fg"
         >
-          <span class="icon-[carbon--tool-kit] size-4 shrink-0 text-muted" aria-hidden="true" />
+          <span class="icon-[carbon--tool-kit] size-4 shrink-0" aria-hidden="true" />
           <span class="min-w-0 flex-1 truncate">{summarize(props.pieces.map(piece => piece.block))}</span>
           <Show when={!open() && running()}>
             <Spinner class="size-3.5 shrink-0 text-muted" />
@@ -70,15 +70,10 @@ export function Rest(props: { piece: Piece }) {
 
 function Thinking(props: { piece: Piece }) {
   const transcript = useContext(TranscriptContext);
-  let root!: HTMLDivElement;
   const active = createMemo(() => !props.piece.message.item && props.piece.last);
   const open = () => transcript.isOpen(props.piece.id, active());
-  createEffect(active, (now, before) => {
-    // It folds up when it is done, unless that would move what is being read.
-    if (before && !now && transcript.isRead(root)) transcript.setOpen(props.piece.id, true);
-  });
   return (
-    <div ref={root} class="text-muted">
+    <div class="text-muted">
       <Toggle id={props.piece.id} initial={active()} class="-mx-2 min-h-8 rounded-md px-2">
         <span class="icon-[carbon--idea] size-4 shrink-0" aria-hidden="true" />
         {active() ? "Thinking" : "Thoughts"}

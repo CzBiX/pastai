@@ -56,9 +56,13 @@ export function ToolCard(props: {
   const open = () => transcript.isOpen(id(), newest());
   return (
     <div data-call={id()}>
-      <Toggle id={id()} initial={newest()} class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2">
-        <span class={["size-4 shrink-0 text-muted", look().icon]} aria-hidden="true" />
-        <span class="shrink-0 font-medium">{look().label}</span>
+      <Toggle
+        id={id()}
+        initial={newest()}
+        class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2 text-muted hover:text-fg"
+      >
+        <span class={["size-4 shrink-0", look().icon]} aria-hidden="true" />
+        <span class="shrink-0">{look().label}</span>
         <span class="flex min-w-0 flex-1 items-baseline gap-2">
           <Show when={intent()}>
             <span class="max-w-full shrink-0 truncate text-muted">{intent()}</span>

@@ -74,14 +74,10 @@ export function buildParts(messages: readonly Message[], blocksOf: (message: Mes
   return parts;
 }
 
-/** The newest tool call of recorded messages. */
-export function lastCall(rows: readonly Row[]): string | undefined {
-  for (const row of rows.toReversed())
-    for (const { item } of row.messages.toReversed()) {
-      const id = item?.blocks?.findLast(block => block.type === "tool")?.toolCallId;
-      if (id) return id;
-    }
-  return undefined;
+/** The tool call at the end of the transcript, unless a message follows it; thoughts may. `live`: the streamed blocks. */
+export function lastCall(rows: readonly Row[], live: readonly Block[] = []): string | undefined {
+  const recorded = rows.at(-1)?.messages.flatMap(({ item }) => shownBlocks(item?.blocks)) ?? [];
+  return [...recorded, ...live].findLast(block => !isWork(block) || block.toolCallId)?.toolCallId;
 }
 
 /** Kinds after which the agent starts a new turn. */

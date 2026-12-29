@@ -7,11 +7,9 @@ export interface TranscriptState {
   session: Session;
   /** The agent works or waits for an answer. */
   busy: () => boolean;
-  /** Whether someone scrolled away from the end and has the element on screen. */
-  isRead: (element: Element) => boolean;
   /** What there is to show of the message being streamed. */
   liveBlocks: () => readonly Block[];
-  /** The newest tool call, which is open until someone toggles it or the next one starts. */
+  /** The newest tool call, which is open until someone toggles it, or the next call or a message follows. */
   latestCall: () => string | undefined;
   /** Whether a collapsible part is open; `initial` until someone toggles it. */
   isOpen: (key: string, initial?: boolean) => boolean;
