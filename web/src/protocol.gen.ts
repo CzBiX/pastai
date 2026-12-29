@@ -478,7 +478,8 @@ export interface SessionState {
    */
   activity?: string;
   /**
-   * Intent says what the agent is doing, in its own words, while it works and thinks.
+   * Intent says what the agent is doing, in its own words, while it works and
+   * thinks, or what it waits for: background work or a review by advisors.
    */
   intent?: string;
   /**

@@ -614,8 +614,8 @@ func TestCommandView(t *testing.T) {
 	if result.Job == "" || strings.Contains(itemText(result), "[backgrounded") {
 		t.Fatalf("background result: %+v", result)
 	}
-	c.waitStatus(protocol.SessionStatusIdle)
 	c.waitText(protocol.ItemKindCustom, "")
+	c.waitStatus(protocol.SessionStatusIdle)
 	c.must("session.command", protocol.CommandParams{SessionID: id, ToolCallID: result.ToolCallID}, &view)
 	if row := find("sleep 3"); row.Active {
 		t.Fatalf("background step: %+v", row)
@@ -1267,6 +1267,57 @@ func TestIntent(t *testing.T) {
 		t.Fatalf("intent while thinking: %q", s.State.Intent)
 	}
 	state("the second step", func(s *protocol.SessionState) bool { return s.Intent == "Counting to 20" })
+	c.waitStatus(protocol.SessionStatusIdle)
+}
+
+func TestWaitForAgents(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	waiting := func(line string) {
+		t.Helper()
+		c.wait(line, func(ev protocol.SessionEvent) bool {
+			if ev.Type == protocol.SessionEventTypeState && ev.State.Status == protocol.SessionStatusIdle {
+				t.Fatalf("the session went idle, waiting for %q", line)
+			}
+			return ev.Type == protocol.SessionEventTypeState && strings.HasPrefix(ev.State.Intent, line)
+		})
+	}
+	c.prompt(id, `call: task {"i":"Delegating","context":"x","tasks":[`+
+		`{"name":"Short","task":"slow: 20","solutionSpace":"x"},{"name":"Long","task":"slow: 600","solutionSpace":"x"}]}`)
+	// Agents are listed too, as they start and end.
+	waiting("Waiting for 2 background jobs: Short, Long")
+	if s := h.pair().subscribe(id, nil); s.State.Status != protocol.SessionStatusWorking || !strings.HasPrefix(s.State.Intent, "Waiting for 2") {
+		t.Fatalf("after connecting: %s, %q", s.State.Status, s.State.Intent)
+	}
+	// The result of the first starts a turn, then the wait goes on.
+	waiting("Waiting for background job Long")
+
+	c.must("session.abort", protocol.SessionParams{SessionID: id}, nil)
+	if s := c.waitStatus(protocol.SessionStatusIdle); s.Intent != "" {
+		t.Fatalf("intent after stopping: %q", s.Intent)
+	}
+}
+
+func TestWaitForAdvisor(t *testing.T) {
+	h := newHost(t, "  advisor: fake/one\nadvisor:\n  enabled: true\n")
+	advisors := "advisors:\n  - name: Critic\n    syncBacklog: strict\n"
+	if err := os.WriteFile(filepath.Join(h.agentDir, "WATCHDOG.yml"), []byte(advisors), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := h.pair()
+	id := c.create(h.cwd)
+	intent := func(line string) {
+		t.Helper()
+		c.wait(line, func(ev protocol.SessionEvent) bool {
+			return ev.Type == protocol.SessionEventTypeState && ev.State.Intent == line
+		})
+	}
+	c.prompt(id, `call: bash {"i":"Saying hi","command":"echo hi"}`)
+	intent("Saying hi")
+	intent("Waiting for review by advisor Critic")
+	// The line from before the review is back.
+	intent("Saying hi")
 	c.waitStatus(protocol.SessionStatusIdle)
 }
 

@@ -62,6 +62,8 @@ type proc struct {
 	titled bool
 
 	// Guarded by session.mu.
+	// wakes is what a paused run waits for, once the extension reported it.
+	wakes *wakes
 	// predictLater: a prediction was asked for before the session settled.
 	predictLater bool
 	// predictedAfter is the reply the last prediction was asked for.
@@ -377,7 +379,8 @@ func (p *proc) verify(reason protocol.MoveReason) {
 		old.path = state.SessionFile
 	}
 	p.settled = state.IsSettled
-	if !state.IsStreaming {
+	// A run paused for background work goes on, though nothing streams.
+	if !state.IsStreaming && (state.IsSettled || !old.intents.async) {
 		old.working = false
 	}
 	old.publishState()
@@ -500,6 +503,9 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 			s.working = false
 		}
 		s.intents = intents{}
+		if s.working && v.AwaitingAsyncWork != nil && *v.AwaitingAsyncWork {
+			s.intents.async, s.intents.waiting = true, waitLine(p.wakes)
+		}
 		// Nothing streams between runs; an aborted message may have no entry.
 		s.setLive(nil)
 		s.publishState()
@@ -518,6 +524,16 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 		}
 		s.working = false
 		s.tools = nil
+		s.publishState()
+		s.mu.Unlock()
+	case omprpc.AdvisorCatchupStartEvent:
+		s.mu.Lock()
+		s.intents.waiting = advisorLine(v.Advisors)
+		s.publishState()
+		s.mu.Unlock()
+	case omprpc.AdvisorCatchupEndEvent:
+		s.mu.Lock()
+		s.intents.waiting = ""
 		s.publishState()
 		s.mu.Unlock()
 	case omprpc.ToolExecutionStartEvent:
@@ -846,6 +862,10 @@ func (p *proc) request(value omprpc.ExtensionUiRequestVariant) {
 		s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeNotice, Notice: &protocol.Notice{Level: "info", Text: text, URL: v.URL}})
 		return
 	case omprpc.SetStatusUiRequest:
+		if v.StatusKey == omp.WakesStatus {
+			p.setWakes(deref(v.StatusText))
+			return
+		}
 		if v.StatusKey != omp.PredictCommand {
 			return
 		}
@@ -916,6 +936,31 @@ func titleOutput(text string) bool {
 		}
 	}
 	return false
+}
+
+// setWakes takes the extension's report of what the run waits for. It can come
+// before the end of the loop that starts the wait.
+func (p *proc) setWakes(text string) {
+	s := p.session
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p.wakes = nil
+	if text != "" {
+		var sources wakes
+		if err := json.Unmarshal([]byte(text), &sources); err != nil || sources.Error != "" {
+			p.hub.cfg.Log.Warn("read what the run waits for", "session", s.id, "text", text)
+			return
+		}
+		if s.rpc.PlanModeEnabled {
+			// Messages of agents start no turn in plan mode.
+			sources.Agents = nil
+		}
+		p.wakes = &sources
+	}
+	if s.intents.async && p.wakes != nil {
+		s.intents.waiting = waitLine(p.wakes)
+		s.publishState()
+	}
 }
 
 // predict asks omp for the user's next message, unless the last turn did not

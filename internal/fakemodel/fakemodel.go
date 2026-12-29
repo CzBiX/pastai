@@ -169,6 +169,8 @@ func prompt(m message) string {
 	if i := strings.LastIndex(text, "</system-reminder>"); i >= 0 {
 		text = text[i+len("</system-reminder>"):]
 	}
+	// Agents of the task tool take the same prompts.
+	text = strings.TrimPrefix(strings.TrimSpace(text), "Complete assignment thoroughly:")
 	return strings.TrimSpace(text)
 }
 

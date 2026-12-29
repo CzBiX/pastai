@@ -28,6 +28,29 @@ func TestIntents(t *testing.T) {
 	expect("empty title", "Checking edge cases")
 }
 
+func TestWaitLine(t *testing.T) {
+	for _, test := range []struct {
+		sources *wakes
+		want    string
+	}{
+		{nil, "Waiting for background work"},
+		{&wakes{}, "Delivering queued results"},
+		{&wakes{Jobs: []string{"a"}}, "Waiting for background job a"},
+		{&wakes{Jobs: []string{"a", "b"}, Agents: []string{"c"}}, "Waiting for 2 background jobs: a, b; agent c"},
+		{&wakes{Agents: []string{"a", "b", "c", "d", "e"}}, "Waiting for 5 agents: a, b, c +2"},
+	} {
+		if got := waitLine(test.sources); got != test.want {
+			t.Errorf("%+v: %q, want %q", test.sources, got, test.want)
+		}
+	}
+	if got := advisorLine(nil); got != "Waiting for advisor review" {
+		t.Errorf("unnamed advisor: %q", got)
+	}
+	if got := advisorLine([]string{"a", "b"}); got != "Waiting for review by 2 advisors: a, b" {
+		t.Errorf("advisors: %q", got)
+	}
+}
+
 func TestIntentLabel(t *testing.T) {
 	for intent, want := range map[string]string{
 		"Fixing tests: the parser": "Fixing tests",

@@ -1,9 +1,6 @@
 package omp
 
 import (
-	_ "embed"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,15 +17,6 @@ const (
 	maxPrediction     = 500
 	maxPredictions    = 4
 )
-
-//go:embed predict.js
-var predictScript []byte
-
-// WriteExtension puts the omp extension of pastai into dir and returns its path.
-func WriteExtension(dir string) (string, error) {
-	path := filepath.Join(dir, "omp-extension.js")
-	return path, os.WriteFile(path, predictScript, 0o600)
-}
 
 var (
 	listMarker  = regexp.MustCompile(`^\s*(?:[-*•]|\d{1,2}[.)])\s+`)

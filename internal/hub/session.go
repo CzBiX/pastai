@@ -225,7 +225,7 @@ func (s *Session) state() protocol.SessionState {
 		st.Status = summaryStatus(meta.Status)
 	}
 	if s.working {
-		st.Intent = s.intents.text
+		st.Intent = s.intents.line()
 	}
 	// While omp starts the conversation is still the same.
 	if st.Status == protocol.SessionStatusIdle || st.Status == protocol.SessionStatusStarting {

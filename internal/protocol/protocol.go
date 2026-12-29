@@ -412,7 +412,8 @@ type SessionState struct {
 	Usage *SessionUsage `json:"usage,omitempty"`
 	// Activity names a wait other than the model: a compaction or a retry.
 	Activity string `json:"activity,omitempty"`
-	// Intent says what the agent is doing, in its own words, while it works and thinks.
+	// Intent says what the agent is doing, in its own words, while it works and
+	// thinks, or what it waits for: background work or a review by advisors.
 	Intent string `json:"intent,omitempty"`
 	// Predictions are messages the user may send next, most likely first.
 	Predictions []string `json:"predictions,omitempty"`

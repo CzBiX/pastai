@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,6 +18,64 @@ type intents struct {
 	call string
 	// running are the calls being executed, oldest first.
 	running []runningIntent
+	// waiting names what the run waits for, in place of text.
+	waiting string
+	// async: the run is paused until outside work resumes it.
+	async bool
+}
+
+// line is what to show.
+func (i *intents) line() string {
+	if i.waiting != "" {
+		return i.waiting
+	}
+	return i.text
+}
+
+// wakes is what can resume a paused run, as the extension reports it.
+type wakes struct {
+	Jobs   []string `json:"jobs"`
+	Agents []string `json:"agents"`
+	Error  string   `json:"error"`
+}
+
+// waitLine names what a paused run waits for. sources is nil when unknown.
+func waitLine(sources *wakes) string {
+	if sources == nil {
+		return "Waiting for background work"
+	}
+	var parts []string
+	for _, part := range []string{namedIDs(sources.Jobs, "background job"), namedIDs(sources.Agents, "agent")} {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	if len(parts) == 0 {
+		// Only results or messages on their way can keep the run open now.
+		return "Delivering queued results"
+	}
+	return "Waiting for " + strings.Join(parts, "; ")
+}
+
+func advisorLine(advisors []string) string {
+	if len(advisors) == 0 {
+		return "Waiting for advisor review"
+	}
+	return "Waiting for review by " + namedIDs(advisors, "advisor")
+}
+
+// namedIDs lists the first ids: "2 agents: A, B".
+func namedIDs(ids []string, noun string) string {
+	const listed = 3
+	switch {
+	case len(ids) == 0:
+		return ""
+	case len(ids) == 1:
+		return noun + " " + ids[0]
+	case len(ids) > listed:
+		return fmt.Sprintf("%d %ss: %s +%d", len(ids), noun, strings.Join(ids[:listed], ", "), len(ids)-listed)
+	}
+	return fmt.Sprintf("%d %ss: %s", len(ids), noun, strings.Join(ids, ", "))
 }
 
 type runningIntent struct{ call, text string }
