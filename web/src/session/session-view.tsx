@@ -53,6 +53,7 @@ export function SessionView(props: { session: Session }) {
           data-dock
           class="mx-auto flex max-h-[65%] w-full max-w-chat shrink-0 flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))]"
         >
+          <WorkStrip session={props.session} />
           <Show when={state().status === "interrupted" && !state().heldElsewhere && !state().modelMissing}>
             <div class="flex items-center gap-2 rounded-lg bg-control p-2 pl-3">
               <span class="min-w-0 flex-1">The last turn was interrupted</span>
@@ -68,7 +69,6 @@ export function SessionView(props: { session: Session }) {
               </For>
             </div>
           </Show>
-          <WorkStrip session={props.session} />
           <Composer session={props.session} />
         </div>
       </Show>

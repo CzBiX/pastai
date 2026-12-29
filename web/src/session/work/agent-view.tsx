@@ -4,6 +4,7 @@ import type { Session } from "../../state/host";
 import { IconButton } from "../../ui/button";
 import { closeOnBack } from "../../ui/close-on-back";
 import { Spinner } from "../../ui/spinner";
+import { Activity, isActive } from "../activity";
 import { Transcript } from "../transcript";
 import { agentFacts } from "./agent-row";
 import { WorkStatus, WorkTime } from "./status";
@@ -63,7 +64,16 @@ export function AgentView(props: { session: Session; agent: Subagent; onBack: ()
           </div>
         }
       >
-        {shown => <Transcript session={shown()} />}
+        {shown => (
+          <>
+            <Transcript session={shown()} />
+            <Show when={isActive(shown())}>
+              <div class="mx-auto mb-1 w-full max-w-chat shrink-0 px-3">
+                <Activity session={shown()} class="h-10 border-t border-line" />
+              </div>
+            </Show>
+          </>
+        )}
       </Show>
     </div>
   );

@@ -10,9 +10,7 @@ import { AssistantMessage } from "./transcript/assistant-message";
 import { TranscriptContext, type TranscriptState } from "./transcript/context";
 import { ImageViewer } from "./transcript/images";
 import { Note } from "./transcript/notes";
-import { Elapsed } from "./transcript/parts";
 import { buildRows, estimateRow, lastCall, type Row, sameRow, shownBlocks } from "./transcript/rows";
-import { speed } from "./transcript/text";
 import { UserMessage } from "./transcript/user-message";
 
 /** Distance from the end within which new content is followed. */
@@ -246,38 +244,8 @@ function SessionTranscript(props: { session: Session }) {
         </Show>
         <ImageViewer url={zoomed()} onClose={() => setZoomed(undefined)} />
       </div>
-      <Activity />
     </TranscriptContext>
   );
-
-  /** What the agent is doing, below the messages so that it stays in sight; a finished turn shows its time itself. */
-  function Activity() {
-    const doing = () => data.state.activity || data.state.intent;
-    const started = () => data.items.findLast(item => item.turn)?.turn!.startedAt;
-    return (
-      <Show when={data.state.activity || data.state.status === "working" || data.state.status === "starting"}>
-        <div data-activity class="mx-auto mb-1 h-10 w-full max-w-chat shrink-0 px-3">
-          <div class="flex h-full items-center gap-2 border-t border-line text-sm" role="status">
-            <Spinner class="shrink-0 text-status-working" />
-            <span class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={doing()}>
-              {doing() || (data.state.status === "starting" ? "Starting" : "Working")}
-            </span>
-            <Show when={!data.state.activity && data.state.status === "working" && started()}>
-              {since => <Elapsed since={since()} />}
-            </Show>
-            <Show when={!data.state.activity && data.state.status === "working" && data.rate}>
-              {rate => (
-                // Not announced: it changes every second.
-                <span class="shrink-0 whitespace-nowrap tabular-nums" title="Generation speed" aria-hidden="true">
-                  {speed(rate())}
-                </span>
-              )}
-            </Show>
-          </div>
-        </div>
-      </Show>
-    );
-  }
 }
 
 function RowView(props: { rowKey: string; rows: Map<string, Row> }) {

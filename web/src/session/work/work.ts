@@ -13,11 +13,13 @@ const LIVE: ReadonlySet<Status> = new Set<Status>([
 
 export const isRunning = ({ status }: { status: Status }): boolean => LIVE.has(status);
 
-/** What a button that opens a list says about it: how many run, or else how many there are. */
+/** How many run, or else how many there are. */
+export const shownCount = (list: readonly { status: Status }[]): number => list.filter(isRunning).length || list.length;
+
+/** What a button that opens a list says about it. */
 export function countLabel(list: readonly Pick<Subagent | Job, "status">[], noun: string): string {
-  const running = list.filter(isRunning).length;
-  const count = running || list.length;
-  return `${count} ${noun}${count === 1 ? "" : "s"}${running ? " running" : ""}`;
+  const count = shownCount(list);
+  return `${count} ${noun}${count === 1 ? "" : "s"}${list.some(isRunning) ? " running" : ""}`;
 }
 
 /**
