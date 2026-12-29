@@ -93,7 +93,9 @@ type Session struct {
 	sentState []byte
 	sentRate  float64
 	sentJobs  []protocol.Job
-	usedAt    time.Time
+	// sentServices are those of the project, as subscribers know them.
+	sentServices []protocol.Service
+	usedAt       time.Time
 }
 
 // rpcState is the part of get_state shown to users.
@@ -395,8 +397,13 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 		s.loadAgents()
 	}
 	s.publishState()
+	s.publishServices()
 	s.subs[sub] = true
 	s.usedAt = time.Now()
+	if !s.isAgent() {
+		// The known list may be old.
+		s.hub.services.touch(s.tr.Meta.Cwd)
+	}
 	if s.proc == nil && !s.booting && !s.isAgent() {
 		if s.path != "" {
 			go s.checkHeld()
@@ -416,7 +423,7 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	}
 	snap := &protocol.Snapshot{
 		Cursor: protocol.Cursor{Epoch: s.epoch, Seq: s.seq},
-		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(), Btw: s.btw, Jobs: s.jobs(),
+		Page:   s.tr.Page("", pageSize), State: s.state(), Live: s.live, Rate: s.rate(), Btw: s.btw, Jobs: s.jobs(), Services: s.sentServices,
 	}
 	for _, tool := range s.tools {
 		snap.Tools = append(snap.Tools, *tool)

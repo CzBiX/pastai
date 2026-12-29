@@ -368,6 +368,35 @@ type Job struct {
 	Output string `json:"output,omitempty"`
 }
 
+type ServiceStatus string
+
+const (
+	ServiceStatusStarting   ServiceStatus = "starting"
+	ServiceStatusRunning    ServiceStatus = "running"
+	ServiceStatusReady      ServiceStatus = "ready"
+	ServiceStatusRestarting ServiceStatus = "restarting"
+	ServiceStatusStopping   ServiceStatus = "stopping"
+	ServiceStatusExited     ServiceStatus = "exited"
+	ServiceStatusFailed     ServiceStatus = "failed"
+)
+
+// Service is a named process that omp's own daemon runs for a project. All
+// sessions of the project share it, and it goes on when their processes end.
+type Service struct {
+	ID     string        `json:"id"`
+	Name   string        `json:"name"`
+	Status ServiceStatus `json:"status"`
+	// Command is the command line as the agent wrote it.
+	Command string `json:"command,omitempty"`
+	// Owner is the ID of the session that started it, when omp knows.
+	Owner     string `json:"owner,omitempty"`
+	StartedAt int64  `json:"startedAt"`
+	EndedAt   int64  `json:"endedAt,omitempty"`
+	// ExitCode is left out when the service was stopped.
+	ExitCode int `json:"exitCode,omitempty"`
+	Restarts int `json:"restarts,omitempty"`
+}
+
 type RequestKind string
 
 const (
@@ -529,6 +558,8 @@ type Snapshot struct {
 	// Agents are all subagents of the session, the first started first.
 	Agents []Subagent `json:"agents,omitempty"`
 	Jobs   []Job      `json:"jobs,omitempty"`
+	// Services are those of the project, not only of this session.
+	Services []Service `json:"services,omitempty"`
 	// Rate is how many tokens per second the model generates, or last did; 0
 	// when unknown.
 	Rate float64 `json:"rate,omitempty"`
@@ -608,6 +639,8 @@ const (
 	SessionEventTypeAgents SessionEventType = "agents"
 	// SessionEventTypeJobs adds or updates background jobs, and drops those in removed.
 	SessionEventTypeJobs SessionEventType = "jobs"
+	// SessionEventTypeServices replaces the list of services; none are left when it is absent.
+	SessionEventTypeServices SessionEventType = "services"
 	// SessionEventTypeBtw shows a side question, or (btw absent) puts it away.
 	SessionEventTypeBtw SessionEventType = "btw"
 	// SessionEventTypeBtwDelta appends text to the last answer of the side question.
@@ -637,6 +670,7 @@ type SessionEvent struct {
 	Btw       *BtwTopic     `json:"btw,omitempty"`
 	Agents    []Subagent    `json:"agents,omitempty"`
 	Jobs      []Job         `json:"jobs,omitempty"`
+	Services  []Service     `json:"services,omitempty"`
 	Removed   []string      `json:"removed,omitempty"`
 	// NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
 	NewSessionID string     `json:"newSessionId,omitempty"`
@@ -690,6 +724,16 @@ type CommandParams struct {
 type AgentParams struct {
 	SessionID string `json:"sessionId"`
 	AgentID   string `json:"agentId"`
+}
+
+type ServiceParams struct {
+	SessionID string `json:"sessionId"`
+	ServiceID string `json:"serviceId"`
+}
+
+type ServiceLogsResult struct {
+	// Text is the end of the output; it may hold terminal escapes.
+	Text string `json:"text"`
 }
 
 type JobParams struct {

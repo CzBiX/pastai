@@ -444,6 +444,38 @@ export interface Job {
    */
   output?: string;
 }
+export const ServiceStatusStarting = "starting";
+export const ServiceStatusRunning = "running";
+export const ServiceStatusReady = "ready";
+export const ServiceStatusRestarting = "restarting";
+export const ServiceStatusStopping = "stopping";
+export const ServiceStatusExited = "exited";
+export const ServiceStatusFailed = "failed";
+export type ServiceStatus = typeof ServiceStatusStarting | typeof ServiceStatusRunning | typeof ServiceStatusReady | typeof ServiceStatusRestarting | typeof ServiceStatusStopping | typeof ServiceStatusExited | typeof ServiceStatusFailed;
+/**
+ * Service is a named process that omp's own daemon runs for a project. All
+ * sessions of the project share it, and it goes on when their processes end.
+ */
+export interface Service {
+  id: string;
+  name: string;
+  status: ServiceStatus;
+  /**
+   * Command is the command line as the agent wrote it.
+   */
+  command?: string;
+  /**
+   * Owner is the ID of the session that started it, when omp knows.
+   */
+  owner?: string;
+  startedAt: number /* int64 */;
+  endedAt?: number /* int64 */;
+  /**
+   * ExitCode is left out when the service was stopped.
+   */
+  exitCode?: number /* int */;
+  restarts?: number /* int */;
+}
 export const RequestKindSelect = "select";
 export const RequestKindConfirm = "confirm";
 export const RequestKindInput = "input";
@@ -644,6 +676,10 @@ export interface Snapshot {
   agents?: Subagent[];
   jobs?: Job[];
   /**
+   * Services are those of the project, not only of this session.
+   */
+  services?: Service[];
+  /**
    * Rate is how many tokens per second the model generates, or last did; 0
    * when unknown.
    */
@@ -751,6 +787,10 @@ export const SessionEventTypeAgents = "agents";
  */
 export const SessionEventTypeJobs = "jobs";
 /**
+ * SessionEventTypeServices replaces the list of services; none are left when it is absent.
+ */
+export const SessionEventTypeServices = "services";
+/**
  * SessionEventTypeBtw shows a side question, or (btw absent) puts it away.
  */
 export const SessionEventTypeBtw = "btw";
@@ -762,7 +802,7 @@ export const SessionEventTypeBtwDelta = "btw_delta";
  * SessionEventTypeMoved: the conversation continues in another session.
  */
 export const SessionEventTypeMoved = "moved";
-export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeAgents | typeof SessionEventTypeJobs | typeof SessionEventTypeBtw | typeof SessionEventTypeBtwDelta | typeof SessionEventTypeMoved;
+export type SessionEventType = typeof SessionEventTypeItems | typeof SessionEventTypeReset | typeof SessionEventTypeLive | typeof SessionEventTypeBlock | typeof SessionEventTypeDelta | typeof SessionEventTypeTool | typeof SessionEventTypeToolEnd | typeof SessionEventTypeState | typeof SessionEventTypeRequest | typeof SessionEventTypeRequestDone | typeof SessionEventTypeNotice | typeof SessionEventTypeEditorText | typeof SessionEventTypeRate | typeof SessionEventTypeAgents | typeof SessionEventTypeJobs | typeof SessionEventTypeServices | typeof SessionEventTypeBtw | typeof SessionEventTypeBtwDelta | typeof SessionEventTypeMoved;
 /**
  * SessionEvent is the data of the "session" event.
  */
@@ -785,6 +825,7 @@ export interface SessionEvent {
   btw?: BtwTopic;
   agents?: Subagent[];
   jobs?: Job[];
+  services?: Service[];
   removed?: string[];
   /**
    * NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
@@ -835,6 +876,16 @@ export interface CommandParams {
 export interface AgentParams {
   sessionId: string;
   agentId: string;
+}
+export interface ServiceParams {
+  sessionId: string;
+  serviceId: string;
+}
+export interface ServiceLogsResult {
+  /**
+   * Text is the end of the output; it may hold terminal escapes.
+   */
+  text: string;
 }
 export interface JobParams {
   sessionId: string;

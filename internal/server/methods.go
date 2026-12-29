@@ -130,6 +130,22 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return nil, s.StopJob(ctx, p.JobID)
 		})
+	case "session.service.logs":
+		handle(c, frame, func(p protocol.ServiceParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.ServiceLogs(ctx, p.ServiceID)
+		})
+	case "session.service.stop":
+		handle(c, frame, func(p protocol.ServiceParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.StopService(ctx, p.ServiceID)
+		})
 	case "session.btw.ask":
 		handle(c, frame, func(p protocol.BtwAskParams) (any, error) {
 			s, err := h.Session(p.SessionID)

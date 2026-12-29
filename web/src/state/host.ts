@@ -185,7 +185,7 @@ export interface Sending {
   images: number;
 }
 
-/** What is open of the work beside the agent: the subagents, one of them, or the background tasks. */
+/** What is open of the work beside the agent: the subagents, one of them, or the background tasks and services. */
 export type WorkPanel = { kind: "agents"; agentId?: string } | { kind: "jobs" };
 
 const draftKey = (hostId: string, sessionId: string) => `pastai.draft.${hostId}.${sessionId}`;

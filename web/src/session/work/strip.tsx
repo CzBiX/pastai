@@ -3,16 +3,17 @@ import type { Session, WorkPanel } from "../../state/host";
 import { Sheet } from "../../ui/sheet";
 import { AgentRow } from "./agent-row";
 import { AgentView } from "./agent-view";
-import { JobList } from "./job-list";
-import { countLabel, isRunning } from "./work";
+import { BackgroundTasks } from "./job-list";
+import { countLabel, isRunning, tasksLabel } from "./work";
 
-/** Buttons above the composer for what works beside the agent: subagents and background tasks. */
+/** Buttons above the composer for what works beside the agent: subagents, background tasks and services. */
 export function WorkStrip(props: { session: Session }) {
   const agents = () => props.session.data.agents;
   const jobs = () => props.session.data.jobs;
+  const tasks = () => tasksLabel(jobs(), props.session.data.services);
   return (
     <>
-      <Show when={agents().length + jobs().length > 0}>
+      <Show when={agents().length > 0 || tasks()}>
         {/* A phone's open keyboard leaves no room for it. */}
         <div class="flex shrink-0 flex-wrap gap-2 [@media(max-height:480px)]:hidden">
           <Show when={agents().length > 0}>
@@ -23,13 +24,15 @@ export function WorkStrip(props: { session: Session }) {
               onClick={() => props.session.showPanel({ kind: "agents" })}
             />
           </Show>
-          <Show when={jobs().length > 0}>
-            <Pill
-              icon="icon-[carbon--terminal]"
-              label={countLabel(jobs(), "background task")}
-              running={jobs().some(isRunning)}
-              onClick={() => props.session.showPanel({ kind: "jobs" })}
-            />
+          <Show when={tasks()}>
+            {label => (
+              <Pill
+                icon="icon-[carbon--terminal]"
+                label={label()}
+                running={jobs().some(isRunning)}
+                onClick={() => props.session.showPanel({ kind: "jobs" })}
+              />
+            )}
           </Show>
         </div>
       </Show>
@@ -80,7 +83,7 @@ function WorkSheet(props: { session: Session }) {
     >
       <Switch>
         <Match when={panel()?.kind === "jobs"}>
-          <JobList session={props.session} />
+          <BackgroundTasks session={props.session} />
         </Match>
         <Match when={agent()}>
           {shown => (

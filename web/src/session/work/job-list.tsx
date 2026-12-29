@@ -1,29 +1,35 @@
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import type { Job } from "../../protocol.gen";
 import type { Session } from "../../state/host";
 import { Output } from "../transcript/parts";
 import { plainText } from "../transcript/text";
-import { WorkStatus, WorkTime } from "./status";
-import { StopButton } from "./stop-button";
-import { isRunning } from "./work";
+import { ServiceList } from "./service-list";
+import { WorkGroup, WorkRow } from "./work-list";
 
-/** Tool calls that go on in the background. A single one is open. */
-export function JobList(props: { session: Session }) {
+/** What goes on in the background: tool calls of the session and services of its project. A single one is open. */
+export function BackgroundTasks(props: { session: Session }) {
   const jobs = () => props.session.data.jobs;
+  const services = () => props.session.data.services;
+  const single = () => jobs().length + services().length === 1;
   return (
-    <Show when={jobs().length > 0} fallback={<p class="text-muted">No background tasks</p>}>
-      <ul class="flex flex-col gap-2">
-        <For each={jobs()} keyed={job => job.id}>
-          {job => <JobRow session={props.session} job={job()} initial={jobs().length === 1} />}
-        </For>
-      </ul>
+    <Show when={jobs().length + services().length > 0} fallback={<p class="text-muted">No background tasks</p>}>
+      <div class="flex flex-col gap-4">
+        <Show when={jobs().length > 0}>
+          <WorkGroup heading={services().length > 0 ? "This session" : undefined}>
+            <For each={jobs()} keyed={job => job.id}>
+              {job => <JobRow session={props.session} job={job()} initial={single()} />}
+            </For>
+          </WorkGroup>
+        </Show>
+        <Show when={services().length > 0}>
+          <ServiceList session={props.session} single={single()} />
+        </Show>
+      </div>
     </Show>
   );
 }
 
 function JobRow(props: { session: Session; job: Job; initial: boolean }) {
-  const [toggled, setToggled] = createSignal<boolean>();
-  const open = () => toggled() ?? props.initial;
   const output = () => plainText(props.job.output ?? "").trimEnd();
   const facts = () =>
     [
@@ -34,45 +40,18 @@ function JobRow(props: { session: Session; job: Job; initial: boolean }) {
       .filter(Boolean)
       .join(" · ");
   return (
-    <li class="overflow-hidden rounded-lg border border-line">
-      <div class="flex items-center gap-2 pr-2">
-        <button
-          type="button"
-          aria-expanded={open() ? "true" : "false"}
-          class="flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left hover:bg-control touch:min-h-11"
-          onClick={() => setToggled(!open())}
-        >
-          <WorkStatus status={props.job.status} />
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate font-medium">{props.job.title || props.job.command || props.job.id}</span>
-            <span class="flex gap-2 text-xs text-muted">
-              <span class="min-w-0 truncate">{facts()}</span>
-              <WorkTime of={props.job} />
-            </span>
-          </span>
-          <span
-            class={[
-              "mt-0.5 icon-[carbon--chevron-right] size-4 shrink-0 text-muted transition-transform duration-100",
-              { "rotate-90": open() },
-            ]}
-            aria-hidden="true"
-          />
-        </button>
-        <Show when={isRunning(props.job)}>
-          <StopButton
-            label={`Stop ${props.job.title || props.job.id}`}
-            onStop={() => props.session.call("job.stop", { jobId: props.job.id })}
-          />
-        </Show>
-      </div>
-      <Show when={open()}>
-        <div class="flex flex-col divide-y divide-line border-t border-line">
-          <Show when={props.job.command}>{command => <Output label="Command" text={command()} />}</Show>
-          <Show when={output()} fallback={<p class="px-3 py-2 text-xs text-muted">No output</p>}>
-            {text => <Output tail text={text()} />}
-          </Show>
-        </div>
+    <WorkRow
+      of={props.job}
+      status={props.job.status}
+      name={props.job.title || props.job.command || props.job.id}
+      facts={facts()}
+      initial={props.initial}
+      onStop={() => props.session.call("job.stop", { jobId: props.job.id })}
+    >
+      <Show when={props.job.command}>{command => <Output label="Command" text={command()} />}</Show>
+      <Show when={output()} fallback={<p class="px-3 py-2 text-xs text-muted">No output</p>}>
+        {text => <Output tail text={text()} />}
       </Show>
-    </li>
+    </WorkRow>
   );
 }

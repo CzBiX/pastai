@@ -68,6 +68,7 @@ type Hub struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	done      chan struct{}
+	services  *services
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -89,7 +90,7 @@ func New(cfg Config) *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Hub{
 		cfg: cfg, lister: omp.NewLister(cfg.Dirs), shell: omp.NewShellEngine(cfg.Omp, cfg.Env), kick: make(chan struct{}, 1),
-		ctx: ctx, cancel: cancel, done: make(chan struct{}),
+		ctx: ctx, cancel: cancel, done: make(chan struct{}), services: newServices(),
 		sessions: map[string]*Session{}, watchers: map[Subscriber]bool{},
 		list: map[string]protocol.SessionSummary{}, paths: map[string]string{}, held: map[string]bool{},
 	}
@@ -101,6 +102,7 @@ func New(cfg Config) *Hub {
 	h.restore()
 	h.refresh()
 	go h.loop()
+	go h.pollServices()
 	return h
 }
 
@@ -123,6 +125,7 @@ func (h *Hub) Close() {
 	saving.Wait()
 	h.cancel()
 	<-h.done
+	<-h.services.done
 	h.cfg.Processes.Close()
 	ending.Wait()
 	h.shell.Close()

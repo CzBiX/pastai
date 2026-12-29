@@ -1,13 +1,46 @@
-import type { Job, Subagent } from "../../protocol.gen";
+import type { Job, Service, Subagent } from "../../protocol.gen";
 
-export const isRunning = ({ status }: Pick<Subagent | Job, "status">): boolean =>
-  status === "running" || status === "pending";
+export type Status = (Subagent | Job | Service)["status"];
+
+const LIVE: ReadonlySet<Status> = new Set<Status>([
+  "pending",
+  "running",
+  "starting",
+  "ready",
+  "restarting",
+  "stopping",
+]);
+
+export const isRunning = ({ status }: { status: Status }): boolean => LIVE.has(status);
 
 /** What a button that opens a list says about it: how many run, or else how many there are. */
 export function countLabel(list: readonly Pick<Subagent | Job, "status">[], noun: string): string {
   const running = list.filter(isRunning).length;
   const count = running || list.length;
   return `${count} ${noun}${count === 1 ? "" : "s"}${running ? " running" : ""}`;
+}
+
+/** What the button to the background tasks says. Services alone are not counted: they are not the session's work. */
+export const tasksLabel = (jobs: readonly Pick<Job, "status">[], services: readonly Service[]): string | undefined =>
+  jobs.length > 0 ? countLabel(jobs, "background task") : services.length > 0 ? "Services" : undefined;
+
+/** The status to show of a service: one that exited with an error has failed. */
+export const serviceStatus = ({ status, exitCode }: Pick<Service, "status" | "exitCode">): Service["status"] =>
+  status === "exited" && exitCode ? "failed" : status;
+
+/** What to know of a service at a glance. `ownerTitle` is what the session that started it is called, if known. */
+export function serviceFacts(service: Service, sessionId: string, ownerTitle?: string): string {
+  const { status, exitCode, restarts, owner } = service;
+  const starter = owner === sessionId ? "this session" : ownerTitle;
+  return [
+    isRunning(service) && status !== "running" && status !== "ready" && status,
+    // While it runs, the code is that of an earlier run.
+    !isRunning(service) && exitCode && `exit code ${exitCode}`,
+    restarts && `${restarts} restart${restarts === 1 ? "" : "s"}`,
+    starter && `started by ${starter}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** How many subagents are above one: omp names them "Parent.Child". */

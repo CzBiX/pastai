@@ -1984,3 +1984,91 @@ func TestBackgroundJobs(t *testing.T) {
 		t.Error("the internal command is listed")
 	}
 }
+
+// A named service belongs to the directory and to omp's own daemon, which this
+// test shares with the user.
+func TestServices(t *testing.T) {
+	h := newHost(t, "")
+	name := "pastai-test-" + strings.ToLower(store.RandomID()[:8])
+	t.Cleanup(func() {
+		// With omp stopped nothing can start the service any more.
+		h.stop()
+		if out, err := exec.Command("omp", "ps", "stop", name, "--dir", h.cwd).CombinedOutput(); err != nil {
+			t.Logf("stop the service: %v: %s", err, out)
+		}
+	})
+	c := h.pair()
+	other := filepath.Join(h.data, "other")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	id, second, elsewhere := c.create(h.cwd), c.create(h.cwd), c.create(other)
+	c.prompt(id, `call: bash {"i":"Serving","name":"`+name+`","command":"echo started; sleep 300"}`)
+	live := func(service protocol.Service) bool {
+		return service.Status == protocol.ServiceStatusRunning || service.Status == protocol.ServiceStatusReady
+	}
+	listed := func(what, session string, match func(protocol.Service) bool) protocol.Service {
+		t.Helper()
+		ev := c.wait(what, func(ev protocol.SessionEvent) bool {
+			if ev.SessionID == elsewhere && len(ev.Services) > 0 {
+				t.Errorf("services of another directory: %+v", ev.Services)
+			}
+			return ev.SessionID == session && len(ev.Services) == 1 && match(ev.Services[0])
+		})
+		return ev.Services[0]
+	}
+	service := listed("the service", id, live)
+	if service.Name != name || service.Command != "echo started; sleep 300" || service.Owner != id || service.StartedAt == 0 || service.EndedAt != 0 {
+		t.Errorf("running service: %+v", service)
+	}
+	if snap := c.subscribe(second, nil); len(snap.Services) != 1 || snap.Services[0] != service {
+		t.Errorf("services of a second session: %+v", snap.Services)
+	}
+	if snap := c.subscribe(elsewhere, nil); len(snap.Services) != 0 {
+		t.Errorf("services of another directory: %+v", snap.Services)
+	}
+	params := protocol.ServiceParams{SessionID: id, ServiceID: service.ID}
+	logs := func() {
+		t.Helper()
+		var result protocol.ServiceLogsResult
+		c.must("session.service.logs", params, &result)
+		if !strings.Contains(result.Text, "started") || strings.Contains(result.Text, name) {
+			t.Errorf("logs: %q", result.Text)
+		}
+	}
+	logs()
+	for _, method := range []string{"session.service.logs", "session.service.stop"} {
+		for _, params := range []protocol.ServiceParams{{SessionID: id, ServiceID: "unknown"}, {SessionID: elsewhere, ServiceID: service.ID}} {
+			if err := c.call(method, params, nil); err == nil || err.Code != protocol.ErrorCodeNotFound {
+				t.Errorf("%s of an unknown service: %v", method, err)
+			}
+		}
+	}
+
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	stopped := func() {
+		t.Helper()
+		if c.subscribe(id, nil).State.Running {
+			t.Error("omp was started")
+		}
+	}
+	stopped()
+	if again := listed("the service after a restart", id, live); again != service {
+		t.Errorf("service after a restart: %+v, before: %+v", again, service)
+	}
+	logs()
+	stopped()
+
+	c.must("session.service.stop", params, nil)
+	ended := listed("the end", id, func(service protocol.Service) bool { return service.EndedAt > 0 })
+	if ended.ID != service.ID || ended.Status != protocol.ServiceStatusExited || ended.ExitCode != 0 {
+		t.Errorf("stopped service: %+v", ended)
+	}
+	logs()
+	if err := c.call("session.service.stop", params, nil); err == nil || err.Code != protocol.ErrorCodeBadRequest {
+		t.Errorf("stopped twice: %v", err)
+	}
+	stopped()
+}

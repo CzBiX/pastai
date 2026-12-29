@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Item, Job, SessionEvent, SessionStatus, Snapshot, Subagent } from "../protocol.gen";
+import type { Item, Job, Service, SessionEvent, SessionStatus, Snapshot, Subagent } from "../protocol.gen";
 import { applyEvent, applySnapshot, asksUser, emptySession, prependPage, turnEnded } from "./session-data";
 
 const item = (id: string, extra: Partial<Item> = {}): Item => ({ id, kind: "assistant", time: 0, ...extra });
@@ -79,6 +79,24 @@ test("subagents and background tasks are updated in place", () => {
   ]);
   applySnapshot(data, snapshot(20, []));
   expect([data.agents, data.jobs]).toEqual([[], []]);
+});
+
+test("the project's services come with the snapshot and are replaced as a whole", () => {
+  const { data, send } = session();
+  const service = (id: string, status: Service["status"]): Service => ({ id, name: id, status, startedAt: 1 });
+  expect(data.services).toEqual([]);
+  applySnapshot(data, { ...snapshot(5, []), services: [service("web", "starting"), service("db", "ready")] });
+  expect(data.services.map(({ id }) => id)).toEqual(["web", "db"]);
+  send({ type: "services", services: [service("api", "running"), service("web", "exited")] });
+  expect(data.services.map(({ id, status }) => [id, status])).toEqual([
+    ["api", "running"],
+    ["web", "exited"],
+  ]);
+  send({ type: "services" });
+  expect(data.services).toEqual([]);
+  send({ type: "services", services: [service("web", "running")] });
+  applySnapshot(data, snapshot(20, []));
+  expect(data.services).toEqual([]);
 });
 
 test("a side question streams, survives a snapshot and is put away", () => {

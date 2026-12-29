@@ -6,6 +6,7 @@ import type {
   Live,
   Page,
   Request,
+  Service,
   SessionEvent,
   SessionState,
   SessionSummary,
@@ -34,6 +35,8 @@ export interface SessionData {
   agents: Subagent[];
   /** Background tasks. */
   jobs: Job[];
+  /** Named processes of the project, shared by its sessions. */
+  services: Service[];
 }
 
 /** Whether a turn is going on, perhaps waiting for the user. */
@@ -70,6 +73,7 @@ export function emptySession(): SessionData {
     btw: null,
     agents: [],
     jobs: [],
+    services: [],
   };
 }
 
@@ -95,6 +99,7 @@ export function applySnapshot(data: SessionData, snapshot: Snapshot): void {
   data.btw = snapshot.btw ?? null;
   data.agents = snapshot.agents ?? [];
   data.jobs = snapshot.jobs ?? [];
+  data.services = snapshot.services ?? [];
 }
 
 export function prependPage(data: SessionData, page: Page): void {
@@ -160,6 +165,9 @@ export function applyEvent(data: SessionData, event: SessionEvent): boolean {
     case "jobs":
       data.jobs = data.jobs.filter(({ id }) => !event.removed?.includes(id));
       update(data.jobs, event.jobs);
+      break;
+    case "services":
+      data.services = event.services ?? [];
       break;
     case "btw":
       data.btw = event.btw ?? null;
