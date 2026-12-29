@@ -4,7 +4,6 @@ import { SessionView } from "../session/session-view";
 import { closeTab, findHost, openTerminalUI, tabDocument } from "../state/app";
 import type { Host } from "../state/host";
 import { copyTab, type FileTab, type Tab, tabKey, type TerminalTab } from "../state/layout";
-import { createRead } from "../state/read";
 import { TerminalView } from "../terminal/terminal-view";
 import { Button } from "../ui/button";
 import { startCommit, startTerminal } from "./sidebar-state";
@@ -72,8 +71,6 @@ function TerminalPane(props: { host: Host; tab: TerminalTab; tabKey: string }) {
     else await startTerminal(host, tabInfo(tab).cwd || "~", tab);
     closeTab(tab);
   };
-  // The messages of a terminal UI are read there.
-  createRead(() => (tab.sessionId ? { host, id: tab.sessionId } : undefined));
   return (
     <TerminalView
       host={host}

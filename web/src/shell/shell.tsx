@@ -4,6 +4,7 @@ import { changePanel, MAX_WIDTH as MAX_FILES_WIDTH, MIN_WIDTH as MIN_FILES_WIDTH
 import { hosts, settleTerminalTab, staleTerminalTabs } from "../state/app";
 import type { Host } from "../state/host";
 import { copyTab, type TerminalTab } from "../state/layout";
+import { createRead } from "../state/read";
 import { rememberSession } from "../state/recent";
 import { isMobile } from "../state/ui";
 import { Button } from "../ui/button";
@@ -28,6 +29,7 @@ import { focusedTab, tabInfo } from "./tab-info";
 export function Shell() {
   createPageMeta();
   createAddress();
+  createRead();
   /** The daemon this page came from; pair links lead to it. */
   const own = () =>
     hosts()

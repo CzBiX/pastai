@@ -1,7 +1,6 @@
 import { For, Show } from "solid-js";
 import { closeTab, tabOf } from "../state/app";
 import type { Session } from "../state/host";
-import { createRead } from "../state/read";
 import { isReadOnly } from "../state/session-data";
 import { attempt } from "../state/toast";
 import { Button } from "../ui/button";
@@ -14,7 +13,6 @@ import { TodoStrip } from "./work/todo";
 
 /** One session: its messages, the questions omp waits on, and the composer. */
 export function SessionView(props: { session: Session }) {
-  createRead(() => props.session);
   const state = () => props.session.data.state;
   return (
     <div data-session class="flex min-h-0 min-w-0 flex-1 flex-col">

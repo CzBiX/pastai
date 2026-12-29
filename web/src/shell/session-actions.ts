@@ -1,5 +1,5 @@
 import { fork } from "../session/composer/actions";
-import { closeTab, findHost, isShown, keepTab, layout, openTerminalUI, showTerminalUI } from "../state/app";
+import { closeTab, findHost, keepTab, layout, openTerminalUI, showTerminalUI } from "../state/app";
 import type { Host } from "../state/host";
 import {
   copyTab,
@@ -11,6 +11,7 @@ import {
   type Tab,
   terminalTab,
 } from "../state/layout";
+import { markUnread } from "../state/read";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import { isRunning } from "../session/work/work";
@@ -28,12 +29,10 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
   const tab = sessionTab(host.id, sessionId);
   const info = tabInfo(tab);
   const busy = isBusy(info) || info.status === "starting";
-  const update = (change: { archived?: boolean; read?: boolean }) =>
-    void attempt(host.request("sessions.update", { sessionId, ...change }));
   const archive: MenuItem = {
     label: summary?.archived ? "Unarchive" : "Archive",
     icon: "icon-[carbon--archive]",
-    onSelect: () => update({ archived: !summary?.archived }),
+    onSelect: () => void attempt(host.request("sessions.update", { sessionId, archived: !summary?.archived })),
   };
   if (summary?.unsupported) return [archive];
   // omp's terminal UI has it, and does these itself.
@@ -67,18 +66,12 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
     },
     ...terminalUIActions(host, sessionId),
     ...terminalActions(host, info.cwd),
-    ...(summary?.unread
-      ? [{ label: "Mark as read", icon: "icon-[carbon--email]", onSelect: () => update({ read: true }) }]
-      : []),
     ...(summary && !summary.unread
       ? [
           {
             label: "Mark as unread",
             icon: "icon-[carbon--email-new]",
-            // On screen it would be read again at once.
-            description: isShown(tab) ? "The session is on screen" : undefined,
-            disabled: isShown(tab),
-            onSelect: () => update({ read: false }),
+            onSelect: () => void attempt(markUnread(host, sessionId)),
           },
         ]
       : []),
