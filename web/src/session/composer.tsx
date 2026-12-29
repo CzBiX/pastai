@@ -11,7 +11,7 @@ import { Spinner } from "../ui/spinner";
 import { BtwCard, dismissBtw } from "./btw/card";
 import { BtwHistory } from "./btw/history";
 import { createStop, send as sendDraft } from "./composer/actions";
-import { AdvisorBadge } from "./composer/advisor-badge";
+import { AdvisorButton } from "./composer/advisor-button";
 import { addImages, Attachments, hasFiles, IMAGE_TYPES } from "./composer/attachments";
 import { CompletionList, createCompletion } from "./composer/completion";
 import { ContextUsage } from "./composer/context-usage";
@@ -19,7 +19,7 @@ import { createGhost } from "./composer/ghost";
 import { ModelPicker } from "./composer/model-picker";
 import { QueueList } from "./composer/queue";
 import { createTextBox } from "./composer/text-box";
-import { ThinkingMenu } from "./composer/thinking-menu";
+import { ThinkingLevel } from "./composer/thinking-level";
 import { dollars } from "./figures";
 
 /** The input of a session, with what waits to be sent and the settings of the next turn. */
@@ -77,8 +77,6 @@ function InTerminal(props: { session: Session; terminalId: string }) {
   );
 }
 
-const PICKER =
-  "inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-control hover:text-fg touch:h-11";
 /** Beside the text of a command's output in the transcript, and the width of a character there. */
 const OUTPUT_SPACE = 64;
 const OUTPUT_CHARACTER = 7.25;
@@ -363,19 +361,18 @@ function Editor(props: { session: Session }) {
             }}
           />
           <IconButton icon="icon-[carbon--image]" label="Add images" onClick={() => files.click()} />
-          {/* Laid out as in omp's status line: Opus 5 👁 · ◒ high */}
+          {/* As in omp's status line, but with the advisor last and a button of its own: Opus 5 · ◒ high 👁 */}
           <button
             type="button"
-            title="Choose model"
-            // The model name gives way first, then the thinking level.
-            class={[PICKER, "min-w-0 shrink-[99] touch:min-w-11 touch:justify-center"]}
+            title="Choose model and thinking level"
+            class="inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-control hover:text-fg touch:h-11 touch:min-w-11 touch:justify-center"
             aria-haspopup="dialog"
             onClick={() => setPicking(true)}
           >
             <span class="truncate">{state().model?.name.replace(/^Claude /, "") || "Choose model"}</span>
+            <ThinkingLevel session={props.session} iconOnly={working() && hasContent()} />
           </button>
-          <AdvisorBadge advisors={state().advisors} class={{ "@max-[340px]:hidden": working() && hasContent() }} />
-          <ThinkingMenu session={props.session} class={`${PICKER} min-w-7 touch:min-w-11`} />
+          <AdvisorButton session={props.session} class={{ "@max-[420px]:hidden": working() && hasContent() }} />
           <Show when={state().planMode}>
             <span class="inline-flex shrink-0 items-center gap-1 px-1.5 text-accent-text" title="Plan mode">
               <span class="icon-[carbon--plan] size-4" role="img" aria-label="Plan mode" />

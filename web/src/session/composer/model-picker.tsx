@@ -6,6 +6,7 @@ import { isTouch } from "../../state/ui";
 import { Button } from "../../ui/button";
 import { Sheet } from "../../ui/sheet";
 import { Spinner } from "../../ui/spinner";
+import { ThinkingLevels } from "./thinking-level";
 
 interface PickerProps {
   session: Session;
@@ -17,10 +18,16 @@ const number = new Intl.NumberFormat();
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const price = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
 
-/** omp's model picker: recent models first, filters by provider and capability; `@` in the search lists the roles. */
+/** omp's model picker: recent models first, filters by provider and capability; `@` in the search lists the roles.
+ * It stays open after a choice, for the thinking level of the new model; choosing the current model closes it. */
 export function ModelPicker(props: PickerProps) {
   return (
-    <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Choose model" class="h-[600px] w-[720px]!">
+    <Sheet
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title="Model and thinking level"
+      class="h-[600px] w-[720px]!"
+    >
       <Picker session={props.session} onDone={() => props.onOpenChange(false)} />
     </Sheet>
   );
@@ -36,6 +43,9 @@ function Picker(props: { session: Session; onDone: () => void }) {
   const [error, setError] = createSignal<string>();
   const [loading, setLoading] = createSignal(true);
   const [choosing, setChoosing] = createSignal<ModelRow>();
+  /** Chosen from this result, which still marks the model before it. */
+  const [chosen, setChosen] = createSignal<ModelRow | undefined>(() => (result(), undefined));
+  const isCurrent = (row: ModelRow) => (chosen() ? row === chosen() : row.current === true);
   const [active, setActive] = createSignal(() => (result(), 0));
   let root!: HTMLDivElement;
   let input!: HTMLInputElement;
@@ -92,12 +102,15 @@ function Picker(props: { session: Session; onDone: () => void }) {
 
   const choose = async (row: ModelRow) => {
     if (choosing()) return;
+    const close = isCurrent(row);
     setChoosing(row);
     const done = await attempt(
       props.session.call<object>("setModel", { provider: row.provider, modelId: row.id, role: row.role }),
     );
     setChoosing(undefined);
-    if (done) props.onDone();
+    if (!done) return;
+    if (close) props.onDone();
+    else setChosen(row);
   };
 
   const rows = () => result()?.rows ?? [];
@@ -135,7 +148,7 @@ function Picker(props: { session: Session; onDone: () => void }) {
     <div
       ref={el => (root = el)}
       tabindex="-1"
-      class="outline-none max-sm:min-h-[60dvh] sm:grid sm:h-full sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:gap-x-3"
+      class="outline-none max-sm:min-h-[60dvh] sm:grid sm:h-full sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[auto_auto_minmax(0,1fr)_auto] sm:gap-x-3"
     >
       {/* Stays above the list on a phone, where the whole sheet scrolls. */}
       <div class="max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:bg-raised max-sm:pb-1 sm:contents">
@@ -213,6 +226,7 @@ function Picker(props: { session: Session; onDone: () => void }) {
                           row={row}
                           index={group().from + index()}
                           active={active() === group().from + index()}
+                          current={isCurrent(row)}
                           busy={choosing() === row}
                           onChoose={() => void choose(row)}
                         />
@@ -230,6 +244,11 @@ function Picker(props: { session: Session; onDone: () => void }) {
           </Show>
         </Show>
       </div>
+      {/* The negative margin and offset cover the padding of the sheet, where the list would show. */}
+      <ThinkingLevels
+        session={props.session}
+        class="max-sm:sticky max-sm:-bottom-4 max-sm:z-10 max-sm:-mb-4 max-sm:bg-raised max-sm:py-2 sm:col-span-2 sm:mt-2 sm:flex sm:min-w-0 sm:items-center sm:gap-3 sm:border-t sm:border-line sm:pt-2"
+      />
     </div>
   );
 }
@@ -327,6 +346,7 @@ function Row(props: {
   row: ModelRow;
   index: number;
   active: boolean;
+  current: boolean;
   busy: boolean;
   onChoose: () => void;
 }) {
@@ -351,9 +371,9 @@ function Row(props: {
       id={`${props.id}-${props.index}`}
       data-index={props.index}
       role="option"
-      aria-selected={props.row.current ? "true" : "false"}
+      aria-selected={props.current ? "true" : "false"}
       class={[
-        "flex cursor-default scroll-mt-8 max-sm:scroll-mt-48 items-center gap-2 rounded-md px-2 py-1.5 select-none can-hover:hover:bg-control touch:min-h-11",
+        "flex cursor-default scroll-mt-8 max-sm:scroll-mt-48 max-sm:scroll-mb-20 items-center gap-2 rounded-md px-2 py-1.5 select-none can-hover:hover:bg-control touch:min-h-11",
         { "can-hover:bg-control": props.active },
       ]}
       onClick={() => props.onChoose()}
@@ -390,7 +410,7 @@ function Row(props: {
       <Show
         when={props.busy}
         fallback={
-          <Show when={props.row.current}>
+          <Show when={props.current}>
             <span class="icon-[carbon--checkmark] size-4 shrink-0 text-accent-text" aria-hidden="true" />
           </Show>
         }
