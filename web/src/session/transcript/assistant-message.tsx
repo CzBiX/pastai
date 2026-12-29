@@ -8,7 +8,6 @@ import { imageRefs, Images } from "./images";
 import { Markdown } from "./markdown";
 import { CopyButton } from "./parts";
 import { blockText, buildParts, type Row, shownBlocks } from "./rows";
-import { speed } from "./text";
 import { Rest, ToolGroup } from "./tool-group";
 import { TurnStats, TurnTime } from "./turn-footer";
 
@@ -52,14 +51,6 @@ export function AssistantMessage(props: { row: Row }) {
                   <TurnStats end={end()} />
                   <TurnTime end={end()} />
                 </>
-              )}
-            </Show>
-            <Show when={props.row.end?.turn.rate}>
-              {rate => (
-                <span class="px-1 whitespace-nowrap tabular-nums" title="Average generation speed of this turn">
-                  <span class="sr-only">Average generation speed </span>
-                  {speed(rate())}
-                </span>
               )}
             </Show>
           </Show>
