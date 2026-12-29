@@ -4,6 +4,9 @@ import { Spinner } from "../ui/spinner";
 import { Elapsed } from "./transcript/parts";
 import { speed } from "./transcript/text";
 
+/** Sets a figure apart from what is before it, and goes when the figure is hidden. */
+const DOT = "before:mr-2 before:text-muted before:content-['·']";
+
 /** Whether there is an activity to show. */
 export function isActive({ data: { state } }: Session): boolean {
   return Boolean(state.activity) || state.status === "working" || state.status === "starting";
@@ -22,12 +25,18 @@ export function Activity(props: { session: Session; class?: string; rateClass?: 
       <span class="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={doing()}>
         {doing() || (state().status === "starting" ? "Starting" : "Working")}
       </span>
-      <Show when={timed() && started()}>{since => <Elapsed since={since()} />}</Show>
+      <Show when={timed() && started()}>
+        {since => (
+          <span class={["shrink-0 whitespace-nowrap", DOT]}>
+            <Elapsed since={since()} />
+          </span>
+        )}
+      </Show>
       <Show when={timed() && data().rate}>
         {rate => (
           // Not announced: it changes every second.
           <span
-            class={["shrink-0 whitespace-nowrap tabular-nums", props.rateClass]}
+            class={["shrink-0 whitespace-nowrap tabular-nums", DOT, props.rateClass]}
             title="Generation speed"
             aria-hidden="true"
           >
