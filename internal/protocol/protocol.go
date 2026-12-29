@@ -12,7 +12,7 @@ package protocol
 import "encoding/json"
 
 // Version is the protocol version exchanged in the handshake.
-const Version = 2
+const Version = 3
 
 const (
 	// BinaryUpload is a client chunk of the upload whose id upload.begin returned.

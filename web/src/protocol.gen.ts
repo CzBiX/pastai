@@ -17,7 +17,7 @@ transfer id, then the data (see BinaryUpload and BinaryDownload).
 /**
  * Version is the protocol version exchanged in the handshake.
  */
-export const Version = 2;
+export const Version = 3;
 /**
  * BinaryUpload is a client chunk of the upload whose id upload.begin returned.
  */
