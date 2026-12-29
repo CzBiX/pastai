@@ -3,6 +3,7 @@ package omp
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"os"
@@ -89,7 +90,16 @@ func NewLister(dirs Dirs) *Lister {
 	return &Lister{dirs: dirs, cache: map[string]scanned{}}
 }
 
-// List returns every session file worth showing, newest first.
+// Active is when the conversation last went on: its last message, or the file's
+// last write while there is none.
+func (i *Info) Active() time.Time {
+	if i.LastMessage.IsZero() {
+		return i.Modified
+	}
+	return i.LastMessage
+}
+
+// List returns every session file worth showing, the last active first.
 func (l *Lister) List() ([]*Info, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -155,7 +165,7 @@ func (l *Lister) List() ([]*Info, error) {
 		}
 	}
 	slices.SortFunc(list, func(a, b *Info) int {
-		if c := b.Modified.Compare(a.Modified); c != 0 {
+		if c := cmp.Or(b.Active().Compare(a.Active()), b.Modified.Compare(a.Modified)); c != 0 {
 			return c
 		}
 		return strings.Compare(b.Path, a.Path)
@@ -375,7 +385,7 @@ type Folded struct {
 
 // Fold groups copies of one conversation as omp's /resume does: files that
 // continue another one, and automatic forks (rewind, edit, retry). Pinned
-// sessions keep a row of their own. list must be newest first.
+// sessions keep a row of their own. list must be ordered as List returns it.
 func Fold(list []*Info, pinned map[string]bool) []Folded {
 	byKey := make(map[string]*Info, len(list)*2)
 	for _, info := range list {

@@ -1214,13 +1214,13 @@ func TestClearAndList(t *testing.T) {
 	update(protocol.SessionUpdateParams{Read: ptr(false)}, func(s protocol.SessionSummary) bool { return s.Unread })
 	update(protocol.SessionUpdateParams{Read: ptr(true)}, func(s protocol.SessionSummary) bool { return !s.Unread })
 
-	// omp appends to the file when its process exits; that is nothing new to read.
+	// omp appends to the file when its process exits; that is no activity and nothing new to read.
 	h.stop()
 	h.start()
 	c, _ = h.auth(c.credential)
 	var after protocol.SessionList
 	c.must("sessions.watch", nil, &after)
-	if len(after.Sessions) != 1 || after.Sessions[0].ModifiedAt <= list.Sessions[0].ModifiedAt || after.Sessions[0].Unread {
+	if len(after.Sessions) != 1 || after.Sessions[0].ModifiedAt != list.Sessions[0].ModifiedAt || after.Sessions[0].Unread {
 		t.Fatalf("list after the process exited: %+v", after)
 	}
 }

@@ -124,8 +124,9 @@ type SessionSummary struct {
 	Cwd   string `json:"cwd"`
 	Title string `json:"title"`
 	// Preview is the start of the first message, shown while there is no title.
-	Preview    string        `json:"preview"`
-	CreatedAt  int64         `json:"createdAt"`
+	Preview   string `json:"preview"`
+	CreatedAt int64  `json:"createdAt"`
+	// ModifiedAt is the time of the last message, not of the last write to the file.
 	ModifiedAt int64         `json:"modifiedAt"`
 	Status     SessionStatus `json:"status"`
 	Pinned     bool          `json:"pinned,omitempty"`

@@ -131,6 +131,9 @@ export interface SessionSummary {
    */
   preview: string;
   createdAt: number /* int64 */;
+  /**
+   * ModifiedAt is the time of the last message, not of the last write to the file.
+   */
   modifiedAt: number /* int64 */;
   status: SessionStatus;
   pinned?: boolean;

@@ -240,6 +240,46 @@ func TestLastMessageTime(t *testing.T) {
 	}
 }
 
+func TestListOrder(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "p"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	day := func(n int) time.Time { return time.Date(2026, 12, n, 0, 0, 0, 0, time.UTC) }
+	for _, file := range []struct {
+		id, extra         string
+		message, modified int
+	}{
+		{"root", "", 10, 20}, // opened long after its last message
+		{"retry", `,"parentSession":"root","forkTrigger":"retry"`, 12, 12},
+		{"other", "", 11, 11},
+		{"empty", "", 0, 13},
+		{"same", "", 11, 14},
+	} {
+		text := `{"type":"title","v":1,"title":"` + file.id + `"}` + "\n" +
+			`{"type":"session","version":3,"id":"` + file.id + `","timestamp":"2026-12-01T00:00:00Z","cwd":"/w"` + file.extra + "}\n"
+		if file.message != 0 {
+			text += `{"type":"message","timestamp":"` + day(file.message).Format(time.RFC3339) + `","message":{"role":"assistant","content":[]}}` + "\n"
+		}
+		path := filepath.Join(dir, "p", file.id+".jsonl")
+		appendTo(t, path, text)
+		if err := os.Chtimes(path, day(file.modified), day(file.modified)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := NewLister(Dirs{Sessions: dir}).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, row := range Fold(list, nil) {
+		got = append(got, fmt.Sprintf("%s@%d", row.ID, row.Active().UTC().Day()))
+	}
+	if strings.Join(got, " ") != "empty@13 retry@12 same@11 other@11" {
+		t.Fatalf("rows %v", got)
+	}
+}
+
 func TestUsage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	usage := func(input, read, write int, cost string) string {

@@ -249,7 +249,7 @@ func (h *Hub) refresh() {
 	for _, row := range omp.Fold(files, pins) {
 		sum := protocol.SessionSummary{
 			ID: row.ID, Cwd: row.Cwd, Title: row.Title, Preview: row.Preview,
-			CreatedAt: row.Created.UnixMilli(), ModifiedAt: row.Modified.UnixMilli(),
+			CreatedAt: row.Created.UnixMilli(), ModifiedAt: row.Active().UnixMilli(),
 			Status: summaryStatus(row.Status), Folded: row.Hidden, Unsupported: row.Version > omp.SessionVersion,
 		}
 		if s := live[row.ID]; s != nil {
@@ -325,7 +325,7 @@ func (h *Hub) checkLeases(files []*omp.Info) {
 	var ids []string
 	for _, file := range files {
 		if time.Since(file.Modified) > leaseWindow {
-			break
+			continue
 		}
 		s := h.sessions[file.ID]
 		if file.Status == omp.StatusInterrupted && (s == nil || !s.running()) {
