@@ -31,7 +31,7 @@ export function QueueList(props: { session: Session; onEdit: () => void }) {
   return (
     <Show when={entries().length > 0}>
       <ul
-        class="min-h-11 shrink-[100] overflow-y-auto rounded-lg border border-line"
+        class="min-h-8 shrink-[100] overflow-y-auto rounded-lg border border-line touch:min-h-11"
         aria-label="Messages waiting to be sent"
       >
         <For each={entries()} keyed={false}>
