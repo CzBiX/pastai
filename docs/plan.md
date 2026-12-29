@@ -284,7 +284,7 @@ RPC 模式会关闭 omp 的自动触发（`PI_NO_TITLE=1`），但生成器仍�
 
 连续的工具调用（含其间的思考）跨消息合成一组，组标题概括做了什么，如 `Edited 2 files and ran 3 commands`；单个调用不套组。只有最新的调用自动展开，它所在的组也随之展开；后面出现新调用或新消息（思考不算）后自动收起。用户手动展开或收起的不受影响，含有手动展开内容的组也不会自动收起。
 
-对话末尾的状态行显示 agent 正在做什么，规则同 TUI：取最新的运行中工具调用的意图（参数 `i`，冒号后的细节去掉），或模型写的思考标题（omp 的 `thinkingTitles` 设置）；工具结束后模型继续思考时保留这句话，回复完成后清除。没有时显示 `Working`。omp 默认只在 TUI 里让模型写意图，所以 omp 扩展在用户没有设置 `tools.intentTracing` 时把它打开。RPC 不提供这句话，由 daemon 按事件推出，放在会话状态里。等待时换成等待的对象：agent 停下等后台任务或子 agent 时显示 `Waiting for background job X`，等 advisor 审阅时显示 `Waiting for review by advisor X`；这期间会话仍算工作中，可以停止。advisor 的名字来自 RPC 事件；后台任务的名字 RPC 不提供，由 omp 扩展在进程内每秒读取一次，读不到时显示 `Waiting for background work`。
+agent 工作时，状态行固定在输入框上方，不随对话滚动，显示 agent 正在做什么、已用时间和实时速度；这一轮结束后它消失，时长和统计显示在该轮回复下方（见“用量统计”）。内容规则同 TUI：取最新的运行中工具调用的意图（参数 `i`，冒号后的细节去掉），或模型写的思考标题（omp 的 `thinkingTitles` 设置）；工具结束后模型继续思考时保留这句话，回复完成后清除。没有时显示 `Working`。omp 默认只在 TUI 里让模型写意图，所以 omp 扩展在用户没有设置 `tools.intentTracing` 时把它打开。RPC 不提供这句话，由 daemon 按事件推出，放在会话状态里。等待时换成等待的对象：agent 停下等后台任务或子 agent 时显示 `Waiting for background job X`，等 advisor 审阅时显示 `Waiting for review by advisor X`；这期间会话仍算工作中，可以停止。advisor 的名字来自 RPC 事件；后台任务的名字 RPC 不提供，由 omp 扩展在进程内每秒读取一次，读不到时显示 `Waiting for background work`。
 
 bash 卡片默认显示 omp 解析后的命令（即 TUI 的 Pseudo 视图）：一步一行，标出网络、写入、删除等影响，以及每步的退出码和耗时；运行中突出当前步骤。可以切换到原文，复制的始终是原文。审批时只显示原文。
 
@@ -310,7 +310,7 @@ bash 卡片默认显示 omp 解析后的命令（即 TUI 的 Pseudo 视图）：
 - **每轮的工作时长**显示在该轮回复下方（`Worked for 2m 3s`），从 agent 收到消息算到最后一条回复或工具结果，包含工具执行和等待后台任务的时间；鼠标悬停时换成结束时间，触屏上点一下显示 3 秒。旁边的图标展开该轮的统计：模型、速度、总时长、模型用时、首 token 时间、步数、token 数和成本（含子 agent）；PC 上悬停或点击，触屏上打开底部面板。布局参考 paseo。
 - 每轮的统计由 daemon 沿会话树累计，附在每条回复上，所以一轮被分页切开时数字仍完整，历史会话也有。
 - **每轮的平均生成速度**只在统计面板里显示：各条消息的输出 token 之和除以生成耗时之和（会话文件里的 `usage.output` 和 `duration`），不含工具执行时间；和 omp 一样忽略不足 100 毫秒的消息。
-- **实时生成速度**只在运行中显示，在对话末尾的状态行里，取自 omp 的实时计量（TUI 的 `composer.tokenRate`）。RPC 的 `tokensPerSecond` 只是上一条消息的平均值，所以由 omp 扩展每秒读取一次，变化时用 `setStatus` 报告。它单独作为 `rate` 事件推送，不触发会话列表更新；没有 omp 进程时不显示。
+- **实时生成速度**只在运行中显示，在输入框上方的状态行里，取自 omp 的实时计量（TUI 的 `composer.tokenRate`）。RPC 的 `tokensPerSecond` 只是上一条消息的平均值，所以由 omp 扩展每秒读取一次，变化时用 `setStatus` 报告。它单独作为 `rate` 事件推送，不触发会话列表更新；没有 omp 进程时不显示。
 - 其余数字来自会话文件，历史会话也能显示。成本按标价计算，含子 agent；模型没有价格时不显示。
 - 实时速度用到 omp 的内部接口，升级 omp 后要重跑 `TestRate`。
 
