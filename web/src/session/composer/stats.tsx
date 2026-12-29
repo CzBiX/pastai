@@ -13,7 +13,7 @@ export function Stats(props: { session: Session; class?: JSX.ClassValue }) {
     <Show when={rate() || cost()}>
       <div
         class={[
-          "flex shrink-0 flex-col items-end px-1 text-[10px]/3 whitespace-nowrap text-muted tabular-nums @min-[520px]:flex-row @min-[520px]:gap-3 @min-[520px]:text-xs",
+          "flex shrink-0 flex-col items-end px-1 text-[10px]/3 whitespace-nowrap text-muted tabular-nums @max-[340px]:hidden @min-[520px]:flex-row @min-[520px]:gap-3 @min-[520px]:text-xs",
           props.class,
         ]}
       >

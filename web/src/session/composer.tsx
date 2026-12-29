@@ -248,13 +248,14 @@ function Editor(props: { session: Session }) {
           <button
             type="button"
             title="Choose model"
-            class={[PICKER, "min-w-0 touch:min-w-11 touch:justify-center"]}
+            // The model name gives way first, then the thinking level.
+            class={[PICKER, "min-w-0 shrink-[99] touch:min-w-11 touch:justify-center"]}
             aria-haspopup="dialog"
             onClick={() => setPicking(true)}
           >
             <span class="truncate">{state().model?.name || "Choose model"}</span>
           </button>
-          <ThinkingMenu session={props.session} class={`${PICKER} shrink-0`} />
+          <ThinkingMenu session={props.session} class={`${PICKER} min-w-7 touch:min-w-11`} />
           <Show when={state().planMode}>
             <span class="inline-flex shrink-0 items-center gap-1 px-1.5 text-accent-text" title="Plan mode">
               <span class="icon-[carbon--plan] size-4" role="img" aria-label="Plan mode" />

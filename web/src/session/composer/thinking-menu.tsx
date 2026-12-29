@@ -19,7 +19,7 @@ export function ThinkingMenu(props: { session: Session; class?: string }) {
         }))}
       >
         <span class="icon-[carbon--idea] size-4 shrink-0" aria-hidden="true" />
-        <span class="whitespace-nowrap">{levelName(state().thinking || "default")}</span>
+        <span class="truncate">{levelName(state().thinking || "default")}</span>
       </Menu>
     </Show>
   );
