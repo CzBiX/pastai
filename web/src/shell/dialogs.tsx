@@ -1,5 +1,6 @@
 import { createMemo, Match, Show, Switch } from "solid-js";
 import { Sheet } from "../ui/sheet";
+import { DeleteForm } from "./delete-form";
 import { closeDialog, dialog, type DialogState } from "./dialog-state";
 import { AddWorkspaceForm, NewSessionForm } from "./directory-dialogs";
 import { RenameForm } from "./rename-form";
@@ -7,6 +8,7 @@ import { Settings } from "./settings";
 
 const TITLES: Record<DialogState["kind"], string> = {
   rename: "Rename session",
+  delete: "Delete session",
   session: "New session",
   workspace: "Add workspace",
   settings: "Settings",
@@ -26,6 +28,9 @@ export function Dialogs() {
           <Switch>
             <Match when={state.kind === "rename" && state}>
               {rename => <RenameForm host={rename().host} sessionId={rename().sessionId} />}
+            </Match>
+            <Match when={state.kind === "delete" && state}>
+              {target => <DeleteForm host={target().host} sessionId={target().sessionId} />}
             </Match>
             <Match when={state.kind === "session"}>
               <NewSessionForm host={state.host} />

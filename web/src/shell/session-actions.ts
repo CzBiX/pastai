@@ -69,7 +69,17 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
           },
         ]
       : []),
-    ...(summary ? [archive] : []),
+    ...(summary
+      ? [
+          archive,
+          {
+            label: "Delete",
+            icon: "icon-[carbon--trash-can]",
+            danger: true,
+            onSelect: () => afterMenu(() => setDialog({ kind: "delete", host, sessionId })),
+          },
+        ]
+      : []),
   ];
 }
 

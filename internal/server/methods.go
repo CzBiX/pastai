@@ -202,6 +202,14 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return nil, s.Rename(ctx, p.Title)
 		})
+	case "session.delete":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return nil, s.Delete(ctx)
+		})
 	case "session.fork":
 		handle(c, frame, func(p protocol.SessionParams) (any, error) {
 			s, err := h.Session(p.SessionID)

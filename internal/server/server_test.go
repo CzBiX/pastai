@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -774,7 +775,46 @@ func TestDelete(t *testing.T) {
 	h.start()
 	c, _ = h.auth(c.credential)
 	c.subscribe(id, nil)
-	remove(id, "/delete")
+	id = remove(id, "/delete")
+
+	running := func() bool {
+		return exec.Command("pgrep", "-P", strconv.Itoa(os.Getpid()), "-f", "--", "--mode rpc-ui").Run() == nil
+	}
+	// From the menu nothing goes on, also when the session works or does not run.
+	gone := func(id string) {
+		t.Helper()
+		c.must("session.delete", protocol.SessionParams{SessionID: id}, nil)
+		moved := c.wait("move", func(ev protocol.SessionEvent) bool {
+			return ev.Type == protocol.SessionEventTypeMoved && ev.SessionID == id
+		})
+		if moved.Reason != protocol.MoveReasonDeleted || moved.NewSessionID != "" {
+			t.Errorf("deleted: moved = %+v", moved)
+		}
+		var list protocol.SessionList
+		c.must("sessions.watch", nil, &list)
+		if len(list.Sessions) != 0 {
+			t.Errorf("list after deleting: %+v", list.Sessions)
+		}
+		if running() {
+			t.Error("omp still runs")
+		}
+	}
+	if !running() {
+		t.Error("no omp process found")
+	}
+	c.prompt(id, "slow: 500")
+	c.wait("streamed text", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeDelta })
+	gone(id)
+
+	id = c.create(h.cwd)
+	c.prompt(id, "stopped")
+	c.waitText(protocol.ItemKindAssistant, "echo: stopped")
+	c.waitStatus(protocol.SessionStatusIdle)
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	c.subscribe(id, nil)
+	gone(id)
 }
 
 // readUntilRunning keeps reading the session while its omp process starts.

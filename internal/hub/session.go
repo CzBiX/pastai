@@ -738,7 +738,7 @@ func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []
 		}
 	}
 	if text == deleteCommand && len(images) == 0 {
-		return deleteSession(ctx, s, pr)
+		return deleteAndContinue(ctx, s, pr)
 	}
 	if command && slices.Contains(tuiCommands, name) {
 		return none, badRequest("/" + name + " is only available in omp's terminal UI")
@@ -796,19 +796,39 @@ var ownCommands = map[string]func(context.Context, *Session, *proc) (protocol.Pr
 		fork, err := s.Fork(ctx)
 		return protocol.PromptResult{Local: true, SessionID: fork.SessionID}, err
 	},
-	"delete": deleteSession,
+	"delete": deleteAndContinue,
 }
 
 // deleteCommand is how RPC mode offers /delete; it refuses while a turn runs.
 const deleteCommand = "/session delete"
 
-// deleteSession has omp delete the session with its files and go on in a new one.
-// Like /delete in the TUI, it stops a running turn.
-func deleteSession(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
-	none := protocol.PromptResult{}
+// deleteAndContinue is /delete: the process goes on in a new session.
+func deleteAndContinue(ctx context.Context, s *Session, p *proc) (protocol.PromptResult, error) {
+	_, err := s.delete(ctx, p, false)
+	return protocol.PromptResult{Local: true}, err
+}
+
+// Delete deletes the session without going on in another one.
+func (s *Session) Delete(ctx context.Context) error {
+	p, err := s.ensure(ctx)
+	if err != nil {
+		return err
+	}
+	next, err := s.delete(ctx, p, true)
+	if next != nil {
+		next.stop()
+		s.hub.forget(next.id)
+	}
+	return err
+}
+
+// delete has omp delete the session with its files, which moves the process to
+// a new session. Like /delete in the TUI, it stops a running turn. With end it
+// returns the new session, whose process the caller stops.
+func (s *Session) delete(ctx context.Context, p *proc, end bool) (*Session, error) {
 	// Queued messages would start another turn.
 	if _, err := p.client.AbortAndRestoreQueue(ctx); err != nil {
-		return none, rpcError(err)
+		return nil, rpcError(err)
 	}
 	p.gate.Lock()
 	defer p.gate.Unlock()
@@ -816,10 +836,10 @@ func deleteSession(ctx context.Context, s *Session, p *proc) (protocol.PromptRes
 	// omp deletes the session it is in, which must still be this one.
 	state, err := p.getState(ctx)
 	if err != nil {
-		return none, rpcError(err)
+		return nil, rpcError(err)
 	}
 	if p.session != s || state.SessionID != s.id {
-		return none, badRequest("The conversation went on in another session; nothing was deleted")
+		return nil, badRequest("The conversation went on in another session; nothing was deleted")
 	}
 	_, err = p.client.Call(ctx, "prompt", omprpc.PromptCommand{Message: deleteCommand}, longCall)
 	reason := protocol.MoveReasonDeleted
@@ -827,18 +847,23 @@ func deleteSession(ctx context.Context, s *Session, p *proc) (protocol.PromptRes
 	gone := errors.Is(statErr, fs.ErrNotExist)
 	if !gone {
 		reason = protocol.MoveReasonCommand
+	} else if end {
+		p.stopping.Store(true)
 	}
 	// Even a failed command may have switched.
 	p.verify(reason)
 	if err != nil {
-		return none, rpcError(err)
+		return nil, rpcError(err)
 	}
 	if !gone || p.session == s {
 		// omp says why in its command output.
-		return none, &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "omp could not delete the session"}
+		return nil, &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "omp could not delete the session"}
 	}
 	s.hub.forget(s.id)
-	return protocol.PromptResult{Local: true}, nil
+	if end {
+		return p.session, nil
+	}
+	return nil, nil
 }
 
 var ownCommandHelp = []protocol.SlashCommand{

@@ -364,7 +364,12 @@ func (p *proc) verify(reason protocol.MoveReason) {
 		old.mu.Lock()
 		old.held = reason == protocol.MoveReasonTakenOver
 		old.detach()
-		old.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeMoved, NewSessionID: next.id, Reason: reason})
+		moved := protocol.SessionEvent{Type: protocol.SessionEventTypeMoved, Reason: reason}
+		// A process about to end only left its session.
+		if !p.stopping.Load() {
+			moved.NewSessionID = next.id
+		}
+		old.publish(moved)
 		old.mu.Unlock()
 		p.hub.touch()
 		return

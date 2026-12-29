@@ -584,7 +584,7 @@ export interface SessionEvent {
   requestId?: string;
   notice?: Notice;
   /**
-   * NewSessionID is where a moved conversation went.
+   * NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
    */
   newSessionId?: string;
   reason?: MoveReason;

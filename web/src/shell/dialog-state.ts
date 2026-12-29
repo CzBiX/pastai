@@ -3,6 +3,7 @@ import type { Host } from "../state/host";
 
 export type DialogState =
   | { kind: "rename"; host: Host; sessionId: string }
+  | { kind: "delete"; host: Host; sessionId: string }
   | { kind: "session"; host: Host }
   | { kind: "workspace"; host: Host }
   | { kind: "settings"; host: Host };

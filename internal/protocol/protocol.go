@@ -497,7 +497,7 @@ type SessionEvent struct {
 	Request   *Request      `json:"request,omitempty"`
 	RequestID string        `json:"requestId,omitempty"`
 	Notice    *Notice       `json:"notice,omitempty"`
-	// NewSessionID is where a moved conversation went.
+	// NewSessionID is where a moved conversation went; empty when it was deleted and nothing goes on.
 	NewSessionID string     `json:"newSessionId,omitempty"`
 	Reason       MoveReason `json:"reason,omitempty"`
 }
