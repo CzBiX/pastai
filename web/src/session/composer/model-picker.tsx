@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
-import type { ModelRow, ModelsResult } from "../../protocol.gen";
+import type { ModelProvider, ModelRow, ModelsResult } from "../../protocol.gen";
 import type { Session } from "../../state/host";
 import { attempt } from "../../state/toast";
 import { isTouch } from "../../state/ui";
@@ -13,10 +13,14 @@ interface PickerProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** omp's model picker: recent models first; `@` in the search lists the roles. */
+const number = new Intl.NumberFormat();
+const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const price = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
+
+/** omp's model picker: recent models first, filters by provider and capability; `@` in the search lists the roles. */
 export function ModelPicker(props: PickerProps) {
   return (
-    <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Choose model" class="h-[560px]">
+    <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Choose model" class="h-[600px] w-[720px]!">
       <Picker session={props.session} onDone={() => props.onOpenChange(false)} />
     </Sheet>
   );
@@ -25,6 +29,9 @@ export function ModelPicker(props: PickerProps) {
 function Picker(props: { session: Session; onDone: () => void }) {
   const id = createUniqueId();
   const [query, setQuery] = createSignal("");
+  const [provider, setProvider] = createSignal("");
+  const [reasoning, setReasoning] = createSignal(false);
+  const [images, setImages] = createSignal(false);
   const [result, setResult] = createSignal<ModelsResult>();
   const [error, setError] = createSignal<string>();
   const [loading, setLoading] = createSignal(true);
@@ -34,12 +41,30 @@ function Picker(props: { session: Session; onDone: () => void }) {
   let input!: HTMLInputElement;
   let list: HTMLDivElement | undefined;
   let asked = 0;
+  let searched = "";
 
-  const load = async (search: string) => {
+  const params = createMemo(() => ({
+    query: query().trim(),
+    provider: provider(),
+    reasoning: reasoning(),
+    images: images(),
+  }));
+  /** The roles are a short list of their own, without filters. */
+  const roles = () => params().query.startsWith("@");
+  const filtered = () => !roles() && (provider() !== "" || reasoning() || images());
+  const clearFilters = () => {
+    setProvider("");
+    setReasoning(false);
+    setImages(false);
+    // The button that had the focus goes.
+    if (!isTouch()) input.focus();
+  };
+
+  const load = async (search: ReturnType<typeof params>) => {
     const ask = ++asked;
     setLoading(true);
     try {
-      const answer = await props.session.call<ModelsResult>("models", { query: search });
+      const answer = await props.session.call<ModelsResult>("models", search);
       if (ask !== asked) return;
       setResult(answer);
       setError(undefined);
@@ -50,9 +75,12 @@ function Picker(props: { session: Session; onDone: () => void }) {
     setLoading(false);
   };
   createEffect(
-    () => query().trim(),
+    () => params(),
     search => {
-      const timer = setTimeout(() => void load(search), search ? 200 : 0);
+      // Only typing waits for more.
+      const typing = search.query !== "" && search.query !== searched;
+      searched = search.query;
+      const timer = setTimeout(() => void load(search), typing ? 200 : 0);
       return () => {
         clearTimeout(timer);
         asked++;
@@ -78,15 +106,16 @@ function Picker(props: { session: Session; onDone: () => void }) {
     return [
       { label: "Recent", from: 0, rows: rows().slice(0, recent) },
       {
-        label: recent > 0 ? "All models" : rows()[0]?.role ? "Roles" : "Models",
+        label: rows()[0]?.role ? "Roles" : recent > 0 ? (searched ? "Matches" : "All") : "Models",
         from: recent,
         rows: rows().slice(recent),
       },
     ].filter(group => group.rows.length > 0);
   });
   createEffect(
-    () => active(),
-    at => {
+    // A new list starts at its top, also when its first row was active before.
+    () => [active(), result()] as const,
+    ([at]) => {
       list?.querySelector(`[data-index="${at}"]`)?.scrollIntoView({ block: "nearest" });
     },
   );
@@ -103,9 +132,14 @@ function Picker(props: { session: Session; onDone: () => void }) {
   };
 
   return (
-    <div ref={el => (root = el)} tabindex="-1" class="outline-none max-sm:min-h-[60dvh]">
-      <div class="sticky top-0 z-10 bg-raised pb-2">
-        <div class="relative">
+    <div
+      ref={el => (root = el)}
+      tabindex="-1"
+      class="outline-none max-sm:min-h-[60dvh] sm:grid sm:h-full sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:gap-x-3"
+    >
+      {/* Stays above the list on a phone, where the whole sheet scrolls. */}
+      <div class="max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:bg-raised max-sm:pb-1 sm:contents">
+        <div class="relative sm:col-span-2 sm:mb-2">
           <span
             class="absolute top-1/2 left-2.5 icon-[carbon--search] size-4 -translate-y-1/2 text-muted"
             aria-hidden="true"
@@ -134,48 +168,157 @@ function Picker(props: { session: Session; onDone: () => void }) {
             </span>
           </Show>
         </div>
+        <Providers providers={result()?.providers ?? []} value={provider()} disabled={roles()} onChange={setProvider} />
+        <div class="flex items-center gap-1.5 max-sm:pt-1.5" role="group" aria-label="Capabilities">
+          <Toggle icon="icon-[carbon--idea]" on={reasoning()} disabled={roles()} onChange={setReasoning}>
+            Reasoning
+          </Toggle>
+          <Toggle icon="icon-[carbon--image]" on={images()} disabled={roles()} onChange={setImages}>
+            Image input
+          </Toggle>
+        </div>
       </div>
-      <Show when={error()}>
-        {message => (
-          <div class="flex flex-col items-center gap-3 py-8 text-center text-muted">
-            <p>{message()}</p>
-            <Button onClick={() => void load(query().trim())}>Retry</Button>
-          </div>
-        )}
-      </Show>
-      <Show when={!error() && result()}>
-        <Show when={rows().length > 0} fallback={<p class="py-8 text-center text-muted">No matching models</p>}>
-          <div ref={el => (list = el)} id={id} role="listbox" aria-label="Models" class="-mx-2">
-            <For each={groups()} keyed={group => group.label}>
-              {group => (
-                <div role="group" aria-label={group().label}>
-                  <p class="px-2 pt-2 pb-1 text-xs text-muted" aria-hidden="true">
-                    {group().label}
-                  </p>
-                  <For each={group().rows}>
-                    {(row, index) => (
-                      <Row
-                        id={id}
-                        row={row}
-                        index={group().from + index()}
-                        active={active() === group().from + index()}
-                        busy={choosing() === row}
-                        onChoose={() => void choose(row)}
-                      />
-                    )}
-                  </For>
-                </div>
-              )}
-            </For>
-          </div>
-          <Show when={result()!.total > rows().length}>
-            <p class="py-3 text-center text-xs text-muted">
-              {result()!.total - rows().length} more, type a name to narrow the list
-            </p>
+      <div class="sm:min-h-0 sm:overflow-y-auto">
+        <Show when={error()}>
+          {message => (
+            <div class="flex flex-col items-center gap-3 py-8 text-center text-muted">
+              <p>{message()}</p>
+              <Button onClick={() => void load(params())}>Retry</Button>
+            </div>
+          )}
+        </Show>
+        <Show when={!error() && result()}>
+          <Show
+            when={rows().length > 0}
+            fallback={
+              <div class="flex flex-col items-center gap-3 py-8 text-center text-muted">
+                <p>No matching models</p>
+                <Show when={filtered()}>
+                  <Button onClick={clearFilters}>Clear filters</Button>
+                </Show>
+              </div>
+            }
+          >
+            <div ref={el => (list = el)} id={id} role="listbox" aria-label="Models" class="max-sm:-mx-2">
+              <For each={groups()} keyed={group => group.label}>
+                {group => (
+                  <div role="group" aria-label={group().label}>
+                    <p class="px-2 pt-2 pb-1 text-xs text-muted" aria-hidden="true">
+                      {group().label}
+                    </p>
+                    <For each={group().rows}>
+                      {(row, index) => (
+                        <Row
+                          id={id}
+                          row={row}
+                          index={group().from + index()}
+                          active={active() === group().from + index()}
+                          busy={choosing() === row}
+                          onChoose={() => void choose(row)}
+                        />
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+            </div>
+            <Show when={result()!.total > rows().length}>
+              <p class="py-3 text-center text-xs text-muted">
+                {result()!.total - rows().length} more, type a name to narrow the list
+              </p>
+            </Show>
           </Show>
         </Show>
-      </Show>
+      </div>
     </div>
+  );
+}
+
+/** One provider or all of them: a list beside the models, on a phone a row that scrolls. */
+function Providers(props: {
+  providers: ModelProvider[];
+  value: string;
+  disabled: boolean;
+  onChange: (id: string) => void;
+}) {
+  const options = () => [
+    { id: "", label: "All", count: props.providers.reduce((sum, provider) => sum + provider.count, 0) },
+    ...props.providers.map(provider => ({ ...provider, label: provider.id })),
+  ];
+  const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
+    const count = options().length;
+    const at = options().findIndex(option => option.id === props.value);
+    let next: number;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") next = (at + 1) % count;
+    else if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = (at + count - 1) % count;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = count - 1;
+    else return;
+    event.preventDefault();
+    props.onChange(options()[next]!.id);
+    (event.currentTarget.children[next] as HTMLElement).focus();
+  };
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Provider"
+      class="flex gap-1.5 overflow-x-auto overscroll-x-contain max-sm:-mx-4 max-sm:scrollbar-none max-sm:px-4 max-sm:pt-1.5 sm:row-span-2 sm:min-h-0 sm:flex-col sm:gap-0.5 sm:overflow-x-hidden"
+      onKeyDown={onKeyDown}
+    >
+      <For each={options()} keyed={option => option.id}>
+        {option => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={option().id === props.value ? "true" : "false"}
+            tabindex={option().id === props.value ? 0 : -1}
+            disabled={props.disabled}
+            title={option().label}
+            // The search keeps the focus, for the arrow keys and more typing.
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => props.onChange(option().id)}
+            class={[
+              "flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-left -outline-offset-2 disabled:opacity-50 touch:h-11",
+              option().id === props.value
+                ? "bg-control-strong font-medium"
+                : "max-sm:bg-control can-hover:hover:bg-control",
+            ]}
+          >
+            <span class="min-w-0 flex-1 truncate">{option().label}</span>
+            <Show when={!props.disabled}>
+              <span class="shrink-0 text-xs font-normal text-muted tabular-nums">{number.format(option().count)}</span>
+            </Show>
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+function Toggle(props: {
+  icon: string;
+  on: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.on ? "true" : "false"}
+      disabled={props.disabled}
+      onMouseDown={event => event.preventDefault()}
+      onClick={() => props.onChange(!props.on)}
+      class={[
+        "flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 disabled:opacity-50 touch:h-11",
+        props.on
+          ? "border-accent-text text-accent-text"
+          : "border-line text-muted can-hover:hover:bg-control can-hover:hover:text-fg",
+      ]}
+    >
+      <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
+      {props.children}
+    </button>
   );
 }
 
@@ -188,6 +331,21 @@ function Row(props: {
   onChoose: () => void;
 }) {
   const badges = () => (props.row.role ? [props.row.role] : (props.row.roles ?? []));
+  const facts = () => {
+    const { intelligence, window, price: cost } = props.row;
+    return [
+      ...(intelligence ? [{ text: `Int ${intelligence}`, title: `Intelligence ${intelligence}` }] : []),
+      ...(window ? [{ text: compact.format(window), title: `${number.format(window)} tokens of context` }] : []),
+      ...(cost
+        ? [
+            {
+              text: `$${price.format(cost.input)}/${price.format(cost.output)}`,
+              title: `$${price.format(cost.input)} in, $${price.format(cost.output)} out per million tokens`,
+            },
+          ]
+        : []),
+    ];
+  };
   return (
     <div
       id={`${props.id}-${props.index}`}
@@ -195,7 +353,7 @@ function Row(props: {
       role="option"
       aria-selected={props.row.current ? "true" : "false"}
       class={[
-        "flex cursor-default scroll-mt-14 items-center gap-2 rounded-md px-2 py-1.5 select-none can-hover:hover:bg-control touch:min-h-11",
+        "flex cursor-default scroll-mt-8 max-sm:scroll-mt-48 items-center gap-2 rounded-md px-2 py-1.5 select-none can-hover:hover:bg-control touch:min-h-11",
         { "can-hover:bg-control": props.active },
       ]}
       onClick={() => props.onChoose()}
@@ -207,8 +365,20 @@ function Row(props: {
             {badge => <span class="shrink-0 rounded-sm bg-control-strong px-1 text-xs">{badge}</span>}
           </For>
         </span>
-        <span class="block truncate text-xs text-muted">
-          {props.row.provider}/{props.row.id}
+        <span class="flex items-baseline gap-3 text-xs text-muted">
+          <span class="min-w-0 flex-1 truncate">
+            {props.row.provider}/{props.row.id}
+          </span>
+          <span
+            class="shrink-0 tabular-nums"
+            title={facts()
+              .map(fact => fact.title)
+              .join(" · ")}
+          >
+            {facts()
+              .map(fact => fact.text)
+              .join(" · ")}
+          </span>
         </span>
       </span>
       <Show when={props.row.overContext}>

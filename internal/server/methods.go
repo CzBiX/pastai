@@ -144,7 +144,7 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			if err != nil {
 				return nil, err
 			}
-			return s.Models(ctx, p.Query)
+			return s.Models(ctx, p)
 		})
 	case "session.setModel":
 		handle(c, frame, func(p protocol.SetModelParams) (any, error) {

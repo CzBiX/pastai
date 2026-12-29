@@ -649,6 +649,16 @@ type QueueParams struct {
 type ModelsParams struct {
 	SessionID string `json:"sessionId"`
 	Query     string `json:"query,omitempty"`
+	// Filters of the model list; the roles listed by an `@` query ignore them.
+	Provider  string `json:"provider,omitempty"`
+	Reasoning bool   `json:"reasoning,omitempty"`
+	Images    bool   `json:"images,omitempty"`
+}
+
+// ModelPrice is in US dollars per million tokens.
+type ModelPrice struct {
+	Input  float64 `json:"input"`
+	Output float64 `json:"output"`
 }
 
 type ModelRow struct {
@@ -660,10 +670,24 @@ type ModelRow struct {
 	Current  bool     `json:"current,omitempty"`
 	// OverContext: the conversation does not fit the model's window.
 	OverContext bool `json:"overContext,omitempty"`
+	// Window is the size of the context in tokens.
+	Window int `json:"window,omitempty"`
+	// Intelligence is omp's score of the model.
+	Intelligence int `json:"intelligence,omitempty"`
+	// Price is absent when it is zero or unknown; omp does not tell which.
+	Price *ModelPrice `json:"price,omitempty"`
+}
+
+type ModelProvider struct {
+	ID string `json:"id"`
+	// Count is the number of models that match the query and the other filters.
+	Count int `json:"count"`
 }
 
 type ModelsResult struct {
 	Rows []ModelRow `json:"rows"`
+	// Providers lists every provider with models, also those without a match.
+	Providers []ModelProvider `json:"providers"`
 	// Recent counts leading rows of the recently used block.
 	Recent int `json:"recent"`
 	Total  int `json:"total"`

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -848,42 +849,25 @@ func (s *Session) PromoteQueued(ctx context.Context, p protocol.QueueParams) err
 }
 
 // Models searches omp's model picker.
-func (s *Session) Models(ctx context.Context, query string) (protocol.ModelsResult, error) {
-	result := protocol.ModelsResult{Rows: []protocol.ModelRow{}}
+func (s *Session) Models(ctx context.Context, m protocol.ModelsParams) (protocol.ModelsResult, error) {
 	client, err := s.modelClient(ctx)
 	if err != nil {
-		return result, err
+		return protocol.ModelsResult{}, err
 	}
-	params := map[string]any{"limit": 100}
-	if query != "" {
-		params["query"] = query
+	// Everything: omp cannot filter, and cuts off the rest.
+	params := map[string]any{"limit": math.MaxInt32}
+	if m.Query != "" {
+		params["query"] = m.Query
 	}
-	data, err := client.Call(ctx, "get_model_picker", params, 0)
+	picker, err := client.Call(ctx, "get_model_picker", params, 0)
 	if err != nil {
-		return result, rpcError(err)
+		return protocol.ModelsResult{}, rpcError(err)
 	}
-	var picker struct {
-		Rows []struct {
-			protocol.ModelRow
-			Roles []struct {
-				Label string `json:"label"`
-			} `json:"roles"`
-		} `json:"rows"`
-		Recent int `json:"recent"`
-		Total  int `json:"total"`
+	catalog, err := client.Call(ctx, "get_available_models", nil, 0)
+	if err != nil {
+		return protocol.ModelsResult{}, rpcError(err)
 	}
-	if err := json.Unmarshal(data, &picker); err != nil {
-		return result, err
-	}
-	for _, row := range picker.Rows {
-		out := row.ModelRow
-		for _, role := range row.Roles {
-			out.Roles = append(out.Roles, role.Label)
-		}
-		result.Rows = append(result.Rows, out)
-	}
-	result.Recent, result.Total = picker.Recent, picker.Total
-	return result, nil
+	return pickModels(picker, catalog, m)
 }
 
 func (s *Session) modelClient(ctx context.Context) (*omprpc.Client, error) {

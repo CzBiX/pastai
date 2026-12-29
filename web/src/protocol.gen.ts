@@ -759,6 +759,19 @@ export interface QueueParams {
 export interface ModelsParams {
   sessionId: string;
   query?: string;
+  /**
+   * Filters of the model list; the roles listed by an `@` query ignore them.
+   */
+  provider?: string;
+  reasoning?: boolean;
+  images?: boolean;
+}
+/**
+ * ModelPrice is in US dollars per million tokens.
+ */
+export interface ModelPrice {
+  input: number /* float64 */;
+  output: number /* float64 */;
 }
 export interface ModelRow {
   provider: string;
@@ -771,9 +784,32 @@ export interface ModelRow {
    * OverContext: the conversation does not fit the model's window.
    */
   overContext?: boolean;
+  /**
+   * Window is the size of the context in tokens.
+   */
+  window?: number /* int */;
+  /**
+   * Intelligence is omp's score of the model.
+   */
+  intelligence?: number /* int */;
+  /**
+   * Price is absent when it is zero or unknown; omp does not tell which.
+   */
+  price?: ModelPrice;
+}
+export interface ModelProvider {
+  id: string;
+  /**
+   * Count is the number of models that match the query and the other filters.
+   */
+  count: number /* int */;
 }
 export interface ModelsResult {
   rows: ModelRow[];
+  /**
+   * Providers lists every provider with models, also those without a match.
+   */
+  providers: ModelProvider[];
   /**
    * Recent counts leading rows of the recently used block.
    */

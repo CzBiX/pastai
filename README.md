@@ -7,7 +7,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Browse, create, resume and fork omp sessions; history is read directly from omp's own session files
 - Streaming chat, attachments, queued messages and `/` commands
 - Tool approvals, `ask` forms and plan confirmation in the browser
-- Model and thinking level selection, todos and context usage
+- Model selection with search and filters by provider and capability, thinking levels, todos and context usage
 - Suggested next messages and word completion in the composer, following your omp settings
 - Automatic recovery after a disconnect, without losing messages
 - Desktop and phone layouts, installable as a PWA

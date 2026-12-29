@@ -983,8 +983,12 @@ func TestMissingModel(t *testing.T) {
 	}
 	var models protocol.ModelsResult
 	c.must("session.models", protocol.ModelsParams{SessionID: id}, &models)
-	if len(models.Rows) == 0 {
-		t.Fatal("no models to choose from")
+	if len(models.Rows) == 0 || models.Rows[0].Window != 100000 {
+		t.Fatalf("models to choose from: %+v", models)
+	}
+	c.must("session.models", protocol.ModelsParams{SessionID: id, Provider: "fake"}, &models)
+	if models.Total != 2 || len(models.Rows) != 2 {
+		t.Errorf("models of the provider: %+v", models)
 	}
 	c.must("session.setModel", protocol.SetModelParams{SessionID: id, Provider: "fake", ModelID: "two"}, nil)
 	c.must("session.prompt", prompt, nil)
