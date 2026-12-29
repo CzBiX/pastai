@@ -486,6 +486,11 @@ func TestDraft(t *testing.T) {
 	draft(id)
 	draft(next(id))
 
+	// An outdated page sends /close, which must not reach the model.
+	if err := c.call("session.prompt", protocol.PromptParams{SessionID: id, Text: "/close"}, nil); err == nil || !strings.Contains(err.Message, "Reload the page") {
+		t.Errorf("/close: %v", err)
+	}
+
 	if err := exec.Command("pkill", "-f", "--", "--session-id "+id).Run(); err != nil {
 		t.Fatal(err)
 	}

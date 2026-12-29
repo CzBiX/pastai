@@ -103,6 +103,13 @@ function Editor(props: { session: Session }) {
     if (props.session.sending()) return "The previous message is still being sent";
     return undefined;
   };
+  /** The draft when it is a command that this page runs by itself. */
+  const ownCommand = () => {
+    const text = props.session.draft().trim();
+    return (text === "/btw" || text === "/close") && props.session.attachments().length === 0 ? text : undefined;
+  };
+  /** Why the draft cannot be sent now. */
+  const unsendable = () => (ownCommand() ? undefined : blocked());
 
   // Written only when it differs, so typing keeps the caret and an input method its text.
   createEffect(
@@ -154,9 +161,15 @@ function Editor(props: { session: Session }) {
 
   const send = (followUp: boolean) => {
     if (!hasContent()) return;
-    if (props.session.draft().trim() === "/btw" && props.session.attachments().length === 0) {
+    const command = ownCommand();
+    if (command === "/close" && (working() || props.session.sending())) {
+      showToast("warning", "The agent is still working. Stop it or wait before you use /close");
+      return;
+    }
+    if (command) {
       props.session.setDraft("");
-      setBrowsingBtw(true);
+      if (command === "/btw") setBrowsingBtw(true);
+      else closeTab(tabOf(props.session));
       return;
     }
     const reason = blocked();
@@ -384,7 +397,7 @@ function Editor(props: { session: Session }) {
                 // As high as the icon buttons, or the toolbar grows once something is typed.
                 class="h-7! px-2! font-normal touch:h-11!"
                 title="Send after the current turn ends (Alt+Enter)"
-                disabled={blocked() !== undefined}
+                disabled={unsendable() !== undefined}
                 onClick={() => sendByButton(true)}
               >
                 <span class="@max-[420px]:hidden">Queue for later</span>
@@ -411,10 +424,10 @@ function Editor(props: { session: Session }) {
           >
             <IconButton
               icon="icon-[carbon--arrow-up]"
-              label={blocked() ?? (working() ? "Steer now" : "Send")}
+              label={unsendable() ?? (working() ? "Steer now" : "Send")}
               variant="primary"
               class="ml-1"
-              disabled={!hasContent() || blocked() !== undefined}
+              disabled={!hasContent() || unsendable() !== undefined}
               onClick={() => sendByButton(false)}
             />
           </Show>

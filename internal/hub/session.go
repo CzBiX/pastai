@@ -869,6 +869,10 @@ func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []
 		id, err := s.next()
 		return protocol.PromptResult{Local: true, SessionID: id}, err
 	}
+	// Only a page from before the command was added sends it; omp would pass it to the model.
+	if text == "/close" && len(images) == 0 {
+		return none, badRequest("Reload the page to use /close")
+	}
 	if question, ok := btwQuestion(text); ok {
 		if len(images) > 0 {
 			return none, badRequest("omp's RPC mode does not take images with /btw")
@@ -1026,6 +1030,8 @@ var ownCommandHelp = []protocol.SlashCommand{
 	{Name: "clear", Description: "Clear the context, keeping the transcript"},
 	{Name: "fork", Description: "Copy this session into a new one"},
 	{Name: "delete", Description: "Delete this session"},
+	// The web app runs it by itself.
+	{Name: "close", Description: "Close this tab, unless the agent is working"},
 	{Name: "btw", Description: "Ask a side question, or browse this session's BTW history", Hint: "[question]"},
 }
 
