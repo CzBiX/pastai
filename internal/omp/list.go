@@ -443,6 +443,24 @@ func Fold(list []*Info, pinned map[string]bool) []Folded {
 	return rows
 }
 
+// WentOn returns the session in which the conversation of another one may have gone
+// on, because its file was in use; nil when there is none. omp --resume opens that
+// one instead (findSessionContinuation in session-listing.ts).
+func WentOn(list []*Info, id string) *Info {
+	at := slices.IndexFunc(list, func(info *Info) bool { return info.ID == id })
+	if at < 0 {
+		return nil
+	}
+	for _, info := range list {
+		// omp also looks for the last message in the copy, which can only be in one
+		// that is as new.
+		if info.continuation == id && !info.LastMessage.Before(list[at].LastMessage) {
+			return info
+		}
+	}
+	return nil
+}
+
 func (i *Info) name() string {
 	if i.Title != "" {
 		return i.Title

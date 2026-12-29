@@ -121,6 +121,11 @@ type Options struct {
 	// Path is the program; the user's login shell when empty.
 	Path string
 	Args []string
+	// Env is where its environment comes from; Config.Env when nil.
+	Env []string
+	// Session is the omp session the program is for. Who opened it decides what
+	// becomes of the terminal when the program ends: Close or Publish.
+	Session string
 }
 
 // Size checks the size of a terminal.
@@ -141,11 +146,16 @@ func (m *Manager) Create(o Options) (*Terminal, error) {
 	if o.Path == "" {
 		o.Path, o.Args = cmp.Or(omp.Getenv(m.env)("SHELL"), "/bin/sh"), []string{"-l"}
 	}
+	env := m.env
+	if o.Env != nil {
+		env = environment(o.Env)
+	}
 	process := m.cfg.Processes.Start(supervisor.Spec{
-		Path: o.Path, Args: o.Args, Dir: o.Cwd, Env: append(slices.Clip(m.env), "PWD="+o.Cwd), PTY: &size,
+		Path: o.Path, Args: o.Args, Dir: o.Cwd, Env: append(slices.Clip(env), "PWD="+o.Cwd), PTY: &size,
 	})
 	t := newTerminal(m, process, saved{
 		ID: store.RandomID(), Cwd: o.Cwd, Name: filepath.Base(o.Path), CreatedAt: time.Now().UnixMilli(), Size: size,
+		Session: o.Session,
 	})
 	t.mu.Lock()
 	// The supervisor ends what has no state when the daemon goes away.
@@ -157,6 +167,13 @@ func (m *Manager) Create(o Options) (*Terminal, error) {
 	go t.run()
 	m.publish()
 	return t, nil
+}
+
+// OfSessions returns the terminals that were opened for sessions.
+func (m *Manager) OfSessions() []*Terminal {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.DeleteFunc(slices.Collect(maps.Values(m.terminals)), func(t *Terminal) bool { return t.Session == "" })
 }
 
 func (m *Manager) Get(id string) (*Terminal, error) {

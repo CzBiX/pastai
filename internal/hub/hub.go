@@ -24,6 +24,7 @@ import (
 	"pastai/internal/protocol"
 	"pastai/internal/store"
 	"pastai/internal/supervisor"
+	"pastai/internal/terminal"
 )
 
 const (
@@ -35,6 +36,9 @@ const (
 	// leaseInterval is how often ownership by other omp processes is rechecked.
 	leaseInterval = time.Minute
 	leaseWindow   = 24 * time.Hour
+	// leaseLinger is how long the lease of a process that ended is waited for.
+	leaseLinger = 5 * time.Second
+	leaseRetry  = 100 * time.Millisecond
 )
 
 type Config struct {
@@ -45,6 +49,8 @@ type Config struct {
 	// Processes runs the omp processes. The hub closes it, so whatever else uses it
 	// has to close before the hub.
 	Processes *supervisor.Client
+	// Terminals runs omp's terminal UI.
+	Terminals *terminal.Manager
 	Dirs      omp.Dirs
 	Store     *store.Store
 	// Data is the directory for files of the daemon.
@@ -70,6 +76,8 @@ type Hub struct {
 	cancel    context.CancelFunc
 	done      chan struct{}
 	services  *services
+	// following are the goroutines that follow terminal UIs.
+	following sync.WaitGroup
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -102,6 +110,7 @@ func New(cfg Config) *Hub {
 	}
 	h.restore()
 	h.refresh()
+	h.restoreTerminals()
 	go h.loop()
 	go h.followServices()
 	return h
@@ -127,6 +136,7 @@ func (h *Hub) Close() {
 	h.cancel()
 	<-h.done
 	<-h.services.done
+	h.following.Wait()
 	h.cfg.Processes.Close()
 	ending.Wait()
 	h.shell.Close()
@@ -344,7 +354,7 @@ func (h *Hub) checkLeases(files []*omp.Info) {
 			continue
 		}
 		s := h.sessions[file.ID]
-		if file.Status == omp.StatusInterrupted && (s == nil || !s.running()) {
+		if file.Status == omp.StatusInterrupted && (s == nil || !s.ours()) {
 			ids = append(ids, file.ID)
 		}
 	}

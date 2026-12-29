@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/can1357/oh-my-pi/sdk/go/omp-rpc"
-
 	"pastai/internal/omp"
 	"pastai/internal/protocol"
 )
@@ -70,6 +68,5 @@ func (s *Session) StopJob(ctx context.Context, id string) error {
 	if !running {
 		return badRequest("The background task is not running")
 	}
-	_, err = p.client.Prompt(ctx, omprpc.PromptCommand{Message: "/" + omp.StopJobCommand + " " + id})
-	return rpcError(err)
+	return p.runExtension(ctx, omp.StopJobCommand, id)
 }

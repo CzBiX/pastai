@@ -91,13 +91,13 @@ func (h *host) start() {
 	log := slog.New(slog.NewTextHandler(h.t.Output(), nil))
 	env := append(os.Environ(), "PI_CODING_AGENT_DIR="+h.agentDir)
 	h.db, h.processes = db, processes
+	h.terminals = terminal.New(terminal.Config{Env: append(slices.Clip(env), "SHELL=/bin/sh", "HOME="+h.data, "PS1=$ ", "BASH_SILENCE_DEPRECATION_WARNING=1"), Processes: processes, Log: log})
 	h.hub = hub.New(hub.Config{
-		Omp: path, Env: env, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, Data: h.data, IdleTimeout: time.Hour, Log: log,
+		Omp: path, Env: env, Processes: processes, Terminals: h.terminals, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, Data: h.data, IdleTimeout: time.Hour, Log: log,
 	})
 	// Without git, files work and changes do not.
 	gitPath, _ := omp.LookPath(env, "git")
 	repositories := git.New(git.Config{Path: gitPath, Env: env})
-	h.terminals = terminal.New(terminal.Config{Env: append(env, "SHELL=/bin/sh", "HOME="+h.data, "PS1=$ ", "BASH_SILENCE_DEPRECATION_WARNING=1"), Processes: processes, Log: log})
 	h.api = server.New(server.Config{
 		Hub: h.hub, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: h.terminals,
 		Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log,

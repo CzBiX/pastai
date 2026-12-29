@@ -18,6 +18,14 @@ const RateStatus = "pastai-rate"
 // jobs, as JSON; no text when there are none.
 const JobsStatus = "pastai-jobs"
 
+// OwnCommands are the commands of the extension, which users do not see.
+var OwnCommands = []string{PredictCommand, StopJobCommand, KeepBranchCommand}
+
+// KeepBranchCommand is the extension's command that records in the session file
+// which branch omp is on: without it, that is only known to the process until it
+// writes something else.
+const KeepBranchCommand = "pastai-keep-branch"
+
 // StopJobCommand is the extension's command that ends a background job.
 const StopJobCommand = "pastai-stop-job"
 

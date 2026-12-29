@@ -159,6 +159,10 @@ function watchProcess(pi) {
   });
 }
 
+// omp opens a session at its last entry, so an entry at the end of a branch keeps
+// the session there. The model does not see it.
+const KEEP_BRANCH = "pastai-keep-branch";
+
 const STOP_JOB = "pastai-stop-job";
 
 async function stopJob(id) {
@@ -180,6 +184,10 @@ export default async function (pi) {
   pi.registerCommand(STOP_JOB, {
     description: "Stop a background job for pastai",
     handler: args => stopJob(args.trim()),
+  });
+  pi.registerCommand(KEEP_BRANCH, {
+    description: "Record the current branch for pastai",
+    handler: () => pi.appendEntry(KEEP_BRANCH),
   });
   let running;
   const cancel = () => {

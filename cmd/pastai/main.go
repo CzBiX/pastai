@@ -168,14 +168,14 @@ func serve(args []string) error {
 	}
 	defer db.Close()
 
+	terminals := terminal.New(terminal.Config{Env: environ, Processes: processes, Log: log})
 	sessions := hub.New(hub.Config{
-		Omp: ompPath, Env: environ, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(environ), home),
+		Omp: ompPath, Env: environ, Processes: processes, Terminals: terminals, Dirs: omp.ResolveDirs(omp.Getenv(environ), home),
 		Store: db, Data: dir, IdleTimeout: o.idle, Log: log,
 	})
 	// Without git, files work and changes do not.
 	gitPath, _ := omp.LookPath(environ, "git")
 	repositories := git.New(git.Config{Path: gitPath, Env: environ})
-	terminals := terminal.New(terminal.Config{Env: environ, Processes: processes, Log: log})
 	api := server.New(server.Config{
 		Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: terminals,
 		Store: db, Web: web.FS(), Version: version, Log: log,

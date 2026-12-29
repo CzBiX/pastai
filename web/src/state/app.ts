@@ -1,6 +1,6 @@
 import { createSignal, createStore, snapshot, untrack } from "solid-js";
 import { pair as pairWith } from "../lib/connection";
-import type { SessionEvent, SessionSummary } from "../protocol.gen";
+import type { SessionEvent, SessionSummary, Terminal } from "../protocol.gen";
 import type { FileDocument } from "./document";
 import { Host, type HostRecord, type Session } from "./host";
 import * as tabs from "./layout";
@@ -15,6 +15,7 @@ import {
   type Tab,
   tabKey,
   type TerminalTab,
+  terminalTab,
 } from "./layout";
 import { notify } from "./notifications";
 import { tabPath } from "./route";
@@ -166,7 +167,7 @@ export const isEnded = (tab: Tab): boolean =>
 export type ClosingTab =
   /** Its text is not saved. */
   | { tab: FileTab; program?: undefined }
-  /** A program runs in it. */
+  /** A program runs in it; in a terminal UI, that is omp while its agent works. */
   | { tab: TerminalTab; program: string };
 
 /** The user is asked about one after the other. */
@@ -200,7 +201,49 @@ async function endTerminal(tab: TerminalTab, force: boolean): Promise<void> {
   const terminals = findHost(tab.hostId)?.terminals;
   const program = terminals && !terminals.isGone(tab.terminalId) && (await terminals.close(tab.terminalId, force));
   if (program) ask({ tab, program });
-  else dropTab(tab);
+  else {
+    cancelClosing(tab);
+    const { sessionId = terminals?.find(tab.terminalId)?.sessionId } = tab;
+    changeLayout(draft => tabs.leaveTerminal(draft, { ...tab, sessionId }, false));
+  }
+}
+
+/** Opens a session in omp's terminal UI, next to its own tab, or shows that it is. */
+export async function openTerminalUI(host: Host, sessionId: string): Promise<void> {
+  showTerminalUI(host, await host.terminals.openSession(sessionId));
+}
+
+/** Shows a terminal, next to the tab of its session if it has one. */
+export function showTerminalUI(host: Host, terminal: Pick<Terminal, "id" | "sessionId"> & { cwd?: string }): void {
+  const session = sessionTab(host.id, terminal.sessionId!);
+  // It is where the conversation goes on later.
+  keepTab(session);
+  showTab(terminalTab(host.id, terminal.id, terminal.cwd, terminal.sessionId), session);
+}
+
+/** The tabs of terminal UIs that ended, or whose session is not known yet. */
+export const staleTerminalTabs = (): TerminalTab[] =>
+  layout.panes.flatMap(pane =>
+    pane.tabs.filter((tab): tab is TerminalTab => {
+      const terminals = tab.kind === "terminal" ? findHost(tab.hostId)?.terminals : undefined;
+      if (tab.kind !== "terminal" || !terminals) return false;
+      if (!tab.sessionId) return terminals.find(tab.terminalId)?.sessionId !== undefined;
+      return terminals.isGone(tab.terminalId);
+    }),
+  );
+
+/** Notes the session of a terminal UI, or goes back to it when that ended. */
+export function settleTerminalTab(tab: TerminalTab): void {
+  const host = findHost(tab.hostId);
+  const known = host?.terminals.find(tab.terminalId);
+  // One that was deleted there has left the list before.
+  const exists = !host?.list.loaded || (tab.sessionId !== undefined && host.list.sessions[tab.sessionId] !== undefined);
+  if (!known) cancelClosing(tab);
+  changeLayout(draft => {
+    if (!known) return tabs.leaveTerminal(draft, tab, exists);
+    const found = findTab(draft, tab);
+    if (found) (draft.panes[found.pane]!.tabs[found.index] as TerminalTab).sessionId = known.sessionId;
+  });
 }
 
 function dropTab(tab: Tab): void {

@@ -15,7 +15,8 @@ export function BranchSwitches(props: { items: Item[] }) {
 function BranchSwitch(props: { id: string; branches: string[] }) {
   const { session, busy, switching, switchBranch } = useContext(TranscriptContext);
   const at = () => props.branches.indexOf(props.id);
-  const blocked = () => switching() || busy() || session.data.state.status === "starting";
+  const blocked = () =>
+    switching() || busy() || session.data.state.status === "starting" || session.data.state.terminal !== undefined;
   return (
     <div data-branch={props.id} role="group" aria-label="Branches" class="flex items-center text-xs text-muted">
       <span class="px-1 tabular-nums" aria-label={`Branch ${at() + 1} of ${props.branches.length}`}>

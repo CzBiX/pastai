@@ -2,7 +2,7 @@ import { createMemo, createSignal, createStore, flush, For, Match, onSettled, Sh
 import { createVirtualizer, type VirtualOptions } from "../lib/virtual";
 import type { Block, Item } from "../protocol.gen";
 import type { Session } from "../state/host";
-import { isBusy } from "../state/session-data";
+import { isBusy, isReadOnly } from "../state/session-data";
 import { attempt } from "../state/toast";
 import { Spinner } from "../ui/spinner";
 import { BranchSwitches } from "./transcript/branch-switch";
@@ -172,10 +172,7 @@ function SessionTranscript(props: { session: Session }) {
     session,
     busy,
     locked: () =>
-      busy() ||
-      session.sending() !== undefined ||
-      data.state.status === "starting" ||
-      data.state.heldElsewhere === true,
+      busy() || session.sending() !== undefined || data.state.status === "starting" || isReadOnly(data.state),
     liveBlocks,
     latestCall,
     isOpen: (key, initial = false) => opened[key] ?? initial,

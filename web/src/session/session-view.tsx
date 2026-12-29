@@ -1,6 +1,8 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { closeTab, tabOf } from "../state/app";
 import type { Session } from "../state/host";
+import { createRead } from "../state/read";
+import { isReadOnly } from "../state/session-data";
 import { attempt } from "../state/toast";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -12,27 +14,7 @@ import { TodoStrip } from "./work/todo";
 
 /** One session: its messages, the questions omp waits on, and the composer. */
 export function SessionView(props: { session: Session }) {
-  const [visible, setVisible] = createSignal(document.visibilityState === "visible");
-  createEffect(
-    () => props.session,
-    () => {
-      const update = () => setVisible(document.visibilityState === "visible");
-      document.addEventListener("visibilitychange", update);
-      return () => document.removeEventListener("visibilitychange", update);
-    },
-  );
-  // Seen while on screen, so it is read.
-  createEffect(
-    () =>
-      visible() &&
-      props.session.host.connection.status() === "online" &&
-      props.session.host.list.sessions[props.session.id]?.unread === true
-        ? props.session
-        : undefined,
-    session => {
-      if (session) session.host.request("sessions.update", { sessionId: session.id, read: true }).catch(() => {});
-    },
-  );
+  createRead(() => props.session);
   const state = () => props.session.data.state;
   return (
     <div data-session class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -56,7 +38,7 @@ export function SessionView(props: { session: Session }) {
         >
           <Show when={!state().heldElsewhere && state().todo}>{phases => <TodoStrip phases={phases()} />}</Show>
           <WorkStrip session={props.session} />
-          <Show when={state().status === "interrupted" && !state().heldElsewhere && !state().modelMissing}>
+          <Show when={state().status === "interrupted" && !isReadOnly(state()) && !state().modelMissing}>
             <div class="flex items-center gap-2 rounded-lg bg-control p-2 pl-3">
               <span class="min-w-0 flex-1">The last turn was interrupted</span>
               <Button variant="primary" onClick={() => void attempt(props.session.call("resume"))}>

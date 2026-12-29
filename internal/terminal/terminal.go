@@ -29,6 +29,8 @@ const (
 // every Viewer reads at its own speed.
 type Terminal struct {
 	ID, Cwd string
+	// Session is the omp session whose terminal UI is the program, if any.
+	Session string
 
 	manager   *Manager
 	process   *supervisor.Process
@@ -69,13 +71,14 @@ type saved struct {
 	Name      string          `json:"name"`
 	Title     string          `json:"title"`
 	CreatedAt int64           `json:"createdAt"`
+	Session   string          `json:"session,omitempty"`
 	Size      supervisor.Size `json:"size"`
 	Lost      tracker         `json:"lost"`
 }
 
 func newTerminal(m *Manager, process *supervisor.Process, state saved) *Terminal {
 	t := &Terminal{
-		ID: state.ID, Cwd: state.Cwd, manager: m, process: process,
+		ID: state.ID, Cwd: state.Cwd, Session: state.Session, manager: m, process: process,
 		name: state.Name, createdAt: state.CreatedAt, ended: make(chan struct{}),
 		title: state.Title, size: state.Size, lost: state.Lost, last: state.Lost.clone(),
 		ring:  ring{size: scrollback, start: process.Offset, end: process.Offset},
@@ -88,12 +91,37 @@ func newTerminal(m *Manager, process *supervisor.Process, state saved) *Terminal
 // Ended is closed when the program has ended.
 func (t *Terminal) Ended() <-chan struct{} { return t.ended }
 
+// Exit is how the program ended, nil while it runs.
+func (t *Terminal) Exit() *protocol.TerminalExit {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.exit
+}
+
+// Title is the title the program set, empty before it did.
+func (t *Terminal) Title() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.title
+}
+
+// Age is how long ago it was opened.
+func (t *Terminal) Age() time.Duration { return time.Since(time.UnixMilli(t.createdAt)) }
+
+// Publish tells the clients what the terminal is now.
+func (t *Terminal) Publish() { t.manager.publish() }
+
 // Describe is what clients see of it in the list.
 func (t *Terminal) Describe() protocol.Terminal {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	title := cmp.Or(t.title, t.name)
+	if t.Session != "" {
+		// Clients name it after the session. omp's own title moves while it works.
+		title = t.name
+	}
 	return protocol.Terminal{
-		ID: t.ID, Cwd: t.Cwd, Title: cmp.Or(t.title, t.name), CreatedAt: t.createdAt,
+		ID: t.ID, Cwd: t.Cwd, Title: title, CreatedAt: t.createdAt, SessionID: t.Session,
 		Cols: int(t.size.Cols), Rows: int(t.size.Rows), Exit: t.exit,
 	}
 }
@@ -103,7 +131,7 @@ func (t *Terminal) run() {
 	buffer := make([]byte, readSize)
 	for {
 		n, err := t.process.Read(buffer)
-		if n > 0 && t.output(buffer[:n]) {
+		if n > 0 && t.output(buffer[:n]) && t.Session == "" {
 			t.manager.publishSoon()
 		}
 		if err != nil {
@@ -119,7 +147,9 @@ func (t *Terminal) run() {
 	t.exit = &protocol.TerminalExit{Code: exit.Code, Signal: exit.Signal, Error: t.process.Stderr()}
 	t.mu.Unlock()
 	close(t.ended)
-	t.manager.publish()
+	if t.Session == "" {
+		t.manager.publish()
+	}
 }
 
 // output adds to the ring and reports whether the title changed.
@@ -159,7 +189,7 @@ func (t *Terminal) forget(now time.Time) {
 func (t *Terminal) save() {
 	t.saved = t.ring.start
 	state, err := json.Marshal(saved{
-		ID: t.ID, Cwd: t.Cwd, Name: t.name, Title: t.title, CreatedAt: t.createdAt, Size: t.size, Lost: t.lost,
+		ID: t.ID, Cwd: t.Cwd, Name: t.name, Title: t.title, CreatedAt: t.createdAt, Session: t.Session, Size: t.size, Lost: t.lost,
 	})
 	if err != nil {
 		t.manager.cfg.Log.Error("save the state of a terminal", "terminal", t.ID, "err", err)

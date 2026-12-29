@@ -378,3 +378,50 @@ func TestEndTerminal(t *testing.T) {
 		})
 	}
 }
+
+// Nobody else could continue the program of a terminal, or the job that a closed
+// shell leaves stopped.
+func TestStoppedTerminal(t *testing.T) {
+	k := NewKeeper()
+	defer k.Close()
+	c := connected(t, k)
+	defer c.Close()
+	size := &Size{Cols: 80, Rows: 24}
+
+	p := c.Start(Spec{
+		Path: "/bin/sh", Args: []string{"-c", `trap 'echo saved; exit 3' HUP; echo ready; kill -STOP $$; echo on; while read line; do echo got:$line; done`},
+		Dir: "/", Env: os.Environ(), PTY: size,
+	})
+	readUntil(t, p, "ready")
+	readUntil(t, p, "on")
+	_, _ = p.Write([]byte("more\n"))
+	readUntil(t, p, "got:more")
+	_ = p.Close()
+	_, _ = io.ReadAll(p)
+	if exit := p.Exit(); exit == nil || exit.Code != 3 || exit.Signal != "" {
+		t.Errorf("exit: %+v", exit)
+	}
+
+	shell := c.Start(Spec{Path: "/bin/sh", Args: []string{"-i"}, Dir: "/", Env: append(os.Environ(), "PS1=ready$ ", "ENV="), PTY: size})
+	readUntil(t, shell, "ready$ ")
+	_, _ = shell.Write([]byte("sleep 100\n"))
+	group := 0
+	for deadline := time.Now().Add(5 * time.Second); group == 0; time.Sleep(10 * time.Millisecond) {
+		if group = shell.Foreground(); time.Now().After(deadline) {
+			t.Fatal("no job in the foreground")
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	_, _ = shell.Write([]byte{0x1a})
+	readUntil(t, shell, "ready$ ")
+	_ = shell.Close()
+	_, _ = io.ReadAll(shell)
+	for range 100 {
+		if syscall.Kill(-group, 0) == syscall.ESRCH {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	_ = syscall.Kill(-group, syscall.SIGKILL)
+	t.Error("the stopped job is left")
+}

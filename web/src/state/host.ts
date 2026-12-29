@@ -106,6 +106,11 @@ export class Host {
     return session;
   }
 
+  /** The live state of a session if it is open here. */
+  opened(id: string): Session | undefined {
+    return this.#sessions.get(id);
+  }
+
   /** Whether closing a session would lose unsent input: images, or the text of one that no list shows. */
   losesInput(id: string): boolean {
     if (this.#sessions.get(id)?.attachments().length) return true;
@@ -242,6 +247,8 @@ export class Session {
   readonly setAttachments: (attachments: Attachment[]) => void;
   /** Set while a message is on its way; the next one has to wait, so they arrive in order. */
   readonly sending: () => Sending | undefined;
+  /** Why the draft, a command, needs omp's terminal UI. */
+  readonly terminalOnly: () => string | undefined;
   readonly loadingMore: () => boolean;
   readonly panel: () => WorkPanel | undefined;
   readonly showPanel: (panel: WorkPanel | undefined) => void;
@@ -252,6 +259,7 @@ export class Session {
   readonly #setError: (error: RequestError | undefined) => void;
   readonly #setDraft: (draft: string) => void;
   readonly #setSending: (sending: Sending | undefined) => void;
+  readonly #setTerminalOnly: (reason: string | undefined) => void;
   readonly #setLoadingMore: (loading: boolean) => void;
   /** Plain copies: a signal shows a write only after the next flush. */
   #cursorLost = false;
@@ -286,6 +294,9 @@ export class Session {
     const [sending, setSending] = createSignal<Sending>();
     this.sending = sending;
     this.#setSending = value => setSending(value);
+    const [terminalOnly, setTerminalOnly] = createSignal<string>();
+    this.terminalOnly = terminalOnly;
+    this.#setTerminalOnly = value => setTerminalOnly(value);
     const [loadingMore, setLoadingMore] = createSignal(false);
     this.loadingMore = loadingMore;
     this.#setLoadingMore = value => setLoadingMore(value);
@@ -308,6 +319,7 @@ export class Session {
     if (text) localStorage.setItem(key, text);
     else localStorage.removeItem(key);
     this.#setDraft(text);
+    this.#setTerminalOnly(undefined);
   }
 
   /** Adds a text at the end of the draft. */
@@ -369,8 +381,9 @@ export class Session {
         );
       } else {
         for (const uploadId of uploads) this.host.request("upload.drop", { uploadId }).catch(() => {});
-        // An unavailable model has its own banner.
-        if (code !== "model_unavailable") showToast("error", (error as Error).message);
+        // These have their own banner.
+        if (code === "terminal_only") this.#setTerminalOnly((error as Error).message);
+        else if (code !== "model_unavailable") showToast("error", (error as Error).message);
       }
       return undefined;
     } finally {

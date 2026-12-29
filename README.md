@@ -15,6 +15,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Git changes of the working tree, uncommitted or since the default branch, as diffs
 - Select code in a file or diff and add it to the message of a session
 - Browser notifications when a session in an open tab finishes a turn or needs input while pastai is open in the background (turn on in Settings)
+- Open a session in omp's own terminal UI in the browser, for what only that can do, and go back to the web page without losing anything
 - Terminals in the browser, on phones with a bar of helper keys; the programs in them go on when you disconnect
 - Automatic recovery after a disconnect, without losing messages
 - Running sessions and terminals go on while the daemon restarts, for example into a new version

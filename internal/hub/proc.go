@@ -36,6 +36,8 @@ type proc struct {
 	hub      *Hub
 	client   *client
 	stopping atomic.Bool
+	// extended: omp is known to have loaded the extension.
+	extended atomic.Bool
 	finished chan struct{}
 	// saved gets a value when the supervisor was given the state.
 	saved chan struct{}
@@ -1039,7 +1041,7 @@ func (p *proc) predict() {
 		}
 		p.predictedAfter = item.ID
 		go func() {
-			if _, err := p.client.Prompt(p.hub.ctx, omprpc.PromptCommand{Message: "/" + omp.PredictCommand}); err != nil {
+			if err := p.runExtension(p.hub.ctx, omp.PredictCommand, ""); err != nil {
 				p.failed("/"+omp.PredictCommand, err)
 			}
 		}()

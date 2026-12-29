@@ -24,6 +24,7 @@ import (
 	"pastai/internal/omp"
 	"pastai/internal/protocol"
 	"pastai/internal/store"
+	"pastai/internal/terminal"
 )
 
 const (
@@ -73,6 +74,15 @@ type Session struct {
 	booting      bool
 	held         bool
 	heldAt       time.Time
+	// terminal runs omp's terminal UI with the session. Until it ends, no other omp
+	// process may be started for the session.
+	terminal *terminal.Terminal
+	// leftAt is when a process of this daemon left the session. omp's lease of it can
+	// outlast that for a moment.
+	leftAt time.Time
+	// model and thinking were chosen for a draft, whose process keeps them to itself.
+	model    *protocol.SetModelParams
+	thinking string
 
 	rpc      rpcState
 	working  bool
@@ -153,10 +163,11 @@ func (s *Session) keep() {
 	s.mu.Unlock()
 }
 
-func (s *Session) running() bool {
+// ours reports whether an omp process of this daemon has the session.
+func (s *Session) ours() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.proc != nil
+	return s.proc != nil || s.terminal != nil
 }
 
 func (s *Session) unused() bool {
@@ -166,7 +177,7 @@ func (s *Session) unused() bool {
 	if s.path == "" {
 		after = forgetDraftAfter
 	}
-	return s.proc == nil && s.spare == nil && !s.booting && len(s.subs) == 0 && time.Since(s.usedAt) > after
+	return s.proc == nil && s.spare == nil && s.terminal == nil && !s.booting && len(s.subs) == 0 && time.Since(s.usedAt) > after
 }
 
 // describe overlays what only the live session knows on its list row. It
@@ -176,11 +187,15 @@ func (s *Session) describe(sum *protocol.SessionSummary) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	state := s.state()
-	if s.proc != nil || s.booting {
+	sum.Terminal = state.Terminal
+	// Without a row there is no file, also when it was deleted in the terminal UI.
+	if s.proc != nil || s.booting || sum.Status == "" {
 		sum.Status = state.Status
 		if state.Title != "" {
 			sum.Title = state.Title
 		}
+	} else if s.terminal != nil {
+		sum.Status = s.terminalStatus(sum.Status)
 	} else if s.held && sum.Status == protocol.SessionStatusInterrupted {
 		sum.Status = protocol.SessionStatusWorking
 	}
@@ -201,6 +216,9 @@ func (s *Session) state() protocol.SessionState {
 		Title: meta.Title, Cwd: meta.Cwd, Running: s.proc != nil, HeldElsewhere: s.held,
 		ModelMissing: s.modelMissing, Model: meta.Model, Thinking: meta.Thinking, Todo: meta.Todo, Usage: meta.Usage,
 		Queue: protocol.Queue{Steering: []string{}, FollowUp: []string{}}, Activity: s.activity,
+	}
+	if s.terminal != nil {
+		st.Terminal = s.terminal.ID
 	}
 	if meta.Context > 0 {
 		st.Context = &protocol.ContextUsage{Tokens: meta.Context}
@@ -235,7 +253,7 @@ func (s *Session) state() protocol.SessionState {
 	case s.working || s.activity != "":
 		st.Status = protocol.SessionStatusWorking
 	default:
-		st.Status = summaryStatus(meta.Status)
+		st.Status = s.terminalStatus(summaryStatus(meta.Status))
 	}
 	if s.working {
 		st.Intent = s.intents.line()
@@ -349,7 +367,7 @@ func (s *Session) maintain(idle time.Duration) bool {
 		if len(s.subs) > 0 {
 			change := s.load()
 			s.publishChange(change)
-			if len(change.Appended) > 0 || change.Reset || s.held {
+			if len(change.Appended) > 0 || change.Reset || s.held || s.terminal != nil {
 				s.loadAgents()
 			}
 			s.publishState()
@@ -407,7 +425,7 @@ func (s *Session) Subscribe(sub Subscriber, cursor *protocol.Cursor, reply func(
 	s.subs[sub] = true
 	s.usedAt = time.Now()
 	s.hub.services.touch()
-	if s.proc == nil && !s.booting && !s.isAgent() {
+	if s.proc == nil && s.terminal == nil && !s.booting && !s.isAgent() {
 		if s.path != "" {
 			go s.checkHeld()
 		} else {
@@ -504,18 +522,34 @@ func (s *Session) discard() {
 
 // checkHeld finds out whether another omp process owns the session.
 func (s *Session) checkHeld() {
-	held, err := s.hub.leases(s.hub.ctx, s.id)
+	held, err := s.heldElsewhere(s.hub.ctx)
 	if err != nil {
 		s.hub.cfg.Log.Warn("check session lease", "session", s.id, "err", err)
 		return
 	}
-	s.setHeld(held[s.id])
+	s.setHeld(held)
+}
+
+// heldElsewhere asks omp whether another process has the session. The lease of our
+// own that just ended does not count.
+func (s *Session) heldElsewhere(ctx context.Context) (bool, error) {
+	for {
+		held, err := s.hub.leases(ctx, s.id)
+		s.mu.Lock()
+		ours := s.proc != nil || s.terminal != nil
+		ending := time.Since(s.leftAt) < leaseLinger
+		s.mu.Unlock()
+		if err != nil || !held[s.id] || ours || !ending {
+			return held[s.id] && !ours, err
+		}
+		time.Sleep(leaseRetry)
+	}
 }
 
 func (s *Session) setHeld(held bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.proc == nil && !s.booting {
+	if s.proc == nil && s.terminal == nil && !s.booting {
 		s.held = held
 		s.publishState()
 	}
@@ -620,7 +654,16 @@ func (s *Session) ensure(ctx context.Context) (*proc, error) {
 	}
 	s.starting.Lock()
 	defer s.starting.Unlock()
+	return s.start(ctx)
+}
+
+// start is ensure for callers that hold starting.
+func (s *Session) start(ctx context.Context) (*proc, error) {
 	s.mu.Lock()
+	if s.terminal != nil {
+		s.mu.Unlock()
+		return nil, errInTerminal
+	}
 	if s.proc != nil {
 		p := s.proc
 		s.mu.Unlock()
@@ -653,25 +696,29 @@ func (s *Session) booted() {
 }
 
 func (s *Session) boot(ctx context.Context, path, cwd string) (*proc, error) {
-	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
-		return nil, badRequest("Session directory not found: " + cwd)
+	if err := checkDirectory(cwd); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	leaving := time.Since(s.leftAt) < leaseLinger
+	s.mu.Unlock()
+	// Nobody else knows the id of a draft.
+	if path != "" || leaving {
+		held, err := s.heldElsewhere(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("check whether the session is in use: %w", err)
+		}
+		if held {
+			return nil, s.inUse()
+		}
 	}
 	if path == "" {
 		p, err := s.hub.spawn(ctx, cwd, "--session-id", s.id)
 		if err != nil {
 			return nil, err
 		}
+		s.applyChoice(ctx, p)
 		return p, s.attach(ctx, p)
-	}
-	held, err := s.hub.leases(ctx, s.id)
-	if err != nil {
-		return nil, fmt.Errorf("check whether the session is in use: %w", err)
-	}
-	if held[s.id] {
-		s.mu.Lock()
-		s.held = true
-		s.mu.Unlock()
-		return nil, &protocol.Error{Code: protocol.ErrorCodeSessionInUse, Message: "The session is in use elsewhere"}
 	}
 	p, err := s.hub.spawn(ctx, cwd)
 	if err != nil {
@@ -692,6 +739,42 @@ func (s *Session) boot(ctx context.Context, path, cwd string) (*proc, error) {
 		return nil, rpcError(err)
 	}
 	return p, s.attach(ctx, p)
+}
+
+// applyChoice gives a new process of a draft the model and thinking level chosen
+// for it. The draft is usable without: the model may be gone.
+func (s *Session) applyChoice(ctx context.Context, p *proc) {
+	s.mu.Lock()
+	model, thinking := s.model, s.thinking
+	s.mu.Unlock()
+	if model != nil {
+		// Without the role, which the user's settings have since.
+		params := omprpc.SetModelCommand{Provider: model.Provider, ModelID: model.ModelID}
+		if _, err := p.client.Call(ctx, "set_model", params, 0); err != nil {
+			s.hub.cfg.Log.Warn("set the model chosen for a draft", "session", s.id, "err", err)
+		}
+	}
+	if thinking != "" {
+		if err := p.client.SetThinkingLevel(ctx, omprpc.SetThinkingLevelCommand{Level: omprpc.ConfiguredThinkingLevel(thinking)}); err != nil {
+			s.hub.cfg.Log.Warn("set the thinking level chosen for a draft", "session", s.id, "err", err)
+		}
+	}
+}
+
+func checkDirectory(cwd string) error {
+	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
+		return badRequest("Session directory not found: " + cwd)
+	}
+	return nil
+}
+
+// inUse notes that another omp has the session, and is the error for that.
+func (s *Session) inUse() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.held = true
+	s.publishState()
+	return &protocol.Error{Code: protocol.ErrorCodeSessionInUse, Message: "The session is in use elsewhere"}
 }
 
 // attach makes p the session's process and starts handling its frames.
@@ -741,7 +824,7 @@ func (s *Session) end() {
 
 // detach forgets the process: it ended or moved to another session. Callers hold mu.
 func (s *Session) detach() {
-	s.proc, s.rpc = nil, rpcState{}
+	s.proc, s.rpc, s.leftAt = nil, rpcState{}, time.Now()
 	s.working, s.activity = false, ""
 	s.setLive(nil)
 	s.tools, s.shells = nil, nil
@@ -809,7 +892,7 @@ func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []
 		return deleteAndContinue(ctx, s, pr)
 	}
 	if command && slices.Contains(tuiCommands, name) {
-		return none, badRequest("/" + name + " is only available in omp's terminal UI")
+		return none, &protocol.Error{Code: protocol.ErrorCodeTerminalOnly, Message: "/" + name + " is only available in omp's terminal UI"}
 	}
 	behavior := omprpc.StreamingBehaviorSteer
 	if p.FollowUp {
@@ -1124,6 +1207,9 @@ func (s *Session) SetModel(ctx context.Context, m protocol.SetModelParams) error
 	if _, err := p.client.Call(ctx, "set_model", params, 0); err != nil {
 		return rpcError(err)
 	}
+	s.mu.Lock()
+	s.model = &m
+	s.mu.Unlock()
 	p.resync()
 	return nil
 }
@@ -1161,6 +1247,9 @@ func (s *Session) SetThinking(ctx context.Context, level string) error {
 	if err := p.client.SetThinkingLevel(ctx, omprpc.SetThinkingLevelCommand{Level: omprpc.ConfiguredThinkingLevel(level)}); err != nil {
 		return rpcError(err)
 	}
+	s.mu.Lock()
+	s.thinking = level
+	s.mu.Unlock()
 	p.resync()
 	return nil
 }
@@ -1171,9 +1260,23 @@ func (s *Session) Commands(ctx context.Context) (protocol.CommandsResult, error)
 	if err != nil {
 		return result, err
 	}
+	commands, err := p.commands(ctx)
+	if err != nil {
+		return result, err
+	}
+	for _, command := range commands {
+		if !slices.Contains(omp.OwnCommands, command.Name) {
+			result.Commands = append(result.Commands, command)
+		}
+	}
+	return result, nil
+}
+
+// commands are the slash commands omp knows, those of the extension included.
+func (p *proc) commands(ctx context.Context) ([]protocol.SlashCommand, error) {
 	data, err := p.client.Call(ctx, "get_available_commands", nil, 0)
 	if err != nil {
-		return result, rpcError(err)
+		return nil, rpcError(err)
 	}
 	var list struct {
 		Commands []struct {
@@ -1184,16 +1287,31 @@ func (s *Session) Commands(ctx context.Context) (protocol.CommandsResult, error)
 		} `json:"commands"`
 	}
 	if err := json.Unmarshal(data, &list); err != nil {
-		return result, err
+		return nil, err
 	}
-	for _, command := range list.Commands {
-		if command.Name == omp.PredictCommand || command.Name == omp.StopJobCommand {
-			continue
+	commands := make([]protocol.SlashCommand, len(list.Commands))
+	for i, command := range list.Commands {
+		commands[i] = command.SlashCommand
+		commands[i].Hint = command.Input.Hint
+	}
+	return commands, nil
+}
+
+// runExtension runs a command of the extension. When that was not loaded, omp
+// would send the command to the model as a message.
+func (p *proc) runExtension(ctx context.Context, name, args string) error {
+	if !p.extended.Load() {
+		commands, err := p.commands(ctx)
+		if err != nil {
+			return err
 		}
-		command.SlashCommand.Hint = command.Input.Hint
-		result.Commands = append(result.Commands, command.SlashCommand)
+		if !slices.ContainsFunc(commands, func(command protocol.SlashCommand) bool { return command.Name == name }) {
+			return &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "The omp extension of pastai is not loaded"}
+		}
+		p.extended.Store(true)
 	}
-	return result, nil
+	_, err := p.client.Prompt(ctx, omprpc.PromptCommand{Message: strings.TrimSpace("/" + name + " " + args)})
+	return rpcError(err)
 }
 
 // Predict has omp predict the user's next message, once for each finished turn.
@@ -1332,8 +1450,12 @@ func (s *Session) SwitchBranch(ctx context.Context, itemID string) error {
 	s.starting.Lock()
 	defer s.starting.Unlock()
 	s.mu.Lock()
-	p, end, shown := s.proc, s.tr.End(itemID), s.tr.Shows(itemID)
+	p, end, shown, inTerminal := s.proc, s.tr.End(itemID), s.tr.Shows(itemID), s.terminal != nil
 	s.mu.Unlock()
+	if inTerminal {
+		// It would be where omp goes on after the terminal UI.
+		return errInTerminal
+	}
 	if end == "" {
 		return &protocol.Error{Code: protocol.ErrorCodeNotFound, Message: "Message not found"}
 	}

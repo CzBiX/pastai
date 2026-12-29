@@ -1,7 +1,7 @@
-import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
-import { layout, tabOf } from "../state/app";
+import { createEffect, createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
+import { closeTab, layout, openTerminalUI, showTerminalUI, tabOf } from "../state/app";
 import type { Session } from "../state/host";
-import { tabKey } from "../state/layout";
+import { tabKey, terminalTab } from "../state/layout";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import { isTouch } from "../state/ui";
@@ -22,17 +22,55 @@ import { dollars } from "./figures";
 /** The input of a session, with what waits to be sent and the settings of the next turn. */
 export function Composer(props: { session: Session }) {
   return (
-    <Show
-      when={!props.session.data.state.heldElsewhere}
-      fallback={
+    <Switch fallback={<Editor session={props.session} />}>
+      <Match when={props.session.data.state.terminal}>
+        {terminal => <InTerminal session={props.session} terminalId={terminal()} />}
+      </Match>
+      <Match when={props.session.data.state.heldElsewhere}>
         <p class="flex items-center gap-2 rounded-lg bg-control p-3 text-muted" role="status">
           <span class="icon-[carbon--locked] size-4 shrink-0" aria-hidden="true" />
           In use elsewhere, read-only here
         </p>
-      }
-    >
-      <Editor session={props.session} />
-    </Show>
+      </Match>
+    </Switch>
+  );
+}
+
+/** omp's terminal UI has the session until it is closed. */
+function InTerminal(props: { session: Session; terminalId: string }) {
+  const host = () => props.session.host;
+  return (
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-control p-2 pl-3">
+      <Show
+        when={!host().terminals.isGone(props.terminalId)}
+        fallback={
+          <p class="flex min-h-7 items-center gap-2 text-muted touch:min-h-11" role="status">
+            <Spinner />
+            Closing the terminal UI
+          </p>
+        }
+      >
+        <p class="flex min-w-0 flex-1 basis-56 items-center gap-2" role="status">
+          <span class="icon-[carbon--terminal-3270] size-4 shrink-0 text-muted" aria-hidden="true" />
+          Open in the terminal UI, read-only here
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            onClick={() =>
+              closeTab(terminalTab(host().id, props.terminalId, props.session.data.state.cwd, props.session.id))
+            }
+          >
+            Close and continue here
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => showTerminalUI(host(), { id: props.terminalId, sessionId: props.session.id })}
+          >
+            Show terminal
+          </Button>
+        </div>
+      </Show>
+    </div>
   );
 }
 
@@ -165,6 +203,21 @@ function Editor(props: { session: Session }) {
             <span class="min-w-0 flex-1 break-words">{message()}. Choose another model to continue.</span>
             <Button variant="primary" onClick={() => setPicking(true)}>
               Choose model
+            </Button>
+          </div>
+        )}
+      </Show>
+      <Show when={props.session.terminalOnly()}>
+        {reason => (
+          <div class="flex shrink-0 flex-wrap items-center gap-2 rounded-lg bg-control p-2 pl-3" role="alert">
+            <span class="icon-[carbon--information] size-4 shrink-0 text-info" aria-hidden="true" />
+            <span class="min-w-0 flex-1 basis-48 break-words">{reason()}.</span>
+            <Button
+              variant="primary"
+              disabled={working()}
+              onClick={() => void attempt(openTerminalUI(props.session.host, props.session.id))}
+            >
+              Open in terminal UI
             </Button>
           </div>
         )}

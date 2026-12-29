@@ -29,6 +29,8 @@ export interface TerminalTab extends AnyTab {
   terminalId: string;
   /** Where it was opened, known also when the daemon lost the terminal. */
   cwd?: string;
+  /** The session whose terminal UI it runs, and which goes on in its own tab afterwards. */
+  sessionId?: string;
 }
 
 /** What a tab shows. */
@@ -60,8 +62,12 @@ export function fileTab(hostId: string, cwd: string, path: string, view?: FileVi
   return view ? { kind: "file", hostId, cwd, path: own, view } : { kind: "file", hostId, cwd, path: own };
 }
 
-export const terminalTab = (hostId: string, terminalId: string, cwd?: string): TerminalTab =>
-  cwd ? { kind: "terminal", hostId, terminalId, cwd } : { kind: "terminal", hostId, terminalId };
+export function terminalTab(hostId: string, terminalId: string, cwd?: string, sessionId?: string): TerminalTab {
+  const tab: TerminalTab = { kind: "terminal", hostId, terminalId };
+  if (cwd) tab.cwd = cwd;
+  if (sessionId) tab.sessionId = sessionId;
+  return tab;
+}
 
 /** Absolute path of the file of a tab. */
 export const filePath = (tab: Pick<FileTab, "cwd" | "path">): string => joinPath(tab.cwd, tab.path);
@@ -162,6 +168,25 @@ export function closeTab(layout: Layout, tab: Tab): void {
   pane.tabs.splice(found.index, 1);
   if (pane.active > found.index || pane.active >= pane.tabs.length) pane.active = Math.max(0, pane.active - 1);
   if (pane.tabs.length === 0) removePane(layout, found.pane);
+}
+
+/**
+ * Closes the tab of a terminal UI that ended. When it was on screen, its session is: with `open`
+ * also one that has no tab. A pane the user turned to keeps showing what it does.
+ */
+export function leaveTerminal(layout: Layout, tab: TerminalTab, open: boolean): void {
+  const found = findTab(layout, tab);
+  if (!found) return;
+  if (tab.sessionId && layout.panes[found.pane]!.active === found.index) {
+    const session = sessionTab(tab.hostId, tab.sessionId);
+    const { focused } = layout;
+    const existing = findTab(layout, session);
+    const elsewhere = existing !== undefined && existing.pane !== found.pane;
+    if (elsewhere ? found.pane === focused : existing || open) openTab(layout, session, { after: tab });
+    // Another pane keeps the focus.
+    if (found.pane !== focused) layout.focused = focused;
+  }
+  closeTab(layout, tab);
 }
 
 /** Moves a tab to a position of another (or the same) pane. Arranging a preview keeps it. */

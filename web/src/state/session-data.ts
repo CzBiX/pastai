@@ -45,6 +45,10 @@ export interface SessionData {
 export const isBusy = (state: Pick<SessionState, "status">): boolean =>
   state.status === "working" || state.status === "needs_input";
 
+/** Whether another omp has the session: its terminal UI, or one that pastai did not start. */
+export const isReadOnly = (state: Pick<SessionState, "terminal" | "heldElsewhere">): boolean =>
+  state.terminal !== undefined || state.heldElsewhere === true;
+
 type TurnSummary = Pick<SessionSummary, "status" | "unread" | "modifiedAt">;
 
 /**

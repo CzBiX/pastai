@@ -55,8 +55,10 @@ type process struct {
 	// exited: the process itself ended. gone: so did its group, and nothing more
 	// is read from it.
 	exited, gone chan struct{}
-	stopping     sync.Once
-	hangingUp    sync.Once
+	// status is how it ended, once exited is closed; nil when that is not known.
+	status    *syscall.WaitStatus
+	stopping  sync.Once
+	hangingUp sync.Once
 
 	// Guarded by Keeper.mu.
 	stopped bool
@@ -275,7 +277,7 @@ func (k *Keeper) start(id string, spec *Spec) error {
 		}
 	}()
 	go func() {
-		_ = p.cmd.Wait()
+		p.wait()
 		close(p.exited)
 		p.in.close()
 		endGroup(p.cmd.Process.Pid)
@@ -343,6 +345,35 @@ func (p *process) startTerminal(size Size) (*os.File, error) {
 		return nil, err
 	}
 	return master, nil
+}
+
+// wait returns once the process ended. One that leads a terminal has no shell that
+// could continue it: when it stops, by its own suspend key or from outside, it goes
+// on at once.
+func (p *process) wait() {
+	if p.pty == nil {
+		_ = p.cmd.Wait()
+		if status, ok := p.cmd.ProcessState.Sys().(syscall.WaitStatus); ok {
+			p.status = &status
+		}
+		return
+	}
+	// Its files are all the terminal, so there is nothing else that cmd.Wait does.
+	for {
+		var status syscall.WaitStatus
+		_, err := syscall.Wait4(p.cmd.Process.Pid, &status, syscall.WUNTRACED, nil)
+		switch {
+		case errors.Is(err, syscall.EINTR):
+		case err != nil:
+			return
+		case status.Exited() || status.Signaled():
+			p.status = &status
+			return
+		default:
+			// Not status.Stopped(), which on macOS is false for SIGSTOP.
+			signalGroup(p.cmd.Process.Pid, syscall.SIGCONT)
+		}
+	}
 }
 
 // pollable returns a copy of file whose reads and writes Close interrupts: on
@@ -434,9 +465,13 @@ func (p *process) exit() *Exit {
 	default:
 		return &Exit{Code: -1}
 	}
-	exit := &Exit{Code: p.cmd.ProcessState.ExitCode()}
-	if status, ok := p.cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-		exit.Signal = status.Signal().String()
+	if p.status == nil {
+		return &Exit{Code: -1}
+	}
+	// ExitStatus is -1 after a signal.
+	exit := &Exit{Code: p.status.ExitStatus()}
+	if p.status.Signaled() {
+		exit.Signal = p.status.Signal().String()
 	}
 	return exit
 }
@@ -448,6 +483,11 @@ func (k *Keeper) stop(p *process) {
 			job := p.foreground()
 			p.in.close()
 			p.hangUp()
+			// What is stopped would not notice.
+			signalGroup(p.cmd.Process.Pid, syscall.SIGCONT)
+			if job != 0 {
+				signalGroup(job, syscall.SIGCONT)
+			}
 			k.await(p)
 			if job != 0 {
 				// It has its own group, and can ignore the hangup.
@@ -488,6 +528,7 @@ func endGroup(group int) {
 	if !signalGroup(group, syscall.SIGTERM) {
 		return
 	}
+	signalGroup(group, syscall.SIGCONT)
 	for deadline := time.Now().Add(grace); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if !signalGroup(group, 0) {
 			return

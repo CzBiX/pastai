@@ -1,8 +1,9 @@
 import { createMemo, Match, Show, Switch, untrack } from "solid-js";
 import { FileView } from "../files/file-view";
 import { SessionView } from "../session/session-view";
-import { closeTab, findHost, tabDocument } from "../state/app";
+import { closeTab, findHost, openTerminalUI, tabDocument } from "../state/app";
 import { copyTab, type FileTab, type Tab, tabKey, type TerminalTab } from "../state/layout";
+import { createRead } from "../state/read";
 import { TerminalView } from "../terminal/terminal-view";
 import { Button } from "../ui/button";
 import { startTerminal } from "./sidebar-state";
@@ -61,9 +62,12 @@ function TerminalPane(props: { tab: TerminalTab; tabKey: string }) {
   const tab = untrack(() => copyTab(props.tab) as TerminalTab);
   const host = findHost(tab.hostId)!;
   const restart = async () => {
-    await startTerminal(host, tabInfo(tab).cwd || "~", tab);
+    if (tab.sessionId) await openTerminalUI(host, tab.sessionId);
+    else await startTerminal(host, tabInfo(tab).cwd || "~", tab);
     closeTab(tab);
   };
+  // The messages of a terminal UI are read there.
+  createRead(() => (tab.sessionId ? { host, id: tab.sessionId } : undefined));
   return (
     <TerminalView
       host={host}

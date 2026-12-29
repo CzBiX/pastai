@@ -313,6 +313,18 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return s.Rewind(ctx, p.ItemID)
 		})
+	case "session.openTerminal":
+		handle(c, frame, func(p protocol.OpenTerminalParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			t, err := s.OpenTerminal(ctx, p.Cols, p.Rows)
+			if err != nil {
+				return nil, err
+			}
+			return t.Describe(), nil
+		})
 	case "session.switchBranch":
 		handle(c, frame, func(p protocol.ItemParams) (any, error) {
 			s, err := h.Session(p.SessionID)
@@ -341,6 +353,9 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			t, err := c.server.cfg.Terminals.Get(p.TerminalID)
 			if err != nil {
 				return nil, err
+			}
+			if !p.Force && h.TerminalWorks(t) {
+				return protocol.TerminalCloseResult{Running: "omp"}, nil
 			}
 			return protocol.TerminalCloseResult{Running: t.Close(p.Force)}, nil
 		})

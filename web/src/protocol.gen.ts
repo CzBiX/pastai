@@ -62,7 +62,11 @@ export const ErrorCodeAlreadyHandled = "already_handled";
  * ErrorCodeFileChanged: the file is not the one that was read, or is gone.
  */
 export const ErrorCodeFileChanged = "file_changed";
-export type ErrorCode = typeof ErrorCodeUnauthorized | typeof ErrorCodeVersion | typeof ErrorCodeBadRequest | typeof ErrorCodeNotFound | typeof ErrorCodeInternal | typeof ErrorCodeSessionInUse | typeof ErrorCodeSessionBusy | typeof ErrorCodeModelUnavailable | typeof ErrorCodeAlreadyHandled | typeof ErrorCodeFileChanged;
+/**
+ * ErrorCodeTerminalOnly: the command exists only in omp's terminal UI.
+ */
+export const ErrorCodeTerminalOnly = "terminal_only";
+export type ErrorCode = typeof ErrorCodeUnauthorized | typeof ErrorCodeVersion | typeof ErrorCodeBadRequest | typeof ErrorCodeNotFound | typeof ErrorCodeInternal | typeof ErrorCodeSessionInUse | typeof ErrorCodeSessionBusy | typeof ErrorCodeModelUnavailable | typeof ErrorCodeAlreadyHandled | typeof ErrorCodeFileChanged | typeof ErrorCodeTerminalOnly;
 export interface Error {
   code: ErrorCode;
   message: string;
@@ -151,6 +155,10 @@ export interface SessionSummary {
    * Unsupported: the file has a session version this daemon cannot read.
    */
   unsupported?: boolean;
+  /**
+   * Terminal is set while the session is open in omp's terminal UI, see SessionState.
+   */
+  terminal?: string;
 }
 export interface Workspace {
   path: string;
@@ -618,6 +626,11 @@ export interface SessionState {
    * HeldElsewhere: another omp process owns the session, so it is read-only here.
    */
   heldElsewhere?: boolean;
+  /**
+   * Terminal is the terminal that omp's terminal UI runs in with this session. Until
+   * it ends the session is read-only here.
+   */
+  terminal?: string;
   /**
    * ModelMissing: the session's model is unavailable; pick another to open it.
    */
@@ -1486,6 +1499,10 @@ export interface Terminal {
   title: string;
   createdAt: number /* int64 */;
   /**
+   * SessionID is the session it was opened for, whose terminal UI is its program.
+   */
+  sessionId?: string;
+  /**
    * Cols and Rows are what the client that used it last can show. All others show
    * this size too.
    */
@@ -1518,6 +1535,14 @@ export interface TerminalCreateParams {
   cols: number /* int */;
   rows: number /* int */;
 }
+/**
+ * OpenTerminalParams opens a session in omp's terminal UI; the answer is its Terminal.
+ */
+export interface OpenTerminalParams {
+  sessionId: string;
+  cols: number /* int */;
+  rows: number /* int */;
+}
 export interface TerminalParams {
   terminalId: string;
 }
@@ -1529,7 +1554,8 @@ export interface TerminalResizeParams {
 export interface TerminalCloseParams {
   terminalId: string;
   /**
-   * Force also ends a program that runs in the foreground of the shell.
+   * Force also ends a program that runs in the foreground of the shell, and a
+   * terminal UI whose agent is working.
    */
   force?: boolean;
 }

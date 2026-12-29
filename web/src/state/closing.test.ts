@@ -67,3 +67,41 @@ test("a closed terminal is nothing to go back to, unlike a file or a session", a
   await settled();
   expect(app.isEnded(gone)).toBe(false);
 });
+
+test("the tab of a terminal UI goes back to its session when the terminal is gone", async () => {
+  const host = app.findHost("h")!;
+  const terminal = { id: "ui", sessionId: "s2", cwd: "/w", title: "omp", createdAt: 2, cols: 80, rows: 24 };
+  host.terminals.replace({ terminals: [terminal] });
+  // Opened by its address, which does not name the session.
+  app.showTab(terminalTab("h", "ui"));
+  await settled();
+  const [opened] = app.staleTerminalTabs().filter(tab => tab.terminalId === "ui");
+  app.settleTerminalTab(opened!);
+  await settled();
+  expect(app.staleTerminalTabs().filter(tab => tab.terminalId === "ui")).toEqual([]);
+
+  host.terminals.replace({ terminals: [] });
+  await settled();
+  const [ended] = app.staleTerminalTabs();
+  expect(ended).toMatchObject({ terminalId: "ui", sessionId: "s2" });
+  app.settleTerminalTab({ ...ended! });
+  await settled();
+  expect(open()).not.toContain("ui");
+  expect(app.isShown(sessionTab("h", "s2"))).toBe(true);
+});
+
+test("a session deleted in its terminal UI is not opened again", async () => {
+  const host = app.findHost("h")!;
+  Object.defineProperty(host, "list", { value: { loaded: true, workspaces: [], sessions: {} } });
+  const terminal = { id: "ui2", sessionId: "gone", cwd: "/w", title: "omp", createdAt: 3, cols: 80, rows: 24 };
+  host.terminals.replace({ terminals: [terminal] });
+  app.showTab(terminalTab("h", "ui2", "/w", "gone"));
+  await settled();
+  // Its own tab closed with it.
+  host.terminals.replace({ terminals: [] });
+  await settled();
+  app.settleTerminalTab(terminalTab("h", "ui2", "/w", "gone"));
+  await settled();
+  expect(open()).not.toContain("ui2");
+  expect(app.isShown(sessionTab("h", "gone"))).toBe(false);
+});

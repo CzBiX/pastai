@@ -67,7 +67,7 @@ func (s *Session) loadAgents() {
 		case file.Status == omp.StatusAborted:
 			found.Status = protocol.SubagentStatusAborted
 		case file.Status == omp.StatusComplete:
-		case s.held:
+		case s.held || s.terminal != nil:
 			found.Status, found.EndedAt = protocol.SubagentStatusRunning, 0
 		default:
 			found.Status = protocol.SubagentStatusAborted
@@ -80,6 +80,7 @@ func (s *Session) loadAgents() {
 			*known = *found
 		}
 		changed = append(changed, found)
+		go s.hub.followAgent(s.id, *found)
 	}
 	s.publishAgents(changed)
 }

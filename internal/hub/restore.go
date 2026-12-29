@@ -58,6 +58,9 @@ type saved struct {
 	PredictedAfter string         `json:"predictedAfter"`
 
 	ToolLate map[string]omprpc.ToolExecutionUpdateEvent `json:"toolLate"`
+
+	Model    *protocol.SetModelParams `json:"model,omitempty"`
+	Thinking string                   `json:"thinking,omitempty"`
 }
 
 // save hands the supervisor the state after the output up to offset. Callers hold
@@ -78,7 +81,7 @@ func (p *proc) save(offset int64) {
 		Intent: s.intents.text, IntentCall: s.intents.call, Waiting: s.intents.waiting, Async: s.intents.async,
 		Titles: p.titles, Titled: p.titled, Titling: p.titling.Load(), Failure: p.failure,
 		Wakes: p.wakes, Rate: p.rate, Jobs: p.jobs, PredictLater: p.predictLater, PredictedAfter: p.predictedAfter,
-		ToolLate: p.toolLate,
+		ToolLate: p.toolLate, Model: s.model, Thinking: s.thinking,
 	}
 	for _, r := range s.intents.running {
 		state.Running = append(state.Running, [2]string{r.call, r.text})
@@ -102,6 +105,7 @@ func (p *proc) load(state saved) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.working, s.activity = state.Working, state.Activity
+	s.model, s.thinking = state.Model, state.Thinking
 	if state.Live != nil && !s.recorded(state.Live.Time) {
 		s.live, s.liveDone = state.Live, state.LiveDone
 	}

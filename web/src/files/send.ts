@@ -21,7 +21,7 @@ export function createSend(tab: () => FileTab, selection: () => CodeSelection | 
         if (entry.hostId !== hostId || (entry.cwd !== cwd && !insidePath(entry.cwd, path))) return false;
         const listed = sessions[entry.sessionId];
         return listed
-          ? !listed.archived && !listed.unsupported
+          ? !listed.archived && !listed.unsupported && !listed.terminal
           : !!findTab(layout, sessionTab(hostId, entry.sessionId));
       })
       .slice(0, MAX_TARGETS);

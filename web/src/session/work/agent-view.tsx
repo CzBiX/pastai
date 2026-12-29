@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import type { Subagent } from "../../protocol.gen";
 import type { Session } from "../../state/host";
+import { isReadOnly } from "../../state/session-data";
 import { IconButton } from "../../ui/button";
 import { closeOnBack } from "../../ui/close-on-back";
 import { Spinner } from "../../ui/spinner";
@@ -47,7 +48,7 @@ export function AgentView(props: { session: Session; agent: Subagent; onBack: ()
             <WorkTime of={props.agent} />
           </p>
         </div>
-        <Show when={isRunning(props.agent)}>
+        <Show when={isRunning(props.agent) && !isReadOnly(props.session.data.state)}>
           <StopButton
             label={`Stop ${props.agent.id}`}
             onStop={() => props.session.call("agent.stop", { agentId: props.agent.id })}

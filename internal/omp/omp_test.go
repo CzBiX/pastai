@@ -188,6 +188,27 @@ func TestFold(t *testing.T) {
 	}
 }
 
+func TestWentOn(t *testing.T) {
+	at := func(second int) time.Time { return time.Unix(int64(second), 0) }
+	list := []*Info{
+		{ID: "ahead", LastMessage: at(9)},
+		{ID: "copy of ahead", continuation: "ahead", LastMessage: at(8)},
+		{ID: "copy", continuation: "left", LastMessage: at(7)},
+		{ID: "left", LastMessage: at(6)},
+		{ID: "fork", parent: "forked", forkTrigger: "fork", LastMessage: at(5)},
+		{ID: "forked", LastMessage: at(4)},
+	}
+	for id, want := range map[string]string{"left": "copy", "ahead": "", "forked": "", "unknown": ""} {
+		got := ""
+		if next := WentOn(list, id); next != nil {
+			got = next.ID
+		}
+		if got != want {
+			t.Errorf("%s went on in %q, want %q", id, got, want)
+		}
+	}
+}
+
 func TestLongTextIsCut(t *testing.T) {
 	long := strings.Repeat("界", maxText)
 	item := protocol.Item{Kind: protocol.ItemKindToolResult, Blocks: []protocol.Block{{Text: long}}}

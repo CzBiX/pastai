@@ -365,7 +365,8 @@ func WriteAgentDir(dir, baseURL, extraConfig string) error {
 			"      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }\n"
 	}
 	models := "providers:\n  fake:\n    baseUrl: " + baseURL + "/v1\n    apiKey: fake\n    api: openai-completions\n    models:\n" + model("one") + model("two")
-	config := "modelRoles:\n  default: fake/one\n  smol: fake/one\n  tiny: fake/one\n" + extraConfig
+	// Its terminal UI would begin with a tour otherwise.
+	config := "setupVersion: 1000\nmodelRoles:\n  default: fake/one\n  smol: fake/one\n  tiny: fake/one\n" + extraConfig
 	if err := os.WriteFile(filepath.Join(dir, "models.yml"), []byte(models), 0o600); err != nil {
 		return err
 	}

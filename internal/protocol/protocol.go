@@ -54,6 +54,8 @@ const (
 	ErrorCodeAlreadyHandled   ErrorCode = "already_handled"
 	// ErrorCodeFileChanged: the file is not the one that was read, or is gone.
 	ErrorCodeFileChanged ErrorCode = "file_changed"
+	// ErrorCodeTerminalOnly: the command exists only in omp's terminal UI.
+	ErrorCodeTerminalOnly ErrorCode = "terminal_only"
 )
 
 type Error struct {
@@ -138,6 +140,8 @@ type SessionSummary struct {
 	Folded int `json:"folded,omitempty"`
 	// Unsupported: the file has a session version this daemon cannot read.
 	Unsupported bool `json:"unsupported,omitempty"`
+	// Terminal is set while the session is open in omp's terminal UI, see SessionState.
+	Terminal string `json:"terminal,omitempty"`
 }
 
 type Workspace struct {
@@ -514,6 +518,9 @@ type SessionState struct {
 	Running bool `json:"running,omitempty"`
 	// HeldElsewhere: another omp process owns the session, so it is read-only here.
 	HeldElsewhere bool `json:"heldElsewhere,omitempty"`
+	// Terminal is the terminal that omp's terminal UI runs in with this session. Until
+	// it ends the session is read-only here.
+	Terminal string `json:"terminal,omitempty"`
 	// ModelMissing: the session's model is unavailable; pick another to open it.
 	ModelMissing   string        `json:"modelMissing,omitempty"`
 	Model          *ModelRef     `json:"model,omitempty"`
@@ -1239,6 +1246,8 @@ type Terminal struct {
 	Cwd       string `json:"cwd"`
 	Title     string `json:"title"`
 	CreatedAt int64  `json:"createdAt"`
+	// SessionID is the session it was opened for, whose terminal UI is its program.
+	SessionID string `json:"sessionId,omitempty"`
 	// Cols and Rows are what the client that used it last can show. All others show
 	// this size too.
 	Cols int `json:"cols"`
@@ -1266,6 +1275,13 @@ type TerminalCreateParams struct {
 	Rows int    `json:"rows"`
 }
 
+// OpenTerminalParams opens a session in omp's terminal UI; the answer is its Terminal.
+type OpenTerminalParams struct {
+	SessionID string `json:"sessionId"`
+	Cols      int    `json:"cols"`
+	Rows      int    `json:"rows"`
+}
+
 type TerminalParams struct {
 	TerminalID string `json:"terminalId"`
 }
@@ -1278,7 +1294,8 @@ type TerminalResizeParams struct {
 
 type TerminalCloseParams struct {
 	TerminalID string `json:"terminalId"`
-	// Force also ends a program that runs in the foreground of the shell.
+	// Force also ends a program that runs in the foreground of the shell, and a
+	// terminal UI whose agent is working.
 	Force bool `json:"force,omitempty"`
 }
 

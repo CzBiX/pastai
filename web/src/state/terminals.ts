@@ -64,7 +64,12 @@ export class Terminals {
     return this.#request<Terminal>("terminal.create", { cwd, ...likelySize });
   }
 
-  /** Ends a terminal. Unless forced, resolves to the name of the program that would end with its shell, and does nothing. */
+  /** Opens a session in omp's terminal UI. */
+  openSession(sessionId: string): Promise<Terminal> {
+    return this.#request<Terminal>("session.openTerminal", { sessionId, ...likelySize });
+  }
+
+  /** Ends a terminal. Unless forced, resolves to the name of the program that would end with it, and does nothing. */
   async close(id: string, force: boolean): Promise<string | undefined> {
     this.#closing.add(id);
     try {

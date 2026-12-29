@@ -1,8 +1,9 @@
 import { createEffect, Match, onSettled, Show, Switch } from "solid-js";
 import { createQuickOpen, FilesPanel } from "../files/files-panel";
 import { changePanel, MAX_WIDTH as MAX_FILES_WIDTH, MIN_WIDTH as MIN_FILES_WIDTH, panel } from "../files/panel-state";
-import { hosts } from "../state/app";
+import { hosts, settleTerminalTab, staleTerminalTabs } from "../state/app";
 import type { Host } from "../state/host";
+import { copyTab, type TerminalTab } from "../state/layout";
 import { rememberSession } from "../state/recent";
 import { isMobile } from "../state/ui";
 import { Button } from "../ui/button";
@@ -66,6 +67,8 @@ function Workbench(props: { host: Host }) {
       changePanel(state => void (state.width = Math.min(MAX_FILES_WIDTH, Math.max(MIN_FILES_WIDTH, from - distance))));
   };
   createQuickOpen();
+  // Terminal UIs end by themselves, also while the page is away.
+  createEffect(staleTerminalTabs, stale => stale.map(tab => copyTab(tab) as TerminalTab).forEach(settleTerminalTab));
   // The files stay at the last directory while a tab has none.
   createEffect(
     () => {

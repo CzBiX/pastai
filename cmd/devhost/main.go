@@ -83,15 +83,16 @@ func run(listen, root string, approve bool) error {
 	if err != nil {
 		return err
 	}
+	terminals := terminal.New(terminal.Config{Env: env, Processes: processes, Log: logger})
 	sessions := hub.New(hub.Config{
-		Omp: path, Env: env, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(env), root), Store: db, Data: root, IdleTimeout: 10 * time.Minute, Log: logger,
+		Omp: path, Env: env, Processes: processes, Terminals: terminals, Dirs: omp.ResolveDirs(omp.Getenv(env), root), Store: db, Data: root, IdleTimeout: 10 * time.Minute, Log: logger,
 	})
 	defer sessions.Close()
+	// Before the hub, which closes the connection to the supervisor.
+	defer terminals.Close()
 	// Without git, files work and changes do not.
 	gitPath, _ := omp.LookPath(env, "git")
 	repositories := git.New(git.Config{Path: gitPath, Env: env})
-	terminals := terminal.New(terminal.Config{Env: env, Processes: processes, Log: logger})
-	defer terminals.Close()
 	api := server.New(server.Config{
 		Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: terminals,
 		Store: db, Web: web.FS(), Version: "devhost", Log: logger,

@@ -9,7 +9,7 @@ import type { NewSession, NewTerminal } from "./new-session";
 import { keepActions, tabActions } from "./session-actions";
 import { TabIcon, UnsavedMark } from "./tab-icon";
 import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
-import { tabInfo } from "./tab-info";
+import { tabInfo, tabTooltip } from "./tab-info";
 
 interface TabBarProps {
   pane: Pane;
@@ -175,7 +175,7 @@ export function TabBar(props: TabBarProps) {
                   id={tabId(tab())}
                   aria-selected={active() ? "true" : "false"}
                   tabindex={active() ? 0 : -1}
-                  title={[info().detail ?? info().title, info().cwd].filter(Boolean).join("\n")}
+                  title={tabTooltip(info())}
                   class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-3 text-left"
                   onClick={() => show(index())}
                   onDblClick={() => keepTab(tab())}

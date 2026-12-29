@@ -6,6 +6,7 @@ import {
   isOnlyTab,
   type Layout,
   keepTab,
+  leaveTerminal,
   moveTab,
   openBeside,
   openTab,
@@ -190,5 +191,59 @@ test("only a sound stored layout is used", () => {
     '{"panes":[{"id":"1","tabs":[],"active":0,"size":1}],"focused":3}',
   ]) {
     expect(parseLayout(bad)).toBeUndefined();
+  }
+});
+
+test("a terminal UI that ended gives its place to the tab of its session", () => {
+  const session = sessionTab("h", "s");
+  const terminal = terminalTab("h", "t", "/w", "s");
+  const shown = (layout: Layout) => layout.panes.map(pane => pane.tabs[pane.active] && tabKey(pane.tabs[pane.active]!));
+
+  const layout = emptyLayout();
+  for (const tab of [session, sessionTab("h", "other"), terminal]) openTab(layout, tab);
+  leaveTerminal(layout, terminal, true);
+  expect(shown(layout)).toEqual([tabKey(session)]);
+  expect(layout.panes[0]!.tabs).toHaveLength(2);
+
+  // In the background nothing on screen changes.
+  openTab(layout, terminal, { background: true });
+  openTab(layout, sessionTab("h", "other"));
+  leaveTerminal(layout, terminal, true);
+  expect(shown(layout)).toEqual([tabKey(sessionTab("h", "other"))]);
+
+  // Without a tab the session gets one when the program ended by itself, and none when the user closed the terminal.
+  for (const open of [true, false]) {
+    const without = emptyLayout();
+    for (const tab of [sessionTab("h", "other"), terminal]) openTab(without, tab);
+    leaveTerminal(without, terminal, open);
+    expect(shown(without)).toEqual([tabKey(open ? session : sessionTab("h", "other"))]);
+  }
+
+  // The user stays in the other pane.
+  const split = emptyLayout();
+  for (const tab of [session, terminal, sessionTab("h", "other")]) openTab(split, tab);
+  splitTab(split, sessionTab("h", "other"));
+  openTab(split, terminal);
+  split.focused = 1;
+  leaveTerminal(split, terminal, true);
+  expect(split.focused).toBe(1);
+  expect(shown(split)).toEqual([tabKey(session), tabKey(sessionTab("h", "other"))]);
+});
+
+test("a terminal UI that ends changes no pane but its own, unless the user was in it", () => {
+  const session = sessionTab("h", "s");
+  const terminal = terminalTab("h", "t", "/w", "s");
+  for (const [focused, expected] of [
+    [0, "*[s] other"],
+    [1, "x | *s [other]"],
+  ] as const) {
+    const layout = emptyLayout();
+    for (const tab of [terminal, session]) openTab(layout, tab);
+    splitTab(layout, session);
+    openTab(layout, sessionTab("h", "other"));
+    if (focused === 1) openTab(layout, sessionTab("h", "x"), { after: terminal, background: true });
+    layout.focused = focused;
+    leaveTerminal(layout, terminal, true);
+    expect(show(layout).replace("[x]", "x")).toBe(expected);
   }
 });

@@ -2,7 +2,7 @@ import { untrack } from "solid-js";
 import type { SessionStatus } from "../protocol.gen";
 import { findHost, isShown, layout, sessionTitle, tabDocument } from "../state/app";
 import type { Session } from "../state/host";
-import type { SessionTab, Tab } from "../state/layout";
+import { findTab, type SessionTab, sessionTab, type Tab } from "../state/layout";
 import { baseName } from "./text";
 
 /** The tab in front of the focused pane. */
@@ -18,6 +18,8 @@ export function tabSession(tab: SessionTab): Session | undefined {
   return host && untrack(() => host.session(sessionId));
 }
 
+export const TERMINAL_UI_ICON = "icon-[carbon--terminal-3270]";
+
 export interface TabInfo {
   title: string;
   status: SessionStatus;
@@ -28,6 +30,8 @@ export interface TabInfo {
   unsaved?: boolean;
   /** Second line of a list, and of the tooltip. */
   detail?: string;
+  /** The terminal in which omp's terminal UI has the session. */
+  terminal?: string;
 }
 
 /** What a tab shows. A folded session is not in the list, so its own state answers. */
@@ -45,6 +49,18 @@ export function tabInfo(tab: Tab): TabInfo {
   }
   if (tab.kind === "terminal") {
     const terminal = host?.terminals.find(tab.terminalId);
+    const sessionId = terminal?.sessionId ?? tab.sessionId;
+    if (sessionId) {
+      const session = sessionTab(tab.hostId, sessionId);
+      const open = host?.list.sessions[sessionId] || findTab(layout, session);
+      return {
+        title: open ? tabInfo(session).title : "New session",
+        status: "idle",
+        cwd: terminal?.cwd ?? tab.cwd ?? "",
+        icon: TERMINAL_UI_ICON,
+        detail: "Terminal UI",
+      };
+    }
     return {
       title: terminal?.title ?? "Terminal",
       status: "idle",
@@ -54,7 +70,21 @@ export function tabInfo(tab: Tab): TabInfo {
   }
   const list = host?.list;
   const summary = list?.sessions[tab.sessionId];
-  if (summary) return { title: sessionTitle(summary), status: summary.status, cwd: summary.cwd };
+  if (summary) {
+    const { status, cwd, terminal } = summary;
+    return { title: sessionTitle(summary), status, cwd, terminal };
+  }
   const state = list?.loaded || isShown(tab) ? tabSession(tab)?.data.state : undefined;
-  return { title: state?.title || "New session", status: state?.status ?? "idle", cwd: state?.cwd ?? "" };
+  return {
+    title: state?.title || "New session",
+    status: state?.status ?? "idle",
+    cwd: state?.cwd ?? "",
+    terminal: state?.terminal,
+  };
+}
+
+/** Text shown when pointing at a tab. */
+export function tabTooltip({ title, detail, cwd }: TabInfo): string {
+  // The path of a file says its name.
+  return [detail?.includes(title) ? undefined : title, detail, cwd].filter(Boolean).join("\n");
 }

@@ -15,7 +15,7 @@ export function CloseForm() {
       onOpenChange={open => {
         if (!open) for (const { tab } of closingTabs()) cancelClosing(tab);
       }}
-      title={closing()?.tab.kind === "terminal" ? "Close terminal" : "Unsaved edits"}
+      title={closing()?.tab.kind === "terminal" ? closeLabel(closing()!) : "Unsaved edits"}
     >
       <Switch>
         <Match when={onlyFile(closing())}>{tab => <FileQuestion tab={tab()} />}</Match>
@@ -23,12 +23,14 @@ export function CloseForm() {
           {running => (
             <div class="flex flex-col gap-4">
               <p class="break-words">
-                “{running().program}” is still running in this terminal. Closing the terminal ends it.
+                {runsAgent(running())
+                  ? "The agent is still working. Closing the terminal UI stops it."
+                  : `“${running().program}” is still running in this terminal. Closing the terminal ends it.`}
               </p>
               <div class="flex justify-end gap-2">
                 <Button onClick={() => cancelClosing(running().tab)}>Cancel</Button>
                 <Button variant="danger" onClick={() => discardTab(running().tab)}>
-                  Close terminal
+                  {closeLabel(running())}
                 </Button>
               </div>
             </div>
@@ -38,6 +40,9 @@ export function CloseForm() {
     </Sheet>
   );
 }
+
+const runsAgent = ({ tab }: ClosingTab) => tab.kind === "terminal" && tab.sessionId !== undefined;
+const closeLabel = (closing: ClosingTab) => (runsAgent(closing) ? "Close terminal UI" : "Close terminal");
 
 const onlyFile = (closing: ClosingTab | undefined): FileTab | undefined =>
   closing?.tab.kind === "file" ? closing.tab : undefined;
