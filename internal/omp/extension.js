@@ -99,7 +99,15 @@ function watchRate(pi) {
   });
 }
 
-export default function (pi) {
+// Has the model name the intent of each tool call, which pastai shows as what the
+// agent is doing. omp does so by default in its terminal UI only; a value that the
+// user configured is kept.
+async function traceIntents(pi) {
+  const settings = await import("@oh-my-pi/pi-coding-agent/tools/settings");
+  settings.cfgToolsIntentTracing.pinDefault(pi.pi.settings);
+}
+
+export default async function (pi) {
   watchWakes(pi);
   watchRate(pi);
   let running;
@@ -125,4 +133,6 @@ export default function (pi) {
         });
     },
   });
+  // Awaited, so that it counts for the first prompt. The rest works without it.
+  await traceIntents(pi).catch(error => pi.logger.warn("pastai: no intent tracing", { error: String(error) }));
 }

@@ -1618,6 +1618,19 @@ func TestIntent(t *testing.T) {
 	c.waitStatus(protocol.SessionStatusIdle)
 }
 
+func TestIntentTurnedOff(t *testing.T) {
+	h := newHost(t, "tools:\n  intentTracing: false\n")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "steps: 1")
+	c.wait("the end", func(ev protocol.SessionEvent) bool {
+		if ev.Type == protocol.SessionEventTypeState && ev.State.Intent != "" {
+			t.Fatalf("intent although the user turned it off: %q", ev.State.Intent)
+		}
+		return ev.Type == protocol.SessionEventTypeState && ev.State.Status == protocol.SessionStatusIdle
+	})
+}
+
 func TestRate(t *testing.T) {
 	h := newHost(t, "")
 	c := h.pair()

@@ -8,7 +8,8 @@
 //	ask: <html>       call the ask tool with the given form
 //	propose: <title>  write local://ship-plan.md, then run propose
 //	call: <tool> <json>  call any tool; the arguments stream in small pieces
-//	steps: <n>        think and call the bash tool, n times in a row
+//	steps: <n>        think and call the bash tool, n times in a row, with an
+//	                  intent when omp asks for one
 //	slow: <n>         stream n words, 50 ms apart
 //	think: <text>     stream the text as reasoning, then answer
 //	markdown          stream a sample of every markdown element
@@ -40,6 +41,25 @@ type request struct {
 	Messages []message         `json:"messages"`
 	Tools    []json.RawMessage `json:"tools"`
 	Stream   bool              `json:"stream"`
+}
+
+// wantsIntent tells whether omp asks to name the intent of a bash call.
+func (r request) wantsIntent() bool {
+	for _, raw := range r.Tools {
+		var tool struct {
+			Function struct {
+				Name       string `json:"name"`
+				Parameters struct {
+					Properties map[string]json.RawMessage `json:"properties"`
+				} `json:"parameters"`
+			} `json:"function"`
+		}
+		if json.Unmarshal(raw, &tool) == nil && tool.Function.Name == "bash" {
+			_, ok := tool.Function.Parameters.Properties["i"]
+			return ok
+		}
+	}
+	return false
 }
 
 func (m message) text() string {
@@ -113,7 +133,11 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		if !pieces(r, fmt.Sprintf("Now comes step %d of %d.", done+1, steps), 6, 150*time.Millisecond, s.reasoning) {
 			return
 		}
-		s.tool("bash", map[string]any{"i": fmt.Sprintf("Counting to %d", 10*(done+1)), "command": fmt.Sprintf("sleep 1; seq %d", 10*(done+1))})
+		args := map[string]any{"command": fmt.Sprintf("sleep 1; seq %d", 10*(done+1))}
+		if req.wantsIntent() {
+			args["i"] = fmt.Sprintf("Counting to %d", 10*(done+1))
+		}
+		s.tool("bash", args)
 	case last.Role == "tool" && strings.Contains(text, "ship-plan.md") && !strings.Contains(text, "pprove"):
 		// propose is a command of the bash tool.
 		s.tool("bash", map[string]any{"command": "propose ship"})

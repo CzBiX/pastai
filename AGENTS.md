@@ -32,7 +32,7 @@ Invariants:
 - The supervisor outlives upgrades of the daemon: keep it small and unaware of the omp protocol, and raise `linkVersion` when old and new cannot work together.
 - Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it, or when a new session is shown: its model and settings come from omp.
 - Bash commands are presented by omp's native addon through a helper process (`internal/omp/shellview.go`), which is not a session. It is an internal interface of omp: when it fails, the original command is shown.
-- Every omp process loads an omp extension (`internal/omp/extension.js`), which uses internal modules of omp. It predicts the next message (the result is read from the session entries) names the background work a paused run waits for, and reports the generation speed (both sent with `setStatus`).
+- Every omp process loads an omp extension (`internal/omp/extension.js`), which uses internal modules of omp. It predicts the next message (the result is read from the session entries), names the background work a paused run waits for, reports the generation speed (both sent with `setStatus`), and turns on `tools.intentTracing` unless the user configured it.
 - Existing sessions open with `switch_session`, not `--resume`, which exits when the session's model is gone.
 - The first WebSocket frame must be `auth` or `pair`. No exemption for localhost, no cookies. SQLite holds only credential hashes.
 

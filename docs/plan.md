@@ -269,7 +269,7 @@ RPC 模式会关闭 omp 的自动触发（`PI_NO_TITLE=1`），但生成器仍�
 
 连续的工具调用（含其间的思考）跨消息合成一组，组标题概括做了什么，如 `Edited 2 files and ran 3 commands`；单个调用不套组。只有最新的调用自动展开，它所在的组也随之展开；后面出现新调用或新消息（思考不算）后自动收起。用户手动展开或收起的不受影响，含有手动展开内容的组也不会自动收起。
 
-对话末尾的状态行显示 agent 正在做什么，规则同 TUI：取最新的运行中工具调用的意图（参数 `i`，冒号后的细节去掉），或模型写的思考标题（omp 的 `thinkingTitles` 设置）；工具结束后模型继续思考时保留这句话，回复完成后清除。没有时显示 `Working`。RPC 不提供这句话，由 daemon 按事件推出，放在会话状态里。等待时换成等待的对象：agent 停下等后台任务或子 agent 时显示 `Waiting for background job X`，等 advisor 审阅时显示 `Waiting for review by advisor X`；这期间会话仍算工作中，可以停止。advisor 的名字来自 RPC 事件；后台任务的名字 RPC 不提供，由 omp 扩展在进程内每秒读取一次，读不到时显示 `Waiting for background work`。
+对话末尾的状态行显示 agent 正在做什么，规则同 TUI：取最新的运行中工具调用的意图（参数 `i`，冒号后的细节去掉），或模型写的思考标题（omp 的 `thinkingTitles` 设置）；工具结束后模型继续思考时保留这句话，回复完成后清除。没有时显示 `Working`。omp 默认只在 TUI 里让模型写意图，所以 omp 扩展在用户没有设置 `tools.intentTracing` 时把它打开。RPC 不提供这句话，由 daemon 按事件推出，放在会话状态里。等待时换成等待的对象：agent 停下等后台任务或子 agent 时显示 `Waiting for background job X`，等 advisor 审阅时显示 `Waiting for review by advisor X`；这期间会话仍算工作中，可以停止。advisor 的名字来自 RPC 事件；后台任务的名字 RPC 不提供，由 omp 扩展在进程内每秒读取一次，读不到时显示 `Waiting for background work`。
 
 bash 卡片默认显示 omp 解析后的命令（即 TUI 的 Pseudo 视图）：一步一行，标出网络、写入、删除等影响，以及每步的退出码和耗时；运行中突出当前步骤。可以切换到原文，复制的始终是原文。审批时只显示原文。
 
