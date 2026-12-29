@@ -39,6 +39,14 @@ export function changeSidebar(change: (state: SidebarState) => void): void {
 /** The sidebar of a phone. */
 export const [drawerOpen, setDrawerOpen] = createSignal(false);
 
+/** The files and changes of a phone. */
+export const [filesDrawerOpen, setFilesDrawerOpen] = createSignal(false);
+
+export function closeDrawers(): void {
+  setDrawerOpen(false);
+  setFilesDrawerOpen(false);
+}
+
 export function goTo(hostId: string, sessionId: string): void {
   openSession(hostId, sessionId);
   setDrawerOpen(false);

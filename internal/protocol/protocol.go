@@ -17,7 +17,7 @@ const Version = 3
 const (
 	// BinaryUpload is a client chunk of the upload whose id upload.begin returned.
 	BinaryUpload = 1
-	// BinaryDownload is a server chunk of the blob.get request with that id.
+	// BinaryDownload is a server chunk of the blob.get or files.image request with that id.
 	BinaryDownload = 2
 	// ChunkSize is the largest payload of one binary frame.
 	ChunkSize = 64 * 1024
@@ -52,6 +52,8 @@ const (
 	ErrorCodeSessionBusy      ErrorCode = "session_busy"
 	ErrorCodeModelUnavailable ErrorCode = "model_unavailable"
 	ErrorCodeAlreadyHandled   ErrorCode = "already_handled"
+	// ErrorCodeFileChanged: the file is not the one that was read, or is gone.
+	ErrorCodeFileChanged ErrorCode = "file_changed"
 )
 
 type Error struct {
@@ -1013,4 +1015,196 @@ type BlobParams struct {
 type BlobResult struct {
 	Size int    `json:"size"`
 	Mime string `json:"mime"`
+}
+
+// Files and git changes.
+
+const (
+	// MaxEditable bounds a file that can be edited: its text has to fit in a client frame.
+	MaxEditable = 512 * 1024
+	// MaxText bounds a file whose text is shown.
+	MaxText = 2 * 1024 * 1024
+)
+
+// FileParams names a file or directory. Cwd is absolute; Path is relative to it or absolute.
+type FileParams struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+}
+
+type FileKind string
+
+const (
+	FileKindDirectory FileKind = "directory"
+	FileKindFile      FileKind = "file"
+	// FileKindOther is a broken link, a socket or the like.
+	FileKindOther FileKind = "other"
+)
+
+type FileEntry struct {
+	Name string `json:"name"`
+	// Kind is that of the target of a symlink.
+	Kind    FileKind `json:"kind"`
+	Symlink bool     `json:"symlink,omitempty"`
+	// Ignored by git.
+	Ignored bool `json:"ignored,omitempty"`
+}
+
+type FileListResult struct {
+	// Entries has directories first.
+	Entries []FileEntry `json:"entries"`
+	// Truncated: the directory has more entries.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+type FileSearchParams struct {
+	Cwd   string `json:"cwd"`
+	Query string `json:"query"`
+}
+
+type FileSearchResult struct {
+	// Paths are relative to the directory, the best match first.
+	Paths []string `json:"paths"`
+	// Truncated: the directory has more files than were searched.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+type FileReadParams struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+	// Known is a revision the client has: while it is current, the answer leaves out the text.
+	Known string `json:"known,omitempty"`
+}
+
+type ContentKind string
+
+const (
+	ContentKindText ContentKind = "text"
+	// ContentKindImage: files.image returns it.
+	ContentKindImage  ContentKind = "image"
+	ContentKindBinary ContentKind = "binary"
+	// ContentKindLarge is a file too large to show.
+	ContentKindLarge ContentKind = "large"
+)
+
+// ReadOnly says why a text cannot be edited here.
+type ReadOnly string
+
+const (
+	ReadOnlySize       ReadOnly = "size"
+	ReadOnlyEncoding   ReadOnly = "encoding"
+	ReadOnlyPermission ReadOnly = "permission"
+)
+
+type FileContent struct {
+	Kind ContentKind `json:"kind"`
+	Size int64       `json:"size"`
+	// Revision identifies the content of a text or image.
+	Revision string `json:"revision,omitempty"`
+	// Unchanged: the content is that of the known revision, and Text is left out.
+	Unchanged bool   `json:"unchanged,omitempty"`
+	Text      string `json:"text,omitempty"`
+	// CRLF: every line ends with CR LF on disk; Text has LF.
+	CRLF     bool     `json:"crlf,omitempty"`
+	ReadOnly ReadOnly `json:"readOnly,omitempty"`
+}
+
+type FileWriteParams struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+	Text string `json:"text"`
+	// Revision is the content the text is based on; when the file has another one, nothing is written.
+	Revision string `json:"revision"`
+	// CRLF is that of the content the text is based on.
+	CRLF bool `json:"crlf,omitempty"`
+	// Overwrite writes whatever the file has become, even when it is gone.
+	Overwrite bool `json:"overwrite,omitempty"`
+}
+
+type FileWriteResult struct {
+	Revision string `json:"revision"`
+	Size     int64  `json:"size"`
+}
+
+// GitBase is what changes are compared with.
+type GitBase string
+
+const (
+	// GitBaseHead shows uncommitted changes.
+	GitBaseHead GitBase = "head"
+	// GitBaseBranch shows everything since the branch left the default branch.
+	GitBaseBranch GitBase = "branch"
+)
+
+type GitStatusParams struct {
+	Cwd  string  `json:"cwd"`
+	Base GitBase `json:"base,omitempty"`
+}
+
+type GitChangeKind string
+
+const (
+	GitChangeKindAdded      GitChangeKind = "added"
+	GitChangeKindModified   GitChangeKind = "modified"
+	GitChangeKindDeleted    GitChangeKind = "deleted"
+	GitChangeKindRenamed    GitChangeKind = "renamed"
+	GitChangeKindUntracked  GitChangeKind = "untracked"
+	GitChangeKindConflicted GitChangeKind = "conflicted"
+)
+
+type GitChange struct {
+	// Path is relative to the root of the repository.
+	Path string `json:"path"`
+	// OldPath is set for a renamed file.
+	OldPath string        `json:"oldPath,omitempty"`
+	Kind    GitChangeKind `json:"kind"`
+	Added   int           `json:"added,omitempty"`
+	Removed int           `json:"removed,omitempty"`
+	Binary  bool          `json:"binary,omitempty"`
+	// Repository: it is a submodule or another repository inside this one.
+	Repository bool `json:"repository,omitempty"`
+}
+
+// GitStatus describes the whole repository, also when the directory is only a part of it.
+type GitStatus struct {
+	// Repository is false outside of one; nothing else is set then.
+	Repository bool   `json:"repository"`
+	Root       string `json:"root,omitempty"`
+	// Prefix is the directory asked about, relative to the root with a slash at its end; empty for the root.
+	Prefix string `json:"prefix,omitempty"`
+	// Branch is empty when the head is detached.
+	Branch string `json:"branch,omitempty"`
+	// Commit is the short id of the head; empty before the first commit.
+	Commit   string `json:"commit,omitempty"`
+	Upstream string `json:"upstream,omitempty"`
+	Ahead    int    `json:"ahead,omitempty"`
+	Behind   int    `json:"behind,omitempty"`
+	// Base is what the changes are compared with. It is the head when there is no default branch.
+	Base GitBase `json:"base,omitempty"`
+	// DefaultBranch is what GitBaseBranch compares with; empty when that is not possible.
+	DefaultBranch string      `json:"defaultBranch,omitempty"`
+	Changes       []GitChange `json:"changes"`
+	// Total counts the changes, also those left out of Changes.
+	Total int `json:"total"`
+}
+
+// GitDiffParams names a file as FileParams does. Its repository can be another one than that of Cwd.
+type GitDiffParams struct {
+	Cwd  string  `json:"cwd"`
+	Path string  `json:"path"`
+	Base GitBase `json:"base,omitempty"`
+}
+
+type GitDiff struct {
+	Repository bool `json:"repository"`
+	// Patch is a unified diff of git; empty when nothing changed.
+	Patch   string `json:"patch,omitempty"`
+	OldPath string `json:"oldPath,omitempty"`
+	Binary  bool   `json:"binary,omitempty"`
+	// Truncated: the end of the patch is missing.
+	Truncated bool `json:"truncated,omitempty"`
+	// Nested: the path is another repository inside this one that git does not track.
+	Nested bool `json:"nested,omitempty"`
+	// DefaultBranch is what the file is compared with; empty when that is the head.
+	DefaultBranch string `json:"defaultBranch,omitempty"`
 }

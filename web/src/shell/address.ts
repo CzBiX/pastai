@@ -1,12 +1,12 @@
 import { createEffect, flush, untrack } from "solid-js";
 import { isShown, layout, showTab, wasReplaced } from "../state/app";
 import { findTab } from "../state/layout";
-import { addsEntry, parsePath, tabPath, type View } from "../state/route";
+import { addsEntry, parsePath, pathOf, tabPath, type View } from "../state/route";
 import { focusedTab } from "./tab-info";
-import { setDrawerOpen } from "./sidebar-state";
+import { closeDrawers } from "./sidebar-state";
 
 /** Shows the tab the address names, opening it again when it was closed. */
-function followAddress(path = location.pathname): void {
+function followAddress(path = pathOf(location)): void {
   const tab = parsePath(path);
   if (tab) showTab(tab);
 }
@@ -37,7 +37,7 @@ function settleOn(path: string): void {
     const at = navigation.currentEntry?.index ?? -1;
     const step = [-1, 1].find(offset => {
       const entry = at < 0 ? undefined : entries[at + offset];
-      return entry?.sameDocument && entry.url && new URL(entry.url).pathname === path;
+      return entry?.sameDocument && entry.url && pathOf(new URL(entry.url)) === path;
     });
     if (step) {
       settling = true;
@@ -54,19 +54,19 @@ window.addEventListener("popstate", () => {
     settling = false;
     flush();
   } else {
-    setDrawerOpen(false);
+    closeDrawers();
     followAddress();
     flush();
   }
   // An entry without a tab cannot be shown while one is open.
   const path = tabPath(untrack(focusedTab));
-  if (location.pathname !== path) history.replaceState(null, "", path);
+  if (pathOf(location) !== path) history.replaceState(null, "", path);
 });
 
 // A notification was clicked: public/notifications.js picked this page to show its session.
 navigator.serviceWorker?.addEventListener("message", (event: MessageEvent<{ open?: string }>) => {
   if (!event.data.open) return;
-  setDrawerOpen(false);
+  closeDrawers();
   followAddress(event.data.open);
 });
 
@@ -74,7 +74,7 @@ navigator.serviceWorker?.addEventListener("message", (event: MessageEvent<{ open
 export function createAddress(): void {
   createEffect(currentView, (view, before) => {
     const path = tabPath(view.tab);
-    if (settling || location.pathname === path) return;
+    if (settling || pathOf(location) === path) return;
     const left = before?.tab;
     const reachable = !!left && (!!findTab(layout, left) || wasReplaced(left));
     if (addsEntry(path, before, reachable)) history.pushState(null, "", path);

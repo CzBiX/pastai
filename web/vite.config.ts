@@ -29,6 +29,15 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Loaded when needed: there is one for each language of the editor.
+        globIgnores: ["assets/lazy/**"],
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/assets/lazy/"),
+            handler: "CacheFirst",
+            options: { cacheName: "lazy", expiration: { maxEntries: 100 } },
+          },
+        ],
         navigateFallback: "/index.html",
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         importScripts: ["/notifications.js"],
@@ -39,6 +48,16 @@ export default defineConfig({
   clearScreen: false,
   // Vite locks this directory, so `just dev` and `just run` need one each to run side by side.
   cacheDir: process.env.VITE_CACHE_DIR,
+  build: {
+    rolldownOptions: {
+      output: {
+        chunkFileNames: ({ moduleIds }) =>
+          moduleIds.some(id => /\/node_modules\/@(?:codemirror|lezer|xterm)\//.test(id))
+            ? "assets/lazy/[name]-[hash].js"
+            : "assets/[name]-[hash].js",
+      },
+    },
+  },
   server: { proxy: { "/ws": { target: `http://${process.env.PASTAI_DAEMON ?? "127.0.0.1:7717"}`, ws: true } } },
   test: { environment: "happy-dom" },
 });

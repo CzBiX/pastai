@@ -30,6 +30,14 @@
   --color-status-error: light-dark(#f12e2f, #f7796d);
   --color-added: light-dark(#dcf5e6, #17362a);
   --color-removed: light-dark(#fde6e6, #432223);
+  --color-selection: light-dark(#bdd7f6, #2b4b73);
+  --color-match: light-dark(#fbe3a4, #5e4a17);
+  --color-code-keyword: light-dark(#8b2fa8, #cf9df2);
+  --color-code-string: light-dark(#1c6b3a, #93d3a8);
+  --color-code-number: light-dark(#97500a, #efb27a);
+  --color-code-type: light-dark(#0b6577, #74cfdf);
+  --color-code-name: light-dark(#1d58b8, #8ab8f8);
+  --color-code-property: light-dark(#7a4416, #d9bd9c);
 
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;

@@ -1,17 +1,19 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, Match, Show, Switch } from "solid-js";
+import { FileView } from "../files/file-view";
 import { SessionView } from "../session/session-view";
-import { closeTab } from "../state/app";
-import type { Tab } from "../state/layout";
+import { closeTab, tabDocument } from "../state/app";
+import type { FileTab, Tab } from "../state/layout";
 import { Button } from "../ui/button";
 import { tabSession } from "./tab-info";
 
-/** The session of the shown tab, or what to do when there is none. */
+/** What the shown tab holds, or what to do when there is none. */
 export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) {
-  const session = createMemo(() => props.tab && tabSession(props.tab));
+  const session = createMemo(() => (props.tab?.kind === "session" ? tabSession(props.tab) : undefined));
+  const file = createMemo(() => (props.tab?.kind === "file" ? tabDocument(props.tab) : undefined));
+  // The view of a closed tab still reads it on the way out.
+  const fileTab = createMemo<FileTab | undefined>(before => (props.tab?.kind === "file" ? props.tab : before));
   return (
-    <Show
-      when={session()}
-      keyed
+    <Switch
       fallback={
         <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-muted">
           <Show
@@ -35,7 +37,12 @@ export function PaneContent(props: { tab: Tab | undefined; onNew: () => void }) 
         </div>
       }
     >
-      {open => <SessionView session={open} />}
-    </Show>
+      <Match when={session()} keyed>
+        {open => <SessionView session={open} />}
+      </Match>
+      <Match when={file()} keyed>
+        {open => <FileView tab={fileTab()!} document={open} />}
+      </Match>
+    </Switch>
   );
 }

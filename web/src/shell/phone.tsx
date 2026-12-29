@@ -1,4 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
+import { FilesPanel } from "../files/files-panel";
 import { closeTab, layout, showTab } from "../state/app";
 import type { Host } from "../state/host";
 import { tabKey } from "../state/layout";
@@ -10,8 +11,8 @@ import { createNewSession } from "./new-session";
 import { PaneContent } from "./pane-content";
 import { keepActions, tabActions } from "./session-actions";
 import { Sidebar } from "./sidebar";
-import { drawerOpen, setDrawerOpen } from "./sidebar-state";
-import { StatusIcon } from "./status-icon";
+import { drawerOpen, filesDrawerOpen, setDrawerOpen, setFilesDrawerOpen } from "./sidebar-state";
+import { TabIcon, UnsavedMark } from "./tab-icon";
 import { focusedTab, tabInfo } from "./tab-info";
 import { baseName } from "./text";
 
@@ -34,15 +35,16 @@ export function Phone(props: { host: Host }) {
                 aria-label={`${tabInfo(tab()).title}, switch tab`}
                 onClick={() => setTabsOpen(true)}
               >
-                <Show when={tabInfo(tab()).status !== "idle"}>
-                  <StatusIcon status={tabInfo(tab()).status} />
-                </Show>
+                <TabIcon info={tabInfo(tab())} />
                 <span class="min-w-0">
                   <span class={["block truncate font-medium", { italic: tab().preview === true }]}>
                     {tabInfo(tab()).title}
                   </span>
-                  <span class="block truncate text-xs text-muted">{baseName(tabInfo(tab()).cwd)}</span>
+                  <span class="block truncate text-xs text-muted">
+                    {tabInfo(tab()).detail ?? baseName(tabInfo(tab()).cwd)}
+                  </span>
                 </span>
+                <UnsavedMark info={tabInfo(tab())} />
                 <span
                   class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-sm border border-muted px-1 text-xs text-muted"
                   aria-hidden="true"
@@ -69,12 +71,21 @@ export function Phone(props: { host: Host }) {
             </>
           )}
         </Show>
+        <IconButton
+          icon="icon-[carbon--folder]"
+          label="Files and changes"
+          class="size-11"
+          onClick={() => setFilesDrawerOpen(true)}
+        />
       </header>
       <main class="flex min-h-0 flex-1 flex-col">
         <PaneContent tab={focusedTab()} onNew={() => void newSession.start()} />
       </main>
       <SideDrawer open={drawerOpen()} onOpenChange={setDrawerOpen} title="Sessions">
         <Sidebar host={props.host} />
+      </SideDrawer>
+      <SideDrawer side="right" open={filesDrawerOpen()} onOpenChange={setFilesDrawerOpen} title="Files and changes">
+        <FilesPanel host={props.host} onOpen={() => setFilesDrawerOpen(false)} />
       </SideDrawer>
       <Sheet open={tabsOpen()} onOpenChange={setTabsOpen} title="Open tabs">
         <ul>
@@ -92,11 +103,14 @@ export function Phone(props: { host: Host }) {
                       setTabsOpen(false);
                     }}
                   >
-                    <StatusIcon status={tabInfo(tab()).status} />
+                    <TabIcon info={tabInfo(tab())} reserve />
                     <span class="min-w-0">
                       <span class={["block truncate", { italic: tab().preview === true }]}>{tabInfo(tab()).title}</span>
-                      <span class="block truncate text-xs text-muted">{baseName(tabInfo(tab()).cwd)}</span>
+                      <span class="block truncate text-xs text-muted">
+                        {tabInfo(tab()).detail ?? baseName(tabInfo(tab()).cwd)}
+                      </span>
                     </span>
+                    <UnsavedMark info={tabInfo(tab())} />
                   </button>
                   <IconButton
                     icon="icon-[carbon--close]"

@@ -98,6 +98,20 @@ function Editor(props: { session: Session }) {
     if (!isTouch() && !typing && shown && tabKey(shown) === tabKey(tabOf(props.session))) input.focus();
   });
 
+  // After the draft is in the text box, and after a menu gave the focus back.
+  createEffect(
+    () => props.session.focusWanted(),
+    wanted => {
+      if (!wanted) return;
+      props.session.wantFocus(false);
+      setTimeout(() => {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+        input.scrollTop = input.scrollHeight;
+      }, 60);
+    },
+  );
+
   const send = (followUp: boolean) => {
     if (!hasContent()) return;
     if (props.session.draft().trim() === "/btw" && props.session.attachments().length === 0) {

@@ -5,24 +5,25 @@
 pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon runs omp sessions; a SolidJS 2 PWA drives them from desktop and phone browsers. It ships as one binary with the web app embedded.
 
 - omp only, no multi-agent abstraction. Feature behavior, names and defaults follow omp; UI follows paseo.
-- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Only phase 1 and the subagents of phase 4 are built. Terminal, files/git, "open in TUI", Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
+- `docs/plan.md` (Chinese) is the design document: read the matching section before changing behavior. Phase 1, the files and git changes of phase 2 and the subagents of phase 4 are built. Terminal, worktrees, "open in TUI", Web Push, multi-host UI and host relay are **not implemented**, even where the plan describes them in the present tense.
 
 ## Architecture & Data Flow
 
 ```
 browser ── WebSocket /ws ── server ── hub ── supervisor ── omp --mode rpc-ui (one process per active session)
                               │        ├──── omp session JSONL (read-only: list, history)
-                              └────────┴──── store (SQLite)
+                              ├────────┴──── store (SQLite)
+                              └──── files, git (files on disk, git processes)
 ```
 
-Go dependencies: `cmd/*` → `server` → `hub` → `omp`, `store`, `supervisor` → `protocol`. Never import upward.
+Go dependencies: `cmd/*` → `server` → `hub` → `omp`, `store`, `supervisor` → `protocol`, and `server` → `files` → `git` → `protocol`. Never import upward.
 
 `pastai serve` is the supervisor. It owns the omp processes and runs the daemon (server and hub) as a child, which it can replace while omp goes on.
 
 - **Request**: `Host.request` / `Session.call` (web) → `ClientFrame` → `conn.serve` (`internal/server/methods.go`) → `Hub`/`Session` method → `ServerFrame` with the same id. Requests of one client run concurrently, and keep running after it disconnects (`context.WithoutCancel`).
 - **Event**: omp frame → `proc.handle` → mutate `hub.Session` → `Session.publish` → `ServerFrame{event}` → `applyEvent` (`web/src/state/session-data.ts`) → store → components.
 - **Resync**: each session has a cursor `{epoch, seq}` and an in-memory event ring. A client that reconnects gets the missed events, or a full snapshot. A sequence gap in the browser triggers a new `subscribe`.
-- **Binary frames** carry attachment bytes only: kind byte, big-endian uint32 id, data.
+- **Binary frames** carry image bytes only: kind byte, big-endian uint32 id, data.
 
 Invariants:
 
@@ -32,6 +33,8 @@ Invariants:
 - The supervisor outlives upgrades of the daemon: keep it small and unaware of the omp protocol, and raise `linkVersion` when old and new cannot work together.
 - Viewing history must not start an omp process; `Session.ensure` starts one only when an action needs it, or when a new session is shown: its model and settings come from omp.
 - Bash commands are presented by omp's native addon through a helper process (`internal/omp/shellview.go`), which is not a session. It is an internal interface of omp: when it fails, the original command is shown.
+- pastai never changes a git repository. Run git only through `Git.run`: it keeps the user's configuration from changing the output, takes no locks and has a timeout. A new option of git that changes a format has to be pinned there or in `diffOptions`.
+- A save names the revision the text is based on, and the daemon refuses it when the file has another one. The browser keeps unsaved text in `localStorage`, one entry per window (`state/unsaved.ts`).
 - Every omp process loads an omp extension (`internal/omp/extension.js`), which uses internal modules of omp. It predicts the next message (the result is read from the session entries), names the background work a paused run waits for, reports the generation speed and the background jobs (all sent with `setStatus`), stops a job, and turns on `tools.intentTracing` unless the user configured it.
 - The conversation of a subagent is a read-only `hub.Session` with the id `<session id>/<subagent id>`: it follows the subagent's file, never has a process and is not listed.
 - Named services (bash with `name`) belong to omp's own daemon and to the project directory, not to a session. The hub reads them over one connection to that daemon, never through the extension, so that they show without an omp process. The protocol is internal to omp. An open connection keeps omp's daemon from exiting: hold it only while a client watches a session, and never start the daemon.
@@ -49,12 +52,15 @@ Invariants:
 | `internal/hub` | omp processes, live session state, session list |
 | `internal/supervisor` | Keeps omp processes across daemon restarts; restarts the daemon |
 | `internal/omp` | Reads omp files, directories, shell environment |
+| `internal/files` | Lists, finds, reads and writes files |
+| `internal/git` | Status and diffs, from git processes |
 | `internal/store` | SQLite: devices, workspaces, read/archive marks |
 | `internal/fakemodel` | Scripted OpenAI-compatible model for tests and dev |
 | `web/src/lib` | Connection, markdown, `ask` form parser, virtual list |
 | `web/src/state` | Hosts, sessions, layout, outbox, toasts |
 | `web/src/shell` | Page frame: sidebar, tabs, panes, phone layout, pairing |
 | `web/src/session` | `transcript/`, `composer/`, `request/` (approvals, forms, plans), `work/` (subagents, background tasks, services) |
+| `web/src/files` | Files and changes panel, file tabs: editor, diff, sending code to a session |
 | `web/src/ui` | Shared primitives: `Button`, `Menu`, `Sheet`, `Toasts` |
 
 ## Development Commands
@@ -134,6 +140,9 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - `state/app.ts` holds module-level `hosts` and `layout`; `Host` owns the connection and session list; `Session` owns transcript, draft and sending. Keep `session-data.ts` and `layout.ts` free of I/O so they stay testable.
 - `Shell` drives only `hosts()[0]`, but keep `hostId` in tabs and storage keys.
 - Wrap user actions in `attempt(promise)` to turn failures into toasts. `RequestError.code === "disconnected"` means the outcome is **unknown**: never resend automatically.
+- A new kind of tab: a member of `Tab` in `state/layout.ts` with its case in `tabKey` and `isSound`, then a case in `losesInput`/`release` (`state/app.ts`), `tabPath`/`parsePath` (`state/route.ts`), `tabInfo`, `tabActions` and `PaneContent`.
+- Data that agents change loads through `createRefresh` (`files/refresh.ts`), which follows `Host.changes`, the visibility of the page and a slow poll.
+- CodeMirror is only imported by `files/editor.ts`, which is loaded with `import()`. Chunks of such packages go to `assets/lazy/`, which the service worker does not precache (`vite.config.ts`).
 - Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Icons are classes: `icon-[carbon--close]`.
 - Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
 - Never insert model output as HTML. Markdown goes through `lib/markdown.ts` (DOMPurify allowlist, no remote images); `ask` forms are parsed to data by `lib/form.ts`, whose semantics must match omp's parser.
@@ -148,7 +157,7 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - `internal/hub/session.go`: session state and commands; `proc.go`: omp process and frames; `client.go`: RPC connection that survives restarts; `restore.go`: saved state; `agents.go`, `jobs.go`, `services.go`: subagents, background jobs and named services; `hub.go`: list and lifecycle
 - `internal/omp/transcript.go`, `entry.go`, `list.go`: omp's JSONL format, conversion and listing
 - `web/src/main.tsx` → `app.tsx` → `shell/shell.tsx`: web entry
-- `web/src/lib/connection.ts`, `web/src/state/host.ts`: transport and session client
+- `web/src/lib/connection.ts`, `web/src/state/host.ts`: transport and session client; `web/src/state/document.ts`: an open file with its unsaved text
 - `web/vite.config.ts`: Vite, PWA, Vitest and the `/ws` proxy (`PASTAI_DAEMON`)
 
 ## Runtime/Tooling Preferences

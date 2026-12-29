@@ -2,9 +2,11 @@ import { createSignal } from "solid-js";
 import {
   BinaryDownload,
   BinaryUpload,
+  type BlobParams,
   type BlobResult,
   ChunkSize,
   type ErrorCode,
+  type FileParams,
   type Hello,
   type ServerFrame,
   type UploadResult,
@@ -20,6 +22,13 @@ export type ConnectionStatus =
   | "unauthorized"
   /** This page and the daemon speak different protocol versions. */
   | "incompatible";
+
+/** The daemon closes the connection on a larger message (maxFrame); this leaves room for the frame around it. */
+const MAX_MESSAGE = 1024 * 1024 - 1024;
+
+/** Whether a request with these parameters can be sent. */
+export const fitsMessage = (params: object): boolean =>
+  new TextEncoder().encode(JSON.stringify(params)).length <= MAX_MESSAGE;
 
 /** A failed request. `disconnected`: the answer was lost, so the outcome is unknown. */
 export class RequestError extends Error {
@@ -252,9 +261,9 @@ export class Connection {
     return this.#send(method, params).result as Promise<T>;
   }
 
-  /** Fetches an image; its bytes follow the answer in binary frames. */
-  async blob(params: { sessionId: string; ref?: string; path?: string }): Promise<Blob> {
-    const { id, result } = this.#send("blob.get", params);
+  /** Fetches an image with a method answered by a BlobResult; its bytes follow in binary frames. */
+  async download(method: "blob.get" | "files.image", params: BlobParams | FileParams): Promise<Blob> {
+    const { id, result } = this.#send(method, params);
     // The first chunk can arrive before `await` goes on, so register now.
     const bytes = new Promise<Blob>((resolve, reject) => {
       this.#downloads.set(id, { mime: "", parts: [], left: Number.POSITIVE_INFINITY, resolve, reject });

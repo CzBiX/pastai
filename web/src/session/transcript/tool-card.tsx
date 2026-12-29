@@ -11,6 +11,9 @@ import {
   useContext,
 } from "solid-js";
 import type { Block, Item } from "../../protocol.gen";
+import { openFile } from "../../state/app";
+import { IconButton } from "../../ui/button";
+import { Menu } from "../../ui/menu";
 import { Spinner } from "../../ui/spinner";
 import { AgentRow } from "../work/agent-row";
 import { Command } from "./command";
@@ -19,7 +22,7 @@ import { imageRefs, Images } from "./images";
 import { Elapsed, isCut, Output, ShowAll, Toggle } from "./parts";
 import { blockText } from "./rows";
 import { type DiffLine, diffStat, parseDiff, parsePartial, plainText, took } from "./text";
-import { toolLook } from "./tools";
+import { type ToolFile, toolFiles, toolLook } from "./tools";
 
 /** Enough of streamed arguments to say what the call is about. */
 const HEAD = 2048;
@@ -59,50 +62,49 @@ export function ToolCard(props: {
   const open = () => transcript.isOpen(id(), newest());
   return (
     <div data-call={id()}>
-      <Toggle
-        id={id()}
-        initial={newest()}
-        class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2 text-muted hover:text-fg"
-      >
-        <span class={["size-4 shrink-0", look().icon]} aria-hidden="true" />
-        <span class="shrink-0">{look().label}</span>
-        <span class="flex min-w-0 flex-1 items-baseline gap-2">
-          <Show when={intent()}>
-            <span class="max-w-full shrink-0 truncate text-muted">{intent()}</span>
-          </Show>
-          <Show when={main()}>
-            <span class={["min-w-0 truncate font-mono text-xs text-muted", { "max-sm:hidden": !!intent() }]}>
-              {main()}
-            </span>
-          </Show>
-        </span>
-        <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted">
-          <Show when={stat()}>
-            {count => (
-              <span class="tabular-nums">
-                <span class="text-accent-text">+{count().added}</span>{" "}
-                <span class="text-danger">−{count().removed}</span>
+      <div class="group/call -mx-2 flex items-center">
+        <Toggle id={id()} initial={newest()} class="min-h-8 min-w-0 flex-1 rounded-md px-2 text-muted hover:text-fg">
+          <span class={["size-4 shrink-0", look().icon]} aria-hidden="true" />
+          <span class="shrink-0">{look().label}</span>
+          <span class="flex min-w-0 flex-1 items-baseline gap-2">
+            <Show when={intent()}>
+              <span class="max-w-full shrink-0 truncate text-muted">{intent()}</span>
+            </Show>
+            <Show when={main()}>
+              <span class={["min-w-0 truncate font-mono text-xs text-muted", { "max-sm:hidden": !!intent() }]}>
+                {main()}
               </span>
-            )}
-          </Show>
-          <Switch>
-            <Match when={state() === "waiting"}>
-              <span class="text-warning">Waiting for approval</span>
-            </Match>
-            <Match when={state() === "running"}>
-              <Show when={run()?.startedAt}>{since => <Elapsed since={since()} />}</Show>
-              <Spinner class="size-3.5" />
-            </Match>
-            <Match when={state() === "writing"}>
-              <Spinner class="size-3.5" />
-            </Match>
-            <Match when={state() === "failed"}>
-              <span class="text-danger">{failure(result()!) ?? "Failed"}</span>
-            </Match>
-            <Match when={state() === "interrupted"}>Interrupted</Match>
-          </Switch>
-        </span>
-      </Toggle>
+            </Show>
+          </span>
+          <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+            <Show when={stat()}>
+              {count => (
+                <span class="tabular-nums">
+                  <span class="text-accent-text">+{count().added}</span>{" "}
+                  <span class="text-danger">−{count().removed}</span>
+                </span>
+              )}
+            </Show>
+            <Switch>
+              <Match when={state() === "waiting"}>
+                <span class="text-warning">Waiting for approval</span>
+              </Match>
+              <Match when={state() === "running"}>
+                <Show when={run()?.startedAt}>{since => <Elapsed since={since()} />}</Show>
+                <Spinner class="size-3.5" />
+              </Match>
+              <Match when={state() === "writing"}>
+                <Spinner class="size-3.5" />
+              </Match>
+              <Match when={state() === "failed"}>
+                <span class="text-danger">{failure(result()!) ?? "Failed"}</span>
+              </Match>
+              <Match when={state() === "interrupted"}>Interrupted</Match>
+            </Switch>
+          </span>
+        </Toggle>
+        <OpenFile files={toolFiles(props.block.toolName ?? "", args())} />
+      </div>
       <Show when={open()}>
         <div class="my-1 flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-raised empty:hidden">
           <Show when={agents().length > 0}>
@@ -152,6 +154,37 @@ export function ToolCard(props: {
         </div>
       </Show>
     </div>
+  );
+}
+
+/** Opens the file a call is about, or offers its files. */
+function OpenFile(props: { files: ToolFile[] }) {
+  const { session } = useContext(TranscriptContext);
+  const show = ({ path, line }: ToolFile) => {
+    const home = session.host.connection.hello()?.homeDir;
+    const full = home && /^~(?:\/|$)/.test(path) ? home + path.slice(1) : path;
+    openFile(session.host.id, session.data.state.cwd, full, undefined, line);
+  };
+  const button = "shrink-0 can-hover:not-focus-visible:opacity-0 can-hover:group-hover/call:opacity-100";
+  return (
+    <Show
+      when={props.files.length > 1}
+      fallback={
+        <Show when={props.files[0]}>
+          {file => (
+            <IconButton icon="icon-[carbon--launch]" label="Open file" class={button} onClick={() => show(file())} />
+          )}
+        </Show>
+      }
+    >
+      <Menu
+        label="Open file"
+        items={props.files.map(file => ({ label: file.path, onSelect: () => show(file) }))}
+        class={`${button} inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg aria-expanded:opacity-100! touch:size-11`}
+      >
+        <span class="icon-[carbon--launch] size-4 touch:size-5" aria-hidden="true" />
+      </Menu>
+    </Show>
   );
 }
 

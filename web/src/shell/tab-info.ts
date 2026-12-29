@@ -1,8 +1,9 @@
 import { untrack } from "solid-js";
 import type { SessionStatus } from "../protocol.gen";
-import { findHost, isShown, layout, sessionTitle } from "../state/app";
+import { findHost, isShown, layout, sessionTitle, tabDocument } from "../state/app";
 import type { Session } from "../state/host";
 import type { SessionTab, Tab } from "../state/layout";
+import { baseName } from "./text";
 
 /** The tab in front of the focused pane. */
 export function focusedTab(): Tab | undefined {
@@ -21,10 +22,26 @@ export interface TabInfo {
   title: string;
   status: SessionStatus;
   cwd: string;
+  /** Shown in place of the status, for what is not a session. */
+  icon?: string;
+  /** It has edits that are not saved. */
+  unsaved?: boolean;
+  /** Second line of a list, and of the tooltip. */
+  detail?: string;
 }
 
 /** What a tab shows. A folded session is not in the list, so its own state answers. */
 export function tabInfo(tab: Tab): TabInfo {
+  if (tab.kind === "file") {
+    return {
+      title: baseName(tab.path),
+      status: "idle",
+      cwd: tab.cwd,
+      icon: "icon-[carbon--document]",
+      unsaved: tabDocument(tab)?.state.unsaved,
+      detail: tab.path,
+    };
+  }
   const list = findHost(tab.hostId)?.list;
   const summary = list?.sessions[tab.sessionId];
   if (summary) return { title: sessionTitle(summary), status: summary.status, cwd: summary.cwd };

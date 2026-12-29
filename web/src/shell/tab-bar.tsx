@@ -7,7 +7,7 @@ import { Menu, type MenuItem, openContextMenu } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import type { NewSession } from "./new-session";
 import { keepActions, tabActions } from "./session-actions";
-import { StatusIcon } from "./status-icon";
+import { TabIcon, UnsavedMark } from "./tab-icon";
 import { draggedTab, endTabDrag, startTabDrag, tabOfDrag } from "./tab-drag";
 import { tabInfo } from "./tab-info";
 
@@ -17,9 +17,12 @@ interface TabBarProps {
   newSession: NewSession;
   /** Before the tabs, e.g. the button that brings the sidebar back. */
   leading?: JSX.Element;
+  /** At the end of the bar, e.g. the button of the files. */
+  trailing?: JSX.Element;
 }
 
-export const tabId = (tab: Tab): string => `tab-${tabKey(tab)}`;
+// A path can have spaces, which would separate the ids of aria-labelledby.
+export const tabId = (tab: Tab): string => `tab-${encodeURIComponent(tabKey(tab))}`;
 
 /** The tabs of a pane. Arrow keys move the focus, Alt with them the tab; Delete closes it. */
 export function TabBar(props: TabBarProps) {
@@ -171,16 +174,15 @@ export function TabBar(props: TabBarProps) {
                   id={tabId(tab())}
                   aria-selected={active() ? "true" : "false"}
                   tabindex={active() ? 0 : -1}
-                  title={info().cwd ? `${info().title}\n${info().cwd}` : info().title}
+                  title={[info().detail ?? info().title, info().cwd].filter(Boolean).join("\n")}
                   class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-3 text-left"
                   onClick={() => show(index())}
                   onDblClick={() => keepTab(tab())}
                   onKeyDown={event => onKeyDown(event, tab(), index())}
                 >
-                  <Show when={info().status !== "idle"}>
-                    <StatusIcon status={info().status} />
-                  </Show>
+                  <TabIcon info={info()} />
                   <span class={["min-w-0 truncate", { italic: tab().preview === true }]}>{info().title}</span>
+                  <UnsavedMark info={info()} />
                 </button>
                 <IconButton
                   icon="icon-[carbon--close]"
@@ -231,6 +233,7 @@ export function TabBar(props: TabBarProps) {
             </Menu>
           )}
         </Show>
+        {props.trailing}
       </div>
     </div>
   );

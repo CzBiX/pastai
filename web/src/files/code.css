@@ -1,0 +1,127 @@
+/* Names of @lezer/highlight's classHighlighter, for the editor and the diffs. */
+.tok-keyword,
+.tok-operatorKeyword {
+  color: var(--color-code-keyword);
+}
+.tok-string,
+.tok-string2,
+.tok-inserted {
+  color: var(--color-code-string);
+}
+.tok-number,
+.tok-bool,
+.tok-atom,
+.tok-literal {
+  color: var(--color-code-number);
+}
+.tok-comment,
+.tok-meta {
+  color: var(--color-muted);
+}
+.tok-comment {
+  font-style: italic;
+}
+.tok-typeName,
+.tok-className,
+.tok-namespace {
+  color: var(--color-code-type);
+}
+.tok-definition,
+.tok-macroName,
+.tok-labelName,
+.tok-heading,
+.tok-link,
+.tok-url {
+  color: var(--color-code-name);
+}
+.tok-propertyName:not(.tok-definition) {
+  color: var(--color-code-property);
+}
+.tok-heading,
+.tok-strong {
+  font-weight: 600;
+}
+.tok-emphasis {
+  font-style: italic;
+}
+.tok-deleted,
+.tok-invalid {
+  color: var(--color-danger);
+}
+
+.code-editor .cm-editor {
+  font-size: 13px;
+}
+/* iOS zooms in on text smaller than this when it is edited. */
+@supports (-webkit-touch-callout: none) {
+  .code-editor .cm-editor:has([contenteditable="true"]) {
+    font-size: 16px;
+  }
+}
+
+/* The search panel of CodeMirror, in the look of the page. */
+.code-editor .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 40px 6px 8px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+}
+.code-editor .cm-search br {
+  flex-basis: 100%;
+  content: "";
+}
+.code-editor .cm-search :is(input, button, label) {
+  margin: 0;
+  font-size: inherit;
+}
+.code-editor .cm-search :is(button, label) {
+  text-transform: capitalize;
+}
+.code-editor .cm-search .cm-textfield {
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+.code-editor .cm-search .cm-button {
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-control);
+  color: var(--color-fg);
+}
+.code-editor .cm-search .cm-button:hover {
+  background: var(--color-control-strong);
+}
+.code-editor .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.code-editor .cm-search [name="close"] {
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
+  font-size: 20px;
+  line-height: 1;
+}
+@media (pointer: coarse) {
+  .code-editor .cm-search :is(.cm-textfield, .cm-button, label, [name="close"]) {
+    min-height: 44px;
+  }
+  .code-editor .cm-search [name="close"] {
+    width: 44px;
+  }
+  .code-editor .cm-search {
+    padding-right: 52px;
+  }
+}

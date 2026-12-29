@@ -1,9 +1,20 @@
-import { createSignal, createStore, snapshot } from "solid-js";
+import { createSignal, createStore, snapshot, untrack } from "solid-js";
 import { pair as pairWith } from "../lib/connection";
 import type { SessionEvent, SessionSummary } from "../protocol.gen";
+import type { FileDocument } from "./document";
 import { Host, type HostRecord, type Session } from "./host";
 import * as tabs from "./layout";
-import { findTab, type Layout, sessionTab, type Tab, tabKey } from "./layout";
+import {
+  type FileTab,
+  type FileView,
+  filePath,
+  fileTab,
+  findTab,
+  type Layout,
+  sessionTab,
+  type Tab,
+  tabKey,
+} from "./layout";
 import { notify } from "./notifications";
 import { tabPath } from "./route";
 import { isMobile } from "./ui";
@@ -46,14 +57,13 @@ export function removeHost(id: string): void {
   setHosts(list => list.filter(host => host.id !== id));
 }
 
-/** The preview that the last change of the layout replaced. */
+/** The last preview that another tab replaced, until it is closed in another way. */
 let replaced: Tab | undefined;
 
 /** Whether a tab is gone because another session took its place, not because it was closed. */
 export const wasReplaced = (tab: Tab): boolean => replaced !== undefined && tabKey(replaced) === tabKey(tab);
 
 export function changeLayout(change: (layout: Layout) => void): void {
-  replaced = undefined;
   setLayout(draft => {
     change(draft);
     localStorage.setItem(LAYOUT, JSON.stringify(snapshot(draft)));
@@ -62,27 +72,100 @@ export function changeLayout(change: (layout: Layout) => void): void {
 
 export const tabOf = (session: Session): Tab => sessionTab(session.host.id, session.id);
 
+/** The file behind a tab. Opening it is not something to track. */
+export function tabDocument(tab: FileTab): FileDocument | undefined {
+  const host = findHost(tab.hostId);
+  const { cwd } = tab;
+  const path = filePath(tab);
+  return host && untrack(() => host.document(cwd, path));
+}
+
 /** Whether closing a tab would lose what was typed there. */
-const losesInput = (tab: Tab): boolean => findHost(tab.hostId)?.losesInput(tab.sessionId) ?? false;
+function losesInput(tab: Tab): boolean {
+  switch (tab.kind) {
+    case "session":
+      return findHost(tab.hostId)?.losesInput(tab.sessionId) ?? false;
+    case "file":
+      return tabDocument(tab)?.state.unsaved ?? false;
+  }
+}
 
 /** Lets go of what a closed tab showed. */
-const release = (tab: Tab): void => findHost(tab.hostId)?.release(tab.sessionId);
+function release(tab: Tab): void {
+  const host = findHost(tab.hostId);
+  switch (tab.kind) {
+    case "session":
+      return host?.release(tab.sessionId);
+    case "file":
+      return host?.closeDocument(filePath(tab));
+  }
+}
 
 /** Shows a tab. When it is not open yet it gets a preview, which the next one replaces unless it is kept. */
 export function showTab(tab: Tab, after?: Tab): void {
-  changeLayout(draft => {
-    replaced = tabs.openTab(draft, tab, { after, preview: true, mustKeep: losesInput });
-  });
-  if (replaced) release(replaced);
+  openInPlace(draft => tabs.openTab(draft, tab, { after, preview: true, mustKeep: losesInput }));
+}
+
+/** Opens a tab, and lets go of the preview it replaced. */
+function openInPlace(open: (layout: Layout) => Tab | undefined): void {
+  let gone: Tab | undefined;
+  changeLayout(draft => void (gone = open(draft)));
+  if (!gone) return;
+  replaced = gone;
+  release(gone);
 }
 
 /** Shows a session. Its preview stays only once a message or an answer is sent. */
 export const openSession = (hostId: string, sessionId: string, after?: Session): void =>
   showTab(sessionTab(hostId, sessionId), after && tabOf(after));
 
+/** Shows a file. A changed one can open as its diff; `line` is scrolled to. */
+export function openFile(hostId: string, cwd: string, path: string, view?: FileView, line?: number): void {
+  const tab = fileTab(hostId, cwd, path, view);
+  showTab(tab);
+  setFileView(tab, view);
+  const document = tabDocument(tab);
+  if (document && line) document.goTo(line);
+}
+
+export const setFileView = (tab: FileTab, view: FileView | undefined): void =>
+  changeLayout(draft => {
+    const found = findTab(draft, tab);
+    const shown = found && draft.panes[found.pane]!.tabs[found.index]!;
+    if (shown?.kind !== "file") return;
+    if (view) shown.view = view;
+    else delete shown.view;
+  });
+
+/** Shows a session while a tab beside it stays on screen, if there is more than one pane. */
+export function openSessionBeside(hostId: string, sessionId: string, companion: Tab): void {
+  const options = { preview: true, mustKeep: losesInput };
+  const tab = sessionTab(hostId, sessionId);
+  openInPlace(draft =>
+    isMobile() ? tabs.openTab(draft, tab, options) : tabs.openBeside(draft, tab, companion, options),
+  );
+}
+
 export const keepTab = (tab: Tab): void => changeLayout(draft => tabs.keepTab(draft, tab));
 
+/** Tabs to close whose text is not saved: the user is asked, one after the other. */
+const [closingTabs, setClosingTabs] = createSignal<FileTab[]>([]);
+export { closingTabs };
+
 export function closeTab(tab: Tab): void {
+  if (tab.kind === "file" && losesInput(tab)) {
+    const copy = tabs.copyTab(tab) as FileTab;
+    setClosingTabs(list => (list.some(other => tabKey(other) === tabKey(copy)) ? list : [...list, copy]));
+  } else dropTab(tab);
+}
+
+export const cancelClosing = (tab: Tab): void =>
+  void setClosingTabs(list => list.filter(other => tabKey(other) !== tabKey(tab)));
+
+/** Closes a tab with what is not saved. */
+export function dropTab(tab: Tab): void {
+  cancelClosing(tab);
+  if (wasReplaced(tab)) replaced = undefined;
   changeLayout(draft => tabs.closeTab(draft, tab));
   release(tab);
 }

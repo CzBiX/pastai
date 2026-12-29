@@ -1,4 +1,4 @@
-import { sessionTab, type Tab } from "./layout";
+import { fileTab, sessionTab, type Tab } from "./layout";
 
 /** What the page shows, as far as the address and the browser history care. */
 export interface View {
@@ -8,16 +8,30 @@ export interface View {
   shown: string[];
 }
 
-/** Address of a tab; "/" when none is open. The daemon serves the page for everything under /h/. */
-export const tabPath = (tab: Tab | undefined): string =>
-  tab ? `/h/${encodeURIComponent(tab.hostId)}/session/${encodeURIComponent(tab.sessionId)}` : "/";
+/** Address of a tab, with its query; "/" when none is open. The daemon serves the page for everything under /h/. */
+export function tabPath(tab: Tab | undefined): string {
+  if (!tab) return "/";
+  const host = `/h/${encodeURIComponent(tab.hostId)}`;
+  switch (tab.kind) {
+    case "session":
+      return `${host}/session/${encodeURIComponent(tab.sessionId)}`;
+    case "file":
+      return `${host}/file?${new URLSearchParams({ cwd: tab.cwd, path: tab.path }).toString()}`;
+  }
+}
+
+/** The part of an address that names a tab. */
+export const pathOf = (address: Pick<URL, "pathname" | "search">): string => address.pathname + address.search;
 
 /** The tab an address names. */
 export function parsePath(path: string): Tab | undefined {
-  const [, hostId, sessionId] = /^\/h\/([^/]+)\/session\/([^/]+)\/?$/.exec(path) ?? [];
-  if (!hostId || !sessionId) return undefined;
+  const [, hostId, kind, rest, query] = /^\/h\/([^/?]+)\/(session|file)(?:\/([^/?]*))?\/?(?:\?(.*))?$/.exec(path) ?? [];
+  if (!hostId) return undefined;
   try {
-    return sessionTab(decodeURIComponent(hostId), decodeURIComponent(sessionId));
+    if (kind === "session") return rest ? sessionTab(decodeURIComponent(hostId), decodeURIComponent(rest)) : undefined;
+    const params = new URLSearchParams(query);
+    const [cwd, file] = [params.get("cwd"), params.get("path")];
+    return !rest && cwd?.startsWith("/") && file ? fileTab(decodeURIComponent(hostId), cwd, file) : undefined;
   } catch {
     return undefined;
   }

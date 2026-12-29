@@ -267,6 +267,15 @@ func (c *conn) fail(id int64, err error) {
 	c.enqueue(data)
 }
 
+// download answers a request with the size and type of data, whose bytes follow in binary frames.
+func (c *conn) download(id int64, data []byte, mime string) {
+	c.reply(id, protocol.BlobResult{Size: len(data), Mime: mime})
+	c.mu.Lock()
+	c.bulk = append(c.bulk, download{id: uint32(id), data: data})
+	c.mu.Unlock()
+	c.signal()
+}
+
 func (c *conn) write(ctx context.Context) {
 	defer c.cancel()
 	for {

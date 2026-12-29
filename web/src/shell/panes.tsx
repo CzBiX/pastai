@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { changePanel, panel } from "../files/panel-state";
 import { changeLayout, layout, moveTab } from "../state/app";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
@@ -83,6 +84,15 @@ export function Panes(props: { host: Host }) {
                           onClick={() => changeSidebar(state => void (state.collapsed = false))}
                         />
                       </div>
+                    </Show>
+                  }
+                  trailing={
+                    <Show when={index() === layout.panes.length - 1}>
+                      <IconButton
+                        icon={panel.open ? "icon-[carbon--right-panel-close]" : "icon-[carbon--right-panel-open]"}
+                        label={panel.open ? "Hide files and changes" : "Show files and changes"}
+                        onClick={() => changePanel(state => void (state.open = !state.open))}
+                      />
                     </Show>
                   }
                 />

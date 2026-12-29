@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { sessionTab } from "./layout";
+import { fileTab, sessionTab } from "./layout";
 import { addsEntry, parsePath, tabPath, type View } from "./route";
 
 const tab = (sessionId: string) => sessionTab("h", sessionId);
@@ -9,6 +9,24 @@ test("an address names its session", () => {
   const odd = sessionTab("h/1", "ä b?#%");
   expect(parsePath(tabPath(odd))).toEqual(odd);
   expect(parsePath("/h/h/session/a/")).toEqual(tab("a"));
+});
+
+test("an address names a file with its directory", () => {
+  const file = fileTab("h/1", "/w ä", "a&b/c #1?%.ts");
+  const path = tabPath(file);
+  expect(parsePath(path)).toEqual(file);
+  // Browsers write the query back as it was given.
+  const url = new URL(path, "http://x");
+  expect(url.pathname + url.search).toBe(path);
+  expect(tabPath(fileTab("h", "/w", "a.ts", "diff"))).toBe(tabPath(fileTab("h", "/w", "a.ts")));
+  for (const bad of [
+    "/h/h/file",
+    "/h/h/file?cwd=/w",
+    "/h/h/file?path=a",
+    "/h/h/file?cwd=w&path=a",
+    "/h/h/file/x?cwd=/w&path=a",
+  ])
+    expect(parsePath(bad)).toBeUndefined();
 });
 
 test("other addresses name none", () => {

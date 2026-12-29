@@ -53,9 +53,12 @@ func Getenv(env []string) func(string) string {
 }
 
 // Find locates the omp executable in an environment's PATH.
-func Find(env []string) (string, error) {
+func Find(env []string) (string, error) { return LookPath(env, "omp") }
+
+// LookPath locates an executable in an environment's PATH.
+func LookPath(env []string, name string) (string, error) {
 	for dir := range strings.SplitSeq(Getenv(env)("PATH"), string(os.PathListSeparator)) {
-		path := dir + "/omp"
+		path := dir + "/" + name
 		if info, err := os.Stat(path); dir != "" && err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
 			return path, nil
 		}

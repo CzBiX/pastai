@@ -15,6 +15,8 @@ import (
 
 	"github.com/coder/websocket"
 
+	"pastai/internal/files"
+	"pastai/internal/git"
 	"pastai/internal/hub"
 	"pastai/internal/protocol"
 	"pastai/internal/store"
@@ -22,6 +24,8 @@ import (
 
 type Config struct {
 	Hub     *hub.Hub
+	Files   *files.Files
+	Git     *git.Git
 	Store   *store.Store
 	Web     fs.FS
 	Version string
@@ -94,7 +98,7 @@ func (s *Server) serveWeb(w http.ResponseWriter, r *http.Request) {
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "no-referrer")
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-	// Addresses of sessions: the page reads them itself (web/src/state/route.ts).
+	// Addresses of tabs: the page reads them itself (web/src/state/route.ts).
 	if name == "" || strings.HasPrefix(name, "h/") {
 		name = "index.html"
 	}

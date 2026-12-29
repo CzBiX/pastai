@@ -23,7 +23,7 @@ export const Version = 3;
  */
 export const BinaryUpload = 1;
 /**
- * BinaryDownload is a server chunk of the blob.get request with that id.
+ * BinaryDownload is a server chunk of the blob.get or files.image request with that id.
  */
 export const BinaryDownload = 2;
 /**
@@ -58,7 +58,11 @@ export const ErrorCodeSessionInUse = "session_in_use";
 export const ErrorCodeSessionBusy = "session_busy";
 export const ErrorCodeModelUnavailable = "model_unavailable";
 export const ErrorCodeAlreadyHandled = "already_handled";
-export type ErrorCode = typeof ErrorCodeUnauthorized | typeof ErrorCodeVersion | typeof ErrorCodeBadRequest | typeof ErrorCodeNotFound | typeof ErrorCodeInternal | typeof ErrorCodeSessionInUse | typeof ErrorCodeSessionBusy | typeof ErrorCodeModelUnavailable | typeof ErrorCodeAlreadyHandled;
+/**
+ * ErrorCodeFileChanged: the file is not the one that was read, or is gone.
+ */
+export const ErrorCodeFileChanged = "file_changed";
+export type ErrorCode = typeof ErrorCodeUnauthorized | typeof ErrorCodeVersion | typeof ErrorCodeBadRequest | typeof ErrorCodeNotFound | typeof ErrorCodeInternal | typeof ErrorCodeSessionInUse | typeof ErrorCodeSessionBusy | typeof ErrorCodeModelUnavailable | typeof ErrorCodeAlreadyHandled | typeof ErrorCodeFileChanged;
 export interface Error {
   code: ErrorCode;
   message: string;
@@ -1210,4 +1214,236 @@ export interface BlobParams {
 export interface BlobResult {
   size: number /* int */;
   mime: string;
+}
+/**
+ * MaxEditable bounds a file that can be edited: its text has to fit in a client frame.
+ */
+export const MaxEditable = 512 * 1024;
+/**
+ * MaxText bounds a file whose text is shown.
+ */
+export const MaxText = 2 * 1024 * 1024;
+export type Max = typeof MaxEditable | typeof MaxText;
+/**
+ * FileParams names a file or directory. Cwd is absolute; Path is relative to it or absolute.
+ */
+export interface FileParams {
+  cwd: string;
+  path: string;
+}
+export const FileKindDirectory = "directory";
+export const FileKindFile = "file";
+/**
+ * FileKindOther is a broken link, a socket or the like.
+ */
+export const FileKindOther = "other";
+export type FileKind = typeof FileKindDirectory | typeof FileKindFile | typeof FileKindOther;
+export interface FileEntry {
+  name: string;
+  /**
+   * Kind is that of the target of a symlink.
+   */
+  kind: FileKind;
+  symlink?: boolean;
+  /**
+   * Ignored by git.
+   */
+  ignored?: boolean;
+}
+export interface FileListResult {
+  /**
+   * Entries has directories first.
+   */
+  entries: FileEntry[];
+  /**
+   * Truncated: the directory has more entries.
+   */
+  truncated?: boolean;
+}
+export interface FileSearchParams {
+  cwd: string;
+  query: string;
+}
+export interface FileSearchResult {
+  /**
+   * Paths are relative to the directory, the best match first.
+   */
+  paths: string[];
+  /**
+   * Truncated: the directory has more files than were searched.
+   */
+  truncated?: boolean;
+}
+export interface FileReadParams {
+  cwd: string;
+  path: string;
+  /**
+   * Known is a revision the client has: while it is current, the answer leaves out the text.
+   */
+  known?: string;
+}
+export const ContentKindText = "text";
+/**
+ * ContentKindImage: files.image returns it.
+ */
+export const ContentKindImage = "image";
+export const ContentKindBinary = "binary";
+/**
+ * ContentKindLarge is a file too large to show.
+ */
+export const ContentKindLarge = "large";
+export type ContentKind = typeof ContentKindText | typeof ContentKindImage | typeof ContentKindBinary | typeof ContentKindLarge;
+/**
+ * ReadOnly says why a text cannot be edited here.
+ */
+export const ReadOnlySize = "size";
+export const ReadOnlyEncoding = "encoding";
+export const ReadOnlyPermission = "permission";
+export type ReadOnly = typeof ReadOnlySize | typeof ReadOnlyEncoding | typeof ReadOnlyPermission;
+export interface FileContent {
+  kind: ContentKind;
+  size: number /* int64 */;
+  /**
+   * Revision identifies the content of a text or image.
+   */
+  revision?: string;
+  /**
+   * Unchanged: the content is that of the known revision, and Text is left out.
+   */
+  unchanged?: boolean;
+  text?: string;
+  /**
+   * CRLF: every line ends with CR LF on disk; Text has LF.
+   */
+  crlf?: boolean;
+  readOnly?: ReadOnly;
+}
+export interface FileWriteParams {
+  cwd: string;
+  path: string;
+  text: string;
+  /**
+   * Revision is the content the text is based on; when the file has another one, nothing is written.
+   */
+  revision: string;
+  /**
+   * CRLF is that of the content the text is based on.
+   */
+  crlf?: boolean;
+  /**
+   * Overwrite writes whatever the file has become, even when it is gone.
+   */
+  overwrite?: boolean;
+}
+export interface FileWriteResult {
+  revision: string;
+  size: number /* int64 */;
+}
+/**
+ * GitBase is what changes are compared with.
+ */
+/**
+ * GitBaseHead shows uncommitted changes.
+ */
+export const GitBaseHead = "head";
+/**
+ * GitBaseBranch shows everything since the branch left the default branch.
+ */
+export const GitBaseBranch = "branch";
+export type GitBase = typeof GitBaseHead | typeof GitBaseBranch;
+export interface GitStatusParams {
+  cwd: string;
+  base?: GitBase;
+}
+export const GitChangeKindAdded = "added";
+export const GitChangeKindModified = "modified";
+export const GitChangeKindDeleted = "deleted";
+export const GitChangeKindRenamed = "renamed";
+export const GitChangeKindUntracked = "untracked";
+export const GitChangeKindConflicted = "conflicted";
+export type GitChangeKind = typeof GitChangeKindAdded | typeof GitChangeKindModified | typeof GitChangeKindDeleted | typeof GitChangeKindRenamed | typeof GitChangeKindUntracked | typeof GitChangeKindConflicted;
+export interface GitChange {
+  /**
+   * Path is relative to the root of the repository.
+   */
+  path: string;
+  /**
+   * OldPath is set for a renamed file.
+   */
+  oldPath?: string;
+  kind: GitChangeKind;
+  added?: number /* int */;
+  removed?: number /* int */;
+  binary?: boolean;
+  /**
+   * Repository: it is a submodule or another repository inside this one.
+   */
+  repository?: boolean;
+}
+/**
+ * GitStatus describes the whole repository, also when the directory is only a part of it.
+ */
+export interface GitStatus {
+  /**
+   * Repository is false outside of one; nothing else is set then.
+   */
+  repository: boolean;
+  root?: string;
+  /**
+   * Prefix is the directory asked about, relative to the root with a slash at its end; empty for the root.
+   */
+  prefix?: string;
+  /**
+   * Branch is empty when the head is detached.
+   */
+  branch?: string;
+  /**
+   * Commit is the short id of the head; empty before the first commit.
+   */
+  commit?: string;
+  upstream?: string;
+  ahead?: number /* int */;
+  behind?: number /* int */;
+  /**
+   * Base is what the changes are compared with. It is the head when there is no default branch.
+   */
+  base?: GitBase;
+  /**
+   * DefaultBranch is what GitBaseBranch compares with; empty when that is not possible.
+   */
+  defaultBranch?: string;
+  changes: GitChange[];
+  /**
+   * Total counts the changes, also those left out of Changes.
+   */
+  total: number /* int */;
+}
+/**
+ * GitDiffParams names a file as FileParams does. Its repository can be another one than that of Cwd.
+ */
+export interface GitDiffParams {
+  cwd: string;
+  path: string;
+  base?: GitBase;
+}
+export interface GitDiff {
+  repository: boolean;
+  /**
+   * Patch is a unified diff of git; empty when nothing changed.
+   */
+  patch?: string;
+  oldPath?: string;
+  binary?: boolean;
+  /**
+   * Truncated: the end of the patch is missing.
+   */
+  truncated?: boolean;
+  /**
+   * Nested: the path is another repository inside this one that git does not track.
+   */
+  nested?: boolean;
+  /**
+   * DefaultBranch is what the file is compared with; empty when that is the head.
+   */
+  defaultBranch?: string;
 }

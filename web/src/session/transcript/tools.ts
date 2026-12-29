@@ -52,6 +52,31 @@ export function toolLook(name: string): ToolLook {
   );
 }
 
+/** Parts of a file are chosen by a suffix, like ":10-20". */
+const PARTS = /(?::(?:raw|[-+,\d]+))+$/;
+
+export interface ToolFile {
+  /** As the call names it. */
+  path: string;
+  /** The first line it is about. */
+  line?: number;
+}
+
+/** The files on disk that a call reads or changes. */
+export function toolFiles(name: string, args: Record<string, unknown>): ToolFile[] {
+  if (!["read", "edit", "write"].includes(name)) return [];
+  const paths = name === "read" ? [text(args.path)] : editedFiles(args);
+  return [...new Set(paths)].flatMap(named => {
+    // Others are addresses of omp or the web, like "local://plan.md".
+    if (!named || /^[a-z][\w+.-]*:\/\//i.test(named)) return [];
+    const parts = PARTS.exec(named)?.[0] ?? "";
+    // ":-60" counts from the end.
+    const line = Number(/:(\d+)/.exec(parts)?.[1] ?? 0);
+    const path = named.slice(0, named.length - parts.length);
+    return line > 0 ? [{ path, line }] : [{ path }];
+  });
+}
+
 /** What tool calls did, like "Edited 2 files and ran 3 commands". */
 export function summarize(blocks: readonly Block[]): string {
   const edited = new Set<string>();
@@ -71,8 +96,7 @@ export function summarize(blocks: readonly Block[]): string {
         break;
       }
       case "read":
-        // Parts of a file are chosen by a suffix, like ":10-20".
-        read.add(text(args?.path).replace(/(?::(?:raw|[-+,\d]+))+$/, "") || unknown);
+        read.add(text(args?.path).replace(PARTS, "") || unknown);
         break;
       case "bash":
         commands++;

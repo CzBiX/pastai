@@ -1,7 +1,7 @@
 import { fork } from "../session/composer/actions";
 import { findHost, isShown, keepTab, layout } from "../state/app";
 import type { Host } from "../state/host";
-import { copyTab, findTab, type SessionTab, sessionTab, type Tab } from "../state/layout";
+import { copyTab, type FileTab, filePath, findTab, type SessionTab, sessionTab, type Tab } from "../state/layout";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import type { MenuItem } from "../ui/menu";
@@ -81,8 +81,22 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
 
 /** What can be done with what a tab shows. */
 export function tabActions(tab: Tab): MenuItem[] {
+  if (tab.kind === "file") return fileActions(tab);
   const host = findHost(tab.hostId);
   return host ? [...sessionActions(host, tab.sessionId), ...copyActions(tab)] : [];
+}
+
+const copy = (text: string) =>
+  void attempt(navigator.clipboard.writeText(text).then(() => showToast("info", "Copied")));
+
+function fileActions(tab: FileTab): MenuItem[] {
+  const path = filePath(tab);
+  return [
+    { label: "Copy path", description: path, icon: "icon-[carbon--copy]", onSelect: () => copy(path) },
+    ...(tab.path === path
+      ? []
+      : [{ label: "Copy relative path", icon: "icon-[carbon--copy]", onSelect: () => copy(tab.path) }]),
+  ];
 }
 
 /** Keeps a tab that is only previewed. */
@@ -103,8 +117,6 @@ export function keepActions(tab: Tab): MenuItem[] {
 /** Shows where the session of a tab works, and copies that or its id. */
 export function copyActions(tab: SessionTab): MenuItem[] {
   const { cwd } = tabInfo(tab);
-  const copy = (text: string) =>
-    void attempt(navigator.clipboard.writeText(text).then(() => showToast("info", "Copied")));
   return [
     ...(cwd
       ? [

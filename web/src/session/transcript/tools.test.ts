@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Block } from "../../protocol.gen";
-import { summarize } from "./tools";
+import { summarize, toolFiles } from "./tools";
 
 const call = (toolName: string, args?: Record<string, unknown>): Block => ({ type: "tool", toolName, args });
 
@@ -23,4 +23,16 @@ test("a summary counts files once and other calls each", () => {
 test("calls still being written count, and few kinds read as a sentence", () => {
   expect(summarize([call("write"), call("write"), call("bash")])).toBe("Edited 2 files and ran 1 command");
   expect(summarize([call("todo"), call("eval")])).toBe("Used 2 tools");
+});
+
+test("the files of a call can be opened, at the lines it is about", () => {
+  expect(toolFiles("read", { path: "a/b.ts:raw:30-40" })).toEqual([{ path: "a/b.ts", line: 30 }]);
+  expect(toolFiles("read", { path: "a.ts:-60" })).toEqual([{ path: "a.ts" }]);
+  expect(toolFiles("write", { path: "/w/a.ts", content: "x" })).toEqual([{ path: "/w/a.ts" }]);
+  expect(toolFiles("edit", { input: "[a.ts#12AB]\nCUT 1\n[b.ts#34CD]\nCUT 1\n[a.ts#12AB]" })).toEqual([
+    { path: "a.ts" },
+    { path: "b.ts" },
+  ]);
+  for (const path of ["local://plan.md", "https://example.com/a", ""]) expect(toolFiles("read", { path })).toEqual([]);
+  expect(toolFiles("bash", { path: "a" })).toEqual([]);
 });

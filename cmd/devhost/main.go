@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"pastai/internal/fakemodel"
+	"pastai/internal/files"
+	"pastai/internal/git"
 	"pastai/internal/hub"
 	"pastai/internal/omp"
 	"pastai/internal/server"
@@ -84,7 +86,10 @@ func run(listen, root string, approve bool) error {
 		Omp: path, Env: env, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(env), root), Store: db, Data: root, IdleTimeout: 10 * time.Minute, Log: logger,
 	})
 	defer sessions.Close()
-	api := server.New(server.Config{Hub: sessions, Store: db, Web: web.FS(), Version: "devhost", Log: logger})
+	// Without git, files work and changes do not.
+	gitPath, _ := omp.LookPath(env, "git")
+	repositories := git.New(git.Config{Path: gitPath, Env: env})
+	api := server.New(server.Config{Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Store: db, Web: web.FS(), Version: "devhost", Log: logger})
 	defer api.Close()
 	if err := sessions.AddWorkspace(project); err != nil {
 		return err

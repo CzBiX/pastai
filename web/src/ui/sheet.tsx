@@ -75,17 +75,22 @@ function BottomSheet(props: SheetProps) {
   );
 }
 
-/** A panel sliding in from the left of a phone's screen. */
-export function SideDrawer(props: Omit<SheetProps, "class">) {
+/** A panel sliding in from a side of a phone's screen, the left one by default. */
+export function SideDrawer(props: Omit<SheetProps, "class"> & { side?: "left" | "right" }) {
   closeOnBack(
     () => props.open,
     () => props.onOpenChange(false),
   );
   return (
-    <Drawer open={props.open} onOpenChange={props.onOpenChange} side="left">
+    <Drawer open={props.open} onOpenChange={props.onOpenChange} side={props.side ?? "left"}>
       <Drawer.Portal>
         <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} />
-        <Drawer.Content class="fixed inset-y-0 left-0 z-50 flex w-[min(320px,85vw)] flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200">
+        <Drawer.Content
+          class={[
+            "fixed inset-y-0 z-50 flex w-[min(320px,85vw)] flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200",
+            props.side === "right" ? "right-0" : "left-0",
+          ]}
+        >
           <Drawer.Title class="sr-only">{props.title}</Drawer.Title>
           {props.children}
         </Drawer.Content>

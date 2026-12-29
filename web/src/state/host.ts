@@ -1,5 +1,5 @@
 import { createSignal, createStore, type Store } from "solid-js";
-import { Connection, RequestError } from "../lib/connection";
+import { Connection, fitsMessage, RequestError } from "../lib/connection";
 import type {
   Page,
   PromptResult,
@@ -15,6 +15,8 @@ import type {
   Workspace,
 } from "../protocol.gen";
 import { AccountUsage } from "./account-usage";
+import { ChangeFeed } from "./change-feed";
+import { FileDocument } from "./document";
 import { hasArrived, holdUnsent, loadUnsent, storeUnsent, type Unsent, whenAbandoned } from "./outbox";
 import {
   applyEvent,
@@ -50,8 +52,12 @@ export class Host {
   readonly connection: Connection;
   readonly list: Store<HostList>;
   readonly usage = new AccountUsage(() => this.request("usage.limits"));
+  /** Tells when an agent may have changed files. */
+  readonly changes = new ChangeFeed();
   readonly #setList: (change: (list: HostList) => void) => void;
   readonly #sessions = new Map<string, Session>();
+  /** Files open here, by absolute path. */
+  readonly #documents = new Map<string, FileDocument>();
   /** Released while sending: dropped once that ended, unless opened again. */
   readonly #released = new Set<string>();
   readonly #onMoved: (from: Session, event: SessionEvent) => void;
@@ -119,6 +125,22 @@ export class Host {
     this.request("session.unsubscribe", { sessionId: id }).catch(() => {});
   }
 
+  /** An open file. It stays in memory until `closeDocument`. */
+  document(cwd: string, path: string): FileDocument {
+    let document = this.#documents.get(path);
+    if (!document) {
+      document = new FileDocument(this, cwd, path);
+      this.#documents.set(path, document);
+    }
+    return document;
+  }
+
+  /** Forgets an open file and what was not saved of it. */
+  closeDocument(path: string): void {
+    this.#documents.get(path)?.dispose();
+    this.#documents.delete(path);
+  }
+
   /** Starts a new session in a directory and returns its id. */
   async create(cwd: string): Promise<string> {
     return (await this.request<SessionParams>("session.create", { cwd })).sessionId;
@@ -128,6 +150,7 @@ export class Host {
     this.connection.close();
     for (const session of this.#sessions.values()) session.dispose();
     this.#sessions.clear();
+    this.#documents.clear();
   }
 
   #online(): void {
@@ -160,12 +183,20 @@ export class Host {
       this.#setList(list => {
         if (change.workspaces) list.workspaces = change.workspaces;
         this.#reportAttention(list, change.upserts ?? []);
-        for (const session of change.upserts ?? []) list.sessions[session.id] = session;
+        for (const session of change.upserts ?? []) {
+          const before = list.sessions[session.id];
+          if (!isBusy(session) && (!before || isBusy(before) || session.modifiedAt > before.modifiedAt))
+            this.changes.announce(session.cwd);
+          list.sessions[session.id] = session;
+        }
         for (const id of change.removed ?? []) delete list.sessions[id];
       });
     } else if (event === "session") {
       const change = data as SessionEvent;
       const session = this.#sessions.get(change.sessionId);
+      // Messages end with the results of tools; subagents report while they work.
+      if (session && ["tool_end", "items", "agents"].includes(change.type))
+        this.changes.announce(session.data.state.cwd);
       if (session?.apply(change) && change.type === "moved") this.#onMoved(session, change);
     }
   }
@@ -205,6 +236,9 @@ export class Session {
   readonly loadingMore: () => boolean;
   readonly panel: () => WorkPanel | undefined;
   readonly showPanel: (panel: WorkPanel | undefined) => void;
+  /** Set until the composer took the focus it is asked to take. */
+  readonly focusWanted: () => boolean;
+  readonly wantFocus: (wanted: boolean) => void;
   readonly #setData: (change: (data: SessionData) => void) => void;
   readonly #setError: (error: RequestError | undefined) => void;
   readonly #setDraft: (draft: string) => void;
@@ -249,6 +283,9 @@ export class Session {
     const [panel, setPanel] = createSignal<WorkPanel>();
     this.panel = panel;
     this.showPanel = value => setPanel(value);
+    const [focusWanted, setFocusWanted] = createSignal(false);
+    this.focusWanted = focusWanted;
+    this.wantFocus = value => setFocusWanted(value);
   }
 
   /** Calls `session.<method>` of this session. */
@@ -262,6 +299,12 @@ export class Session {
     if (text) localStorage.setItem(key, text);
     else localStorage.removeItem(key);
     this.#setDraft(text);
+  }
+
+  /** Adds a text at the end of the draft. */
+  append(text: string): void {
+    const draft = this.draft().trimEnd();
+    this.setDraft(draft ? `${draft}\n\n${text}` : text);
   }
 
   /** Puts text and images in front of the draft, which may have grown meanwhile. */
@@ -284,6 +327,10 @@ export class Session {
   async #send(followUp: boolean): Promise<string | undefined> {
     const key = unsentKey(this.host.id, this.id);
     const text = this.draft();
+    if (!fitsMessage({ text })) {
+      showToast("error", "The message is too long to send. Shorten it, or name a file instead of its content.");
+      return undefined;
+    }
     const attachments = this.attachments();
     const unsent: Unsent = { text, images: attachments.length, after: this.data.items.at(-1)?.id, prompted: false };
     storeUnsent(key, unsent);
@@ -408,7 +455,9 @@ export class Session {
     const key = "ref" in source ? `ref:${source.ref}` : `path:${source.path}`;
     let url = this.#images.get(key);
     if (!url) {
-      url = this.host.connection.blob({ sessionId: this.id, ...source }).then(blob => URL.createObjectURL(blob));
+      url = this.host.connection
+        .download("blob.get", { sessionId: this.id, ...source })
+        .then(blob => URL.createObjectURL(blob));
       this.#images.set(key, url);
       url.catch(() => this.#images.delete(key));
     }

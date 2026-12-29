@@ -1,22 +1,27 @@
 import { expect, test } from "vitest";
 import {
   closeTab,
+  fileTab,
   emptyLayout,
   isOnlyTab,
   type Layout,
   keepTab,
   moveTab,
+  openBeside,
   openTab,
   parseLayout,
   sessionTab,
   splitTab,
+  type Tab,
+  tabKey,
 } from "./layout";
 
 const tab = (sessionId: string) => sessionTab("h", sessionId);
+const nameOf = (item: Tab) => (item.kind === "session" ? item.sessionId : item.path);
 const show = (layout: Layout) =>
   layout.panes
     .map((pane, index) => {
-      const tabs = pane.tabs.map((item, at) => (at === pane.active ? `[${item.sessionId}]` : item.sessionId)).join(" ");
+      const tabs = pane.tabs.map((item, at) => (at === pane.active ? `[${nameOf(item)}]` : nameOf(item))).join(" ");
       return index === layout.focused ? `*${tabs}` : tabs;
     })
     .join(" | ");
@@ -37,8 +42,10 @@ test("opening shows a tab once, beside its origin when there is one", () => {
 });
 
 test("a preview gives its place to the next one until it is kept", () => {
-  const preview = (layout: Layout, id: string, mustKeep = false) =>
-    openTab(layout, tab(id), { preview: true, mustKeep: () => mustKeep })?.sessionId;
+  const preview = (layout: Layout, id: string, mustKeep = false) => {
+    const replaced = openTab(layout, tab(id), { preview: true, mustKeep: () => mustKeep });
+    return replaced && nameOf(replaced);
+  };
   const layout = open("a", "b");
   openTab(layout, tab("a"));
   expect(preview(layout, "p")).toBeUndefined();
@@ -114,6 +121,39 @@ test("the only tab is the last one of all panes", () => {
   closeTab(layout, tab("a"));
   expect(isOnlyTab(layout, tab("b"))).toBe(true);
   expect(isOnlyTab(layout, tab("a"))).toBe(false);
+});
+
+test("a file has one tab, whatever directory it was opened from", () => {
+  const inner = fileTab("h", "/w/sub", "a.ts");
+  expect(inner.path).toBe("a.ts");
+  expect(fileTab("h", "/w", "/w/sub/../sub/a.ts").path).toBe("sub/a.ts");
+  expect(fileTab("h", "/w/sub", "../b.ts").path).toBe("/w/b.ts");
+  expect(tabKey(fileTab("h", "/w", "sub/a.ts"))).toBe(tabKey(inner));
+  expect(tabKey(fileTab("h", "/w", "/w2/a.ts"))).not.toBe(tabKey(fileTab("h", "/w", "a.ts")));
+});
+
+test("a tab shown beside another leaves that one on screen", () => {
+  const layout = open("a", "b");
+  openBeside(layout, tab("c"), tab("b"));
+  expect(show(layout)).toBe("*a b [c]");
+  splitTab(layout, tab("c"));
+  openTab(layout, tab("b"));
+  openBeside(layout, tab("d"), tab("b"));
+  expect(show(layout)).toBe("a [b] | *c [d]");
+  openTab(layout, tab("b"));
+  openBeside(layout, tab("a"), tab("b"));
+  expect(show(layout)).toBe("[b] | *c d [a]");
+  openTab(layout, tab("b"));
+  openBeside(layout, tab("c"), tab("b"));
+  expect(show(layout)).toBe("[b] | *[c] d a");
+});
+
+test("stored file tabs need a directory and a path", () => {
+  const layout = open("a");
+  openTab(layout, fileTab("h", "/w", "a.ts", "diff"));
+  expect(parseLayout(JSON.stringify(layout))).toEqual(layout);
+  expect(parseLayout(JSON.stringify(layout).replace(`"path":"a.ts"`, `"path":""`))).toBeUndefined();
+  expect(parseLayout(JSON.stringify(layout).replace(`"kind":"file"`, `"kind":"other"`))).toBeUndefined();
 });
 
 test("only a sound stored layout is used", () => {

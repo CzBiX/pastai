@@ -10,7 +10,8 @@ import (
 // serve answers one request. Requests that change a session keep running when
 // the client disconnects: the prompt was sent.
 func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
-	h := c.server.cfg.Hub
+	h, files, git := c.server.cfg.Hub, c.server.cfg.Files, c.server.cfg.Git
+	// Reading can stop when nobody waits for it.
 	connected := ctx
 	ctx = context.WithoutCancel(ctx)
 	switch frame.Method {
@@ -344,11 +345,30 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			c.fail(frame.ID, err)
 			return
 		}
-		c.reply(frame.ID, protocol.BlobResult{Size: len(data), Mime: mime})
-		c.mu.Lock()
-		c.bulk = append(c.bulk, download{id: uint32(frame.ID), data: data})
-		c.mu.Unlock()
-		c.signal()
+		c.download(frame.ID, data, mime)
+	case "files.list":
+		handle(c, frame, func(p protocol.FileParams) (any, error) { return files.List(connected, p) })
+	case "files.search":
+		handle(c, frame, func(p protocol.FileSearchParams) (any, error) { return files.Search(connected, p) })
+	case "files.read":
+		handle(c, frame, func(p protocol.FileReadParams) (any, error) { return files.Read(p) })
+	case "files.image":
+		p, ok := decode[protocol.FileParams](c, frame)
+		if !ok {
+			return
+		}
+		data, mime, err := files.Image(p)
+		if err != nil {
+			c.fail(frame.ID, err)
+			return
+		}
+		c.download(frame.ID, data, mime)
+	case "files.write":
+		handle(c, frame, func(p protocol.FileWriteParams) (any, error) { return files.Write(p) })
+	case "git.status":
+		handle(c, frame, func(p protocol.GitStatusParams) (any, error) { return git.Status(connected, p) })
+	case "git.diff":
+		handle(c, frame, func(p protocol.GitDiffParams) (any, error) { return git.Diff(connected, p) })
 	default:
 		c.fail(frame.ID, &protocol.Error{Code: protocol.ErrorCodeBadRequest, Message: "Unknown method: " + frame.Method})
 	}

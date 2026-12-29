@@ -1,3 +1,5 @@
+import { insidePath, joinPath, relativePath } from "../lib/path";
+
 /** What all tabs have. */
 interface AnyTab {
   hostId: string;
@@ -10,8 +12,20 @@ export interface SessionTab extends AnyTab {
   sessionId: string;
 }
 
+/** How a file is shown, unless as its text. */
+export type FileView = "diff" | "preview";
+
+export interface FileTab extends AnyTab {
+  kind: "file";
+  /** The workspace it was opened from. */
+  cwd: string;
+  /** Relative to the workspace, or absolute when it is not in there. */
+  path: string;
+  view?: FileView;
+}
+
 /** What a tab shows. */
-export type Tab = SessionTab;
+export type Tab = SessionTab | FileTab;
 
 export interface Pane {
   id: string;
@@ -33,8 +47,18 @@ export const emptyLayout = (): Layout => ({ panes: [{ id: "1", tabs: [], active:
 
 export const sessionTab = (hostId: string, sessionId: string): SessionTab => ({ kind: "session", hostId, sessionId });
 
-/** Tells tabs apart. */
-export const tabKey = (tab: Tab): string => `${tab.hostId}:${tab.sessionId}`;
+export function fileTab(hostId: string, cwd: string, path: string, view?: FileView): FileTab {
+  const absolute = joinPath(cwd, path);
+  const own = insidePath(cwd, absolute) ? relativePath(cwd, absolute) : absolute;
+  return view ? { kind: "file", hostId, cwd, path: own, view } : { kind: "file", hostId, cwd, path: own };
+}
+
+/** Absolute path of the file of a tab. */
+export const filePath = (tab: Pick<FileTab, "cwd" | "path">): string => joinPath(tab.cwd, tab.path);
+
+/** Tells tabs apart. A file has one tab, whatever directory it was opened from. */
+export const tabKey = (tab: Tab): string =>
+  tab.kind === "file" ? `${tab.hostId}:file:${filePath(tab)}` : `${tab.hostId}:${tab.sessionId}`;
 
 const isTab = (tab: Tab, other: Tab) => tabKey(tab) === tabKey(other);
 
@@ -140,6 +164,20 @@ export function moveTab(layout: Layout, tab: Tab, toPane: string, index: number)
   if (from.tabs.length === 0) removePane(layout, found.pane);
 }
 
+/** Shows a tab as `openTab` does, but in another pane than `companion`, which stays on screen when there is one. */
+export function openBeside(layout: Layout, tab: Tab, companion: Tab, options: OpenOptions = {}): Tab | undefined {
+  const shown = findTab(layout, companion);
+  if (!shown || layout.panes.length < 2) return openTab(layout, tab, options);
+  const other = layout.panes[shown.pane + 1] ?? layout.panes[shown.pane - 1]!;
+  const existing = findTab(layout, tab);
+  if (existing?.pane === shown.pane) {
+    moveTab(layout, tab, other.id, other.tabs.length);
+    return undefined;
+  }
+  if (!existing) layout.focused = layout.panes.indexOf(other);
+  return openTab(layout, tab, options);
+}
+
 /** Moves a tab into a new pane to the right of its pane. */
 export function splitTab(layout: Layout, tab: Tab): void {
   const found = findTab(layout, tab);
@@ -149,6 +187,19 @@ export function splitTab(layout: Layout, tab: Tab): void {
   const id = newPaneId(layout);
   layout.panes.splice(found.pane + 1, 0, { id, tabs: [], active: 0, size: from.size });
   moveTab(layout, tab, id, 0);
+}
+
+/** Whether a stored tab has what its kind needs. */
+function isSound(tab: Tab): boolean {
+  if (!tab.hostId) return false;
+  switch (tab.kind) {
+    case "session":
+      return !!tab.sessionId;
+    case "file":
+      return !!tab.cwd && !!tab.path;
+    default:
+      return false;
+  }
 }
 
 /** Reads a stored layout; undefined when it is not one. */
@@ -161,9 +212,7 @@ export function parseLayout(json: string | null): Layout | undefined {
     const valid =
       layout.panes.length > 0 &&
       layout.panes[layout.focused] !== undefined &&
-      layout.panes.every(
-        pane => Number(pane.id) > 0 && pane.size > 0 && pane.tabs.every(tab => tab.hostId && tab.sessionId),
-      );
+      layout.panes.every(pane => Number(pane.id) > 0 && pane.size > 0 && pane.tabs.every(isSound));
     return valid ? layout : undefined;
   } catch {
     return undefined;

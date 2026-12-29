@@ -1,6 +1,10 @@
 import { createEffect, Match, onSettled, Show, Switch } from "solid-js";
+import { CloseForm } from "../files/close-form";
+import { createQuickOpen, FilesPanel } from "../files/files-panel";
+import { changePanel, MAX_WIDTH as MAX_FILES_WIDTH, MIN_WIDTH as MIN_FILES_WIDTH, panel } from "../files/panel-state";
 import { hosts } from "../state/app";
 import type { Host } from "../state/host";
+import { rememberSession } from "../state/recent";
 import { isMobile } from "../state/ui";
 import { Button } from "../ui/button";
 import { ContextMenu } from "../ui/menu";
@@ -15,7 +19,8 @@ import { Panes } from "./panes";
 import { Phone } from "./phone";
 import { Resizer } from "./resizer";
 import { Sidebar } from "./sidebar";
-import { changeSidebar, MAX_WIDTH, MIN_WIDTH, setDrawerOpen, sidebar } from "./sidebar-state";
+import { changeSidebar, closeDrawers, MAX_WIDTH, MIN_WIDTH, sidebar } from "./sidebar-state";
+import { focusedTab, tabInfo } from "./tab-info";
 
 /** The page around the sessions. It works with one daemon for now. */
 export function Shell() {
@@ -48,13 +53,35 @@ function Workbench(props: { host: Host }) {
   // They act on this host, so they must not outlive it.
   onSettled(() => () => {
     closeDialog();
-    setDrawerOpen(false);
+    closeDrawers();
   });
   const resizeSidebar = () => {
     const from = sidebar.width;
     return (distance: number) =>
       changeSidebar(state => void (state.width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, from + distance))));
   };
+  const resizeFiles = () => {
+    const from = panel.width;
+    return (distance: number) =>
+      changePanel(state => void (state.width = Math.min(MAX_FILES_WIDTH, Math.max(MIN_FILES_WIDTH, from - distance))));
+  };
+  createQuickOpen();
+  // The files stay at the last directory while a tab has none.
+  createEffect(
+    () => {
+      const tab = focusedTab();
+      if (!tab) return undefined;
+      const { cwd } = tabInfo(tab);
+      return { hostId: tab.hostId, cwd, sessionId: tab.kind === "session" ? tab.sessionId : undefined };
+    },
+    shown => {
+      if (!shown?.cwd) return;
+      const { hostId, cwd, sessionId } = shown;
+      if (panel.root?.cwd !== cwd || panel.root.hostId !== hostId)
+        changePanel(state => void (state.root = { hostId, cwd }));
+      if (sessionId) rememberSession({ hostId, sessionId, cwd });
+    },
+  );
   return (
     <div class="flex h-full flex-col pt-[env(safe-area-inset-top)]">
       <ConnectionBanner host={props.host} />
@@ -73,9 +100,20 @@ function Workbench(props: { host: Host }) {
           <main class="flex min-w-0 flex-1 flex-col">
             <Panes host={props.host} />
           </main>
+          <Show when={panel.open}>
+            <Resizer
+              label="Resize files and changes"
+              value={(100 * (panel.width - MIN_FILES_WIDTH)) / (MAX_FILES_WIDTH - MIN_FILES_WIDTH)}
+              grab={resizeFiles}
+            />
+            <aside class="flex max-w-[50vw] shrink-0 flex-col bg-sidebar" style={{ width: `${panel.width}px` }}>
+              <FilesPanel host={props.host} />
+            </aside>
+          </Show>
         </div>
       </Show>
       <Dialogs />
+      <CloseForm />
       <ContextMenu />
     </div>
   );

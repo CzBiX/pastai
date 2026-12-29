@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"pastai/internal/files"
+	"pastai/internal/git"
 	"pastai/internal/hub"
 	"pastai/internal/omp"
 	"pastai/internal/server"
@@ -169,7 +171,10 @@ func serve(args []string) error {
 		Omp: ompPath, Env: environ, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(environ), home),
 		Store: db, Data: dir, IdleTimeout: o.idle, Log: log,
 	})
-	api := server.New(server.Config{Hub: sessions, Store: db, Web: web.FS(), Version: version, Log: log})
+	// Without git, files work and changes do not.
+	gitPath, _ := omp.LookPath(environ, "git")
+	repositories := git.New(git.Config{Path: gitPath, Env: environ})
+	api := server.New(server.Config{Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Store: db, Web: web.FS(), Version: version, Log: log})
 
 	meta := links{Public: strings.TrimRight(o.publicURL, "/"), Local: localURL(listener.Addr().(*net.TCPAddr))}
 	adminMux := http.NewServeMux()

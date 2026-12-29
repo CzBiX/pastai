@@ -22,6 +22,8 @@ import (
 	"github.com/coder/websocket"
 
 	"pastai/internal/fakemodel"
+	"pastai/internal/files"
+	"pastai/internal/git"
 	"pastai/internal/hub"
 	"pastai/internal/omp"
 	"pastai/internal/protocol"
@@ -90,7 +92,10 @@ func (h *host) start() {
 	h.hub = hub.New(hub.Config{
 		Omp: path, Env: env, Processes: processes, Dirs: omp.ResolveDirs(omp.Getenv(env), h.data), Store: db, Data: h.data, IdleTimeout: time.Hour, Log: log,
 	})
-	h.api = server.New(server.Config{Hub: h.hub, Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log})
+	// Without git, files work and changes do not.
+	gitPath, _ := omp.LookPath(env, "git")
+	repositories := git.New(git.Config{Path: gitPath, Env: env})
+	h.api = server.New(server.Config{Hub: h.hub, Files: files.New(files.Config{Git: repositories}), Git: repositories, Store: db, Web: fstest.MapFS{"index.html": {Data: []byte("app")}}, Log: log})
 	h.web = httptest.NewServer(h.api.Handler())
 }
 
@@ -318,7 +323,7 @@ func ptr[T any](v T) *T { return &v }
 func TestSessionAddressServesPage(t *testing.T) {
 	handler := server.New(server.Config{Web: fstest.MapFS{"index.html": {Data: []byte("app")}}}).Handler()
 	for path, want := range map[string]int{
-		"/": http.StatusOK, "/h/host/session/id": http.StatusOK,
+		"/": http.StatusOK, "/h/host/session/id": http.StatusOK, "/h/host/file?cwd=/a&path=b.go": http.StatusOK,
 		"/assets/gone.js": http.StatusNotFound, "/other": http.StatusNotFound,
 	} {
 		w := httptest.NewRecorder()
@@ -2168,5 +2173,80 @@ func TestServices(t *testing.T) {
 	c.ws.CloseNow()
 	if !ends(pids[0], 15*time.Second) {
 		t.Error("omp's daemon did not exit after the last client left")
+	}
+}
+
+func TestFilesAndChanges(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	if err := os.WriteFile(filepath.Join(h.cwd, "a.txt"), []byte("one\r\ntwo\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status := func() protocol.GitStatus {
+		var status protocol.GitStatus
+		c.must("git.status", protocol.GitStatusParams{Cwd: h.cwd}, &status)
+		return status
+	}
+	if status().Repository {
+		t.Error("a repository before git init")
+	}
+	for _, args := range [][]string{
+		{"init", "-q"}, {"add", "a.txt"}, {"-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "first"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", h.cwd}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	var list protocol.FileListResult
+	c.must("files.list", protocol.FileParams{Cwd: h.cwd}, &list)
+	if len(list.Entries) != 1 || list.Entries[0].Name != "a.txt" {
+		t.Errorf("list: %+v", list)
+	}
+	var found protocol.FileSearchResult
+	c.must("files.search", protocol.FileSearchParams{Cwd: h.cwd, Query: "atxt"}, &found)
+	if !slices.Equal(found.Paths, []string{"a.txt"}) {
+		t.Errorf("search: %+v", found)
+	}
+
+	var content protocol.FileContent
+	c.must("files.read", protocol.FileReadParams{Cwd: h.cwd, Path: "a.txt"}, &content)
+	write := protocol.FileWriteParams{Cwd: h.cwd, Path: "a.txt", Text: "one\n2\n", Revision: content.Revision, CRLF: content.CRLF}
+	c.must("files.write", write, nil)
+	if data, _ := os.ReadFile(filepath.Join(h.cwd, "a.txt")); string(data) != "one\r\n2\r\n" {
+		t.Errorf("written: %q", data)
+	}
+	// Based on what was there before.
+	if err := c.call("files.write", write, nil); err == nil || err.Code != protocol.ErrorCodeFileChanged {
+		t.Errorf("second write: %+v", err)
+	}
+	if got := status(); len(got.Changes) != 1 || got.Changes[0].Path != "a.txt" || got.Changes[0].Added != 1 {
+		t.Errorf("status: %+v", got)
+	}
+	var diff protocol.GitDiff
+	c.must("git.diff", protocol.GitDiffParams{Cwd: h.cwd, Path: "a.txt"}, &diff)
+	// Whether it has the CR depends on core.autocrlf.
+	if !strings.Contains(strings.ReplaceAll(diff.Patch, "\r", ""), "-two\n+2\n") {
+		t.Errorf("diff: %q", diff.Patch)
+	}
+
+	image := []byte("\x89PNG\r\n\x1a\n")
+	if err := os.WriteFile(filepath.Join(h.cwd, "b.png"), image, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var blob protocol.BlobResult
+	c.must("files.image", protocol.FileParams{Cwd: h.cwd, Path: "b.png"}, &blob)
+	for len(c.binary) < blob.Size {
+		if _, err := c.read(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if blob.Mime != "image/png" || !slices.Equal(c.binary, image) {
+		t.Errorf("image: %+v, %q", blob, c.binary)
+	}
+
+	stranger := h.dial()
+	if err := stranger.call("files.list", protocol.FileParams{Cwd: h.cwd}, nil); err == nil || err.Code != protocol.ErrorCodeUnauthorized {
+		t.Errorf("before auth: %+v", err)
 	}
 }
