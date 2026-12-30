@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -96,33 +97,13 @@ func dataDir() (string, error) {
 	return dir, os.MkdirAll(dir, 0o700)
 }
 
-type options struct {
-	listen    string
-	publicURL string
-	idle      time.Duration
-}
-
-// parseOptions reads the options of the daemon; it exits when they are wrong.
-func parseOptions(args []string) (options, error) {
-	var o options
-	flags := flag.NewFlagSet("pastai", flag.ExitOnError)
-	flags.Usage = func() {
-		fmt.Fprint(flags.Output(), usage)
-		flags.PrintDefaults()
-	}
-	flags.StringVar(&o.listen, "listen", env("PASTAI_LISTEN", "127.0.0.1:7717"), "listen address (PASTAI_LISTEN)")
-	flags.StringVar(&o.publicURL, "public-url", env("PASTAI_PUBLIC_URL", ""), "address other devices use, usually HTTPS of a reverse proxy; for pairing links (PASTAI_PUBLIC_URL)")
-	flags.DurationVar(&o.idle, "idle-timeout", 10*time.Minute, "how long a session is idle before its omp process stops")
-	_ = flags.Parse(args)
-	if flags.NArg() > 0 {
-		return o, fmt.Errorf("unexpected argument: %s", flags.Arg(0))
-	}
-	return o, nil
-}
-
 // serve is the daemon. The supervisor starts it, and starts it again when it ends.
 func serve(args []string) error {
-	o, err := parseOptions(args)
+	dir, err := dataDir()
+	if err != nil {
+		return err
+	}
+	o, err := parseOptions(dir, args)
 	if err != nil {
 		return err
 	}
@@ -135,20 +116,25 @@ func serve(args []string) error {
 	defer stop()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	dir, err := dataDir()
-	if err != nil {
-		return err
-	}
 	admin, err := listenAdmin(filepath.Join(dir, "pastai.sock"))
 	if err != nil {
 		return err
 	}
 	defer admin.Close()
-	listener, err := net.Listen("tcp", o.listen)
-	if err != nil {
-		return err
+	var listeners []net.Listener
+	var urls []string
+	for _, address := range o.listen {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			return err
+		}
+		defer listener.Close()
+		listeners = append(listeners, listener)
+		// 127.0.0.1 and ::1 have the same URL.
+		if url := localURL(listener.Addr().(*net.TCPAddr)); !slices.Contains(urls, url) {
+			urls = append(urls, url)
+		}
 	}
-	defer listener.Close()
 
 	environ, err := omp.ShellEnv(ctx)
 	if err != nil {
@@ -181,18 +167,20 @@ func serve(args []string) error {
 		Store: db, Web: web.FS(), Version: version, Log: log,
 	})
 
-	meta := links{Public: strings.TrimRight(o.publicURL, "/"), Local: localURL(listener.Addr().(*net.TCPAddr))}
+	meta := links{Public: strings.TrimRight(o.publicURL, "/"), Local: urls}
 	adminMux := http.NewServeMux()
 	adminMux.Handle("/token", api.AdminHandler())
 	adminMux.HandleFunc("GET /links", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(meta) })
 	adminServer := &http.Server{Handler: adminMux}
 	webServer := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	failed := make(chan error, 2)
+	failed := make(chan error, 1+len(listeners))
 	go func() { failed <- adminServer.Serve(admin) }()
-	go func() { failed <- webServer.Serve(listener) }()
+	for _, listener := range listeners {
+		go func() { failed <- webServer.Serve(listener) }()
+	}
 
-	fmt.Printf("pastai is listening on %s\n", meta.Local)
-	processes.Ready(supervisor.Info{Version: version, URL: meta.Local})
+	fmt.Printf("pastai is listening on %s\n", strings.Join(urls, ", "))
+	processes.Ready(supervisor.Info{Version: version, URL: urls[0], Others: urls[1:]})
 
 	select {
 	case <-ctx.Done():
@@ -227,7 +215,7 @@ func listenAdmin(path string) (net.Listener, error) {
 	return listener, os.Chmod(path, 0o600)
 }
 
-// localURL is the address to open on this machine. Startup output and pairing
+// localURL is the address to open for a listener. Startup output and pairing
 // links share it because browsers keep device credentials per origin.
 func localURL(addr *net.TCPAddr) string {
 	if addr.IP.IsLoopback() || addr.IP.IsUnspecified() {
@@ -237,8 +225,8 @@ func localURL(addr *net.TCPAddr) string {
 }
 
 type links struct {
-	Public string `json:"public"`
-	Local  string `json:"local"`
+	Public string   `json:"public"`
+	Local  []string `json:"local"`
 }
 
 func (l links) print(token string) {
@@ -246,7 +234,9 @@ func (l links) print(token string) {
 	if l.Public != "" {
 		fmt.Printf("  %s/#pair=%s\n", l.Public, token)
 	}
-	fmt.Printf("  %s/#pair=%s\n", l.Local, token)
+	for _, url := range l.Local {
+		fmt.Printf("  %s/#pair=%s\n", url, token)
+	}
 }
 
 func pair(args []string) error {

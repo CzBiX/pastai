@@ -26,11 +26,11 @@ const (
 
 // supervise runs the supervisor, which runs the daemon with the same options.
 func supervise(args []string) error {
-	if _, err := parseOptions(args); err != nil {
-		return err
-	}
 	dir, err := dataDir()
 	if err != nil {
+		return err
+	}
+	if _, err := parseOptions(dir, args); err != nil {
 		return err
 	}
 	// Looked up once: a restart runs whatever is installed at this path by then.
@@ -73,6 +73,10 @@ func manage(args []string) error {
 	}
 	switch command {
 	case "restart":
+		// Checked first: the running daemon stops before the new one reads it.
+		if _, err := readConfig(filepath.Join(dir, configFile)); err != nil {
+			return err
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
 		defer cancel()
 		if err := supervisor.Restart(ctx, dir); err != nil {
@@ -111,7 +115,7 @@ func showStatus(ctx context.Context, dir string, asJSON bool) error {
 	case !d.Ready:
 		fmt.Printf("pastai is starting (pid %d)\n", d.PID)
 	default:
-		fmt.Printf("pastai is running on %s\n", d.URL)
+		fmt.Printf("pastai is running on %s\n", addresses(d.Info))
 		fmt.Printf("  daemon        %s, pid %d, up %s\n", d.Version, d.PID, time.Since(d.StartedAt).Round(time.Second))
 	}
 	fmt.Printf("  supervisor    %s, pid %d, up %s\n", status.Version, status.PID, time.Since(status.StartedAt).Round(time.Second))
@@ -120,13 +124,17 @@ func showStatus(ctx context.Context, dir string, asJSON bool) error {
 	return nil
 }
 
+func addresses(info supervisor.Info) string {
+	return strings.Join(append([]string{info.URL}, info.Others...), ", ")
+}
+
 // startDaemon runs pastai serve in the background and waits until it is ready.
 func startDaemon(args []string) error {
-	if _, err := parseOptions(args); err != nil {
-		return err
-	}
 	dir, err := dataDir()
 	if err != nil {
+		return err
+	}
+	if _, err := parseOptions(dir, args); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
@@ -135,7 +143,7 @@ func startDaemon(args []string) error {
 		if err != nil {
 			return err
 		}
-		return errors.New("already running; use pastai daemon stop first to change its options")
+		return errors.New("already running; to change its options, edit " + filepath.Join(dir, configFile) + " and use pastai daemon restart, or use pastai daemon stop first")
 	}
 	program, err := os.Executable()
 	if err != nil {
@@ -167,7 +175,7 @@ func startDaemon(args []string) error {
 	for {
 		status, err := supervisor.GetStatus(ctx, dir)
 		if err == nil && status.Daemon != nil && status.Daemon.Ready {
-			fmt.Printf("pastai is listening on %s\nlog: %s\n", status.Daemon.URL, path)
+			fmt.Printf("pastai is listening on %s\nlog: %s\n", addresses(status.Daemon.Info), path)
 			return nil
 		}
 		select {

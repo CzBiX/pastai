@@ -25,7 +25,7 @@ omp 的集成开发工具：Go daemon 管理 omp 会话、终端、文件和 git
 - 平台：daemon 支持 Linux 和 macOS，Windows 以后再说。
 - 目前只考虑 omp，不做多 agent 抽象。
 - 手机端以 PWA 为主。Android 另有一个 Capacitor 应用，用于连接没有 HTTPS 的主机，见 [android.md](android.md)。不做 iOS 应用。
-- daemon 只监听一个 `host:port`，提供 HTTP 和 WebSocket。所有设备都要配对，本机也不例外。
+- daemon 在一个或多个 `host:port` 上提供相同的 HTTP 和 WebSocket，见[监听](network.md#监听)。所有设备都要配对，本机也不例外。
 - 前提：浏览器远程访问 daemon 时已经是 HTTPS（Android 应用除外）。证书和反向代理由用户自备，daemon 不处理 TLS。本机可直接用 `http://localhost:<port>`。
 - 支持多主机和 Web Push，分阶段实现。
 

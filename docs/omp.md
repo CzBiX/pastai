@@ -43,7 +43,7 @@
 - 请求 ID 每次启动换前缀，避免把给旧 daemon 的应答当成自己的。
 - 还没打开会话的 omp 进程（启动中，或原模型不可用、等待换模型）不接管，直接停止。
 - daemon 崩溃后自动重启，间隔从 1 秒逐次加倍到 30 秒；第一次就启动失败则整体退出。新版本启动失败时，omp 进程仍保留，继续重试。
-- 管理命令是 `pastai daemon start|restart|stop|status`，通过数据目录里的 `supervisor.sock` 控制。`restart` 沿用原来的参数，运行同一路径下当前的二进制。
+- 管理命令是 `pastai daemon start|restart|stop|status`，通过数据目录里的 `supervisor.sock` 控制。`restart` 沿用原来的命令行参数，重新读取 `config.json`，运行同一路径下当前的二进制。
 - 已在运行的 omp 不随 `restart` 升级，空闲回收后再启动时才用新版本。
 
 ## rpc-ui 做不到的

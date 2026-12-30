@@ -53,6 +53,9 @@ type Process struct {
 type Info struct {
 	Version string `json:"version"`
 	URL     string `json:"url"`
+	// Others are further addresses. They are apart from URL because a supervisor
+	// from before there could be several knows only that.
+	Others []string `json:"others,omitempty"`
 }
 
 // files is a link over the two pipes a daemon inherits.

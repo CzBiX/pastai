@@ -41,24 +41,38 @@ bin/pastai pair         # show the pairing link; --new replaces it
 |---|---|
 | `pastai [serve] [options]` | Run in the foreground, for example under launchd or systemd |
 | `pastai daemon start [options]` | Run in the background; logs go to `daemon.log` in the data directory |
-| `pastai daemon restart` | Restart the daemon with the same options, running the binary now installed at its path. Sessions and terminals keep running |
+| `pastai daemon restart` | Restart the daemon with the same command line options, running the binary now installed at its path and reading `config.json` again. Sessions and terminals keep running |
 | `pastai daemon stop` | Stop the daemon **and all sessions and terminals** |
-| `pastai daemon status [--json]` | Show address, versions, process ids and the number of omp processes and terminals; fails when not running |
+| `pastai daemon status [--json]` | Show addresses, versions, process ids and the number of omp processes and terminals; fails when not running |
 
 A small supervisor process owns the omp processes and terminals and restarts the daemon when it crashes. To upgrade, replace the binary and run `pastai daemon restart`; the supervisor itself and omp processes that are already running stay at their old version until `daemon stop` and `daemon start`. When the new daemon says that the running supervisor is of another version, those two commands are needed; they end running sessions and terminals.
 
 Run `bin/pastai pair` while the daemon is running and open the link it prints. Every device must be paired, including the local machine.
 
-For remote access, bring your own HTTPS reverse proxy and set its address with `--public-url`. To use several computers from one page, run pastai on each and add them under Settings → Hosts. A page opened over HTTPS can only connect to hosts with an HTTPS address of their own; the Android app connects to any.
+For remote access, bring your own HTTPS reverse proxy and set its address as `publicUrl`. To use several computers from one page, run pastai on each and add them under Settings → Hosts. A page opened over HTTPS can only connect to hosts with an HTTPS address of their own; the Android app connects to any.
 
 A paired device effectively has shell access to the machine, so keep pairing links private.
 
-| Option | Environment variable | Default | Description |
-|---|---|---|---|
-| `--listen` | `PASTAI_LISTEN` | `127.0.0.1:7717` | Address to listen on |
-| `--public-url` | `PASTAI_PUBLIC_URL` | | Address other devices use, usually HTTPS of a reverse proxy; used in pairing links |
-| `--idle-timeout` | | `10m` | How long a session stays idle before its omp process stops |
-| | `PASTAI_HOME` | `~/.pastai` | Data directory |
+### Configuration
+
+Options are read from `~/.pastai/config.json`, which you create yourself. All of them are optional:
+
+```json
+{
+  "listen": ["127.0.0.1:7717", "192.168.1.5:7717"],
+  "publicUrl": "https://pastai.example.com",
+  "idleTimeout": "10m"
+}
+```
+
+Run `pastai daemon restart` to apply changes; sessions and terminals keep running. Command line options come before environment variables, and both before the file.
+
+| `config.json` | Option | Environment variable | Default | Description |
+|---|---|---|---|---|
+| `listen` | `--listen` | `PASTAI_LISTEN` | `127.0.0.1:7717` | Addresses to listen on; separated by commas outside of the file. The daemon does not start when one of them is unavailable |
+| `publicUrl` | `--public-url` | `PASTAI_PUBLIC_URL` | | Address other devices use, usually HTTPS of a reverse proxy; used in pairing links |
+| `idleTimeout` | `--idle-timeout` | | `10m` | How long a session stays idle before its omp process stops |
+| | | `PASTAI_HOME` | `~/.pastai` | Data directory, which also holds `config.json` |
 
 ## Android app
 
@@ -69,11 +83,15 @@ just android          # bin/pastai.apk
 just android-install  # the same, and installs it on the connected phone
 ```
 
-To reach a computer on your local network, let pastai listen there and print that address in pairing links:
+To reach a computer on your local network, let pastai also listen on its address there, in `~/.pastai/config.json`:
+
+```json
+{ "listen": ["127.0.0.1:7717", "192.168.1.5:7717"] }
+```
 
 ```sh
-bin/pastai daemon start --listen 0.0.0.0:7717 --public-url http://192.168.1.5:7717
-bin/pastai pair       # paste the first link into the app
+bin/pastai daemon restart # or start
+bin/pastai pair           # paste the link with that address into the app
 ```
 
 Without HTTPS, everything including the credential of the phone crosses the network unencrypted: do this only in a network you trust.
