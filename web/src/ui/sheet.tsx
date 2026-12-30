@@ -17,6 +17,9 @@ interface SheetProps {
 
 const OVERLAY = "fixed inset-0 z-40 bg-black/50";
 
+/** A drawer dragged further than open stays at its edge; by default it follows a bit and leaves a gap. */
+const noOverdrag = () => 0;
+
 /** A modal: a centered dialog on a PC, a bottom sheet that can be dragged away on a phone. */
 export function Sheet(props: SheetProps) {
   return (
@@ -62,7 +65,7 @@ function BottomSheet(props: SheetProps) {
     () => props.onOpenChange(false),
   );
   return (
-    <Drawer open={props.open} onOpenChange={props.onOpenChange} side="bottom">
+    <Drawer open={props.open} onOpenChange={props.onOpenChange} side="bottom" dampFunction={noOverdrag}>
       <Drawer.Portal>
         <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} />
         <Drawer.Content class="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-xl bg-raised pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200">
@@ -82,7 +85,7 @@ export function SideDrawer(props: Omit<SheetProps, "class"> & { side?: "left" | 
     () => props.onOpenChange(false),
   );
   return (
-    <Drawer open={props.open} onOpenChange={props.onOpenChange} side={props.side ?? "left"}>
+    <Drawer open={props.open} onOpenChange={props.onOpenChange} side={props.side ?? "left"} dampFunction={noOverdrag}>
       <Drawer.Portal>
         <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} />
         <Drawer.Content
