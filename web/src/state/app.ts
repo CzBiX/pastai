@@ -169,7 +169,7 @@ function openInPlace(open: (layout: Layout) => Tab | undefined): void {
   release(gone);
 }
 
-/** Shows a session. Its preview stays only once a message or an answer is sent. */
+/** Shows a session, as a preview unless it is open already. */
 export const openSession = (hostId: string, sessionId: string, after?: Session): void =>
   showTab(sessionTab(hostId, sessionId), after && tabOf(after));
 

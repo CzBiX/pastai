@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import type { SessionSummary } from "../protocol.gen";
-import { isShown, sessionTitle, severalHosts } from "../state/app";
+import { isShown, keepTab, sessionTitle, severalHosts } from "../state/app";
 import type { Host } from "../state/host";
 import { sessionTab } from "../state/layout";
 import { Menu, openContextMenu } from "../ui/menu";
@@ -23,6 +23,8 @@ interface SessionListProps {
   first: number;
   /** Names the workspace, and the host when there are several, in every row. */
   mixed?: boolean;
+  /** A click keeps the session open, instead of only previewing it. */
+  keep?: boolean;
 }
 
 export function SessionList(props: SessionListProps) {
@@ -32,7 +34,7 @@ export function SessionList(props: SessionListProps) {
     <>
       <ul>
         <For each={props.sessions.slice(0, limit())} keyed={({ host, session }) => `${host.id}:${session.id}`}>
-          {row => <SessionRow host={row().host} session={row().session} mixed={props.mixed} />}
+          {row => <SessionRow host={row().host} session={row().session} mixed={props.mixed} keep={props.keep} />}
         </For>
       </ul>
       <Show when={props.sessions.length > limit()}>
@@ -55,7 +57,7 @@ export function MenuIcon() {
   return <span class="icon-[carbon--overflow-menu-horizontal] size-4" aria-hidden="true" />;
 }
 
-function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolean }) {
+function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolean; keep?: boolean }) {
   // A menu costs more than the rest of its row, so it is made when first opened.
   const [menuUsed, setMenuUsed] = createSignal(false);
   const shown = () => isShown(sessionTab(props.host.id, props.session.id));
@@ -63,6 +65,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
     ...sessionActions(props.host, props.session.id, { newTerminal: true }),
     ...copyActions(sessionTab(props.host.id, props.session.id)),
   ];
+  const keep = () => keepTab(sessionTab(props.host.id, props.session.id));
   const detail = () =>
     props.session.unsupported
       ? "Created by a newer omp, upgrade Pastai"
@@ -82,7 +85,11 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
         disabled={props.session.unsupported}
         aria-current={shown() ? "true" : undefined}
         title={sessionTitle(props.session)}
-        onClick={() => goTo(props.host.id, props.session.id)}
+        onClick={() => {
+          goTo(props.host.id, props.session.id);
+          if (props.keep) keep();
+        }}
+        onDblClick={keep}
         class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-2 pl-2 text-left touch:min-h-11 touch:pr-0"
       >
         <Show

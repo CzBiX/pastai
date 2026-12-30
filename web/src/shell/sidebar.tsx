@@ -139,7 +139,7 @@ function Section(props: { title: string; icon: string; sessions: HostSession[] }
           {props.title}
           <span class="text-xs font-normal">{sessions().length}</span>
         </h2>
-        <SessionList sessions={sessions()} first={10} mixed />
+        <SessionList sessions={sessions()} first={10} mixed keep />
       </section>
     </Show>
   );

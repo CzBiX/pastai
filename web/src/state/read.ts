@@ -28,7 +28,13 @@ export async function markUnread(host: Host, sessionId: string): Promise<void> {
   await host.request("sessions.update", { sessionId, read: false });
 }
 
-/** Marks a session as read once it leaves the screen for another tab; until then it stays unread. */
+/** Longer than the time between the clicks of a double click. */
+const SETTLE = 500;
+
+/**
+ * Marks a session as read once it leaves the screen for another tab; until then it stays unread.
+ * That moves rows of the sidebar, so it waits: the second click of a double click has to hit the same row.
+ */
 export function createRead(): void {
   createEffect(shownSessions, (shown, before = []) => {
     // What changes while nobody looks was not read.
@@ -40,8 +46,13 @@ export function createRead(): void {
       const key = keyOf(hostId, sessionId);
       const kept = keptUnread.get(key);
       keptUnread.delete(key);
-      if (visible && host && summary?.unread && summary.modifiedAt !== kept)
+      if (!visible || !host || !summary?.unread || summary.modifiedAt === kept) continue;
+      const { modifiedAt } = summary;
+      setTimeout(() => {
+        // What it said since then was not seen.
+        if (host.list.sessions[sessionId]?.modifiedAt !== modifiedAt) return;
         host.request("sessions.update", { sessionId, read: true }).catch(() => {});
+      }, SETTLE);
     }
   });
 }
