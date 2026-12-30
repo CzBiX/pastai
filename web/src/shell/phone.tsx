@@ -136,7 +136,7 @@ export function Phone(props: { host: Host }) {
         onTouchEnd={onTouchEnd}
         onTouchCancel={cancel}
       >
-        <IconButton icon="icon-[carbon--menu]" label="Sessions" class="size-11" onClick={() => setDrawerOpen(true)} />
+        <IconButton icon="icon-[carbon--menu]" label="Sessions" class="size-11!" onClick={() => setDrawerOpen(true)} />
         <Show when={focusedTab()} fallback={<span class="min-w-0 flex-1 px-1 font-medium">Pastai</span>}>
           {tab => (
             <>
@@ -195,7 +195,7 @@ export function Phone(props: { host: Host }) {
         <IconButton
           icon="icon-[carbon--folder]"
           label="Files and changes"
-          class="size-11"
+          class="size-11!"
           onClick={() => setFilesDrawerOpen(true)}
         />
       </header>
@@ -240,7 +240,7 @@ export function Phone(props: { host: Host }) {
                   <IconButton
                     icon="icon-[carbon--close]"
                     label={`Close ${tabInfo(tab()).title}`}
-                    class="size-11"
+                    class="size-11!"
                     onClick={() => {
                       if (tabs().length === 1) setTabsOpen(false);
                       closeTab(tab());
@@ -252,7 +252,7 @@ export function Phone(props: { host: Host }) {
           </For>
         </ul>
         <Button
-          class="mt-3 h-11 w-full"
+          class="mt-3 h-10 w-full"
           disabled={newSession.starting()}
           onClick={() => void newSession.start().then(() => setTabsOpen(false))}
         >
@@ -262,7 +262,7 @@ export function Phone(props: { host: Host }) {
           <span class="min-w-0 truncate">New session</span>
         </Button>
         <Button
-          class="mt-2 h-11 w-full"
+          class="mt-2 h-10 w-full"
           disabled={newTerminal.starting()}
           onClick={() => void newTerminal.start().then(() => setTabsOpen(false))}
         >

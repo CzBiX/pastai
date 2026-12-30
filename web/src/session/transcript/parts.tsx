@@ -33,7 +33,7 @@ export function ShowAll(props: { itemId: string; cut: boolean }) {
       <button
         type="button"
         disabled={loading()}
-        class="inline-flex h-7 items-center gap-1.5 self-start text-xs text-accent-text hover:underline touch:h-11"
+        class="inline-flex h-7 items-center gap-1.5 self-start text-xs text-accent-text hover:underline touch:h-9"
         onClick={async event => {
           const button = event.currentTarget;
           setLoading(true);
@@ -73,7 +73,7 @@ export function Output(props: {
   const shown = children(() => props.children);
   const action = children(() => props.action);
   return (
-    <div class="group/output relative touch:min-h-11">
+    <div class="group/output relative touch:min-h-9">
       <div
         class={["flex max-h-80 overflow-auto", props.tail ? "flex-col-reverse" : "flex-col"]}
         tabindex="0"
@@ -83,7 +83,7 @@ export function Output(props: {
         <pre
           class={[
             "px-3 py-2 font-mono text-xs leading-[1.6] break-words whitespace-pre-wrap [overflow-wrap:anywhere]",
-            { "text-danger": props.danger === true, "pr-10 touch:pr-12": !action() },
+            { "text-danger": props.danger === true, "pr-10": !action() },
           ]}
         >
           <Show when={action()}>
@@ -126,7 +126,7 @@ export function Toggle(props: { id: string; initial?: boolean; class: string; ch
     <button
       type="button"
       aria-expanded={open() ? "true" : "false"}
-      class={["flex items-center gap-2 text-left hover:bg-hover touch:min-h-11", props.class]}
+      class={["flex items-center gap-2 text-left hover:bg-hover touch:min-h-9", props.class]}
       onClick={event => transcript.setOpen(props.id, !open(), event.currentTarget)}
     >
       {props.children}

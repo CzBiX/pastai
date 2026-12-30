@@ -48,7 +48,7 @@ function InTerminal(props: { session: Session; terminalId: string }) {
       <Show
         when={!host().terminals.isGone(props.terminalId)}
         fallback={
-          <p class="flex min-h-7 items-center gap-2 text-muted touch:min-h-11" role="status">
+          <p class="flex min-h-7 items-center gap-2 text-muted touch:min-h-9" role="status">
             <Spinner />
             Closing the terminal UI
           </p>
@@ -257,8 +257,8 @@ function Editor(props: { session: Session }) {
           "@container relative flex flex-col rounded-xl border bg-raised",
           // Room for the toolbar and a line of text when the text box has to shrink.
           props.session.attachments().length > 0
-            ? "min-h-39 touch:min-h-43 [@media(max-height:480px)]:min-h-39"
-            : "min-h-20 touch:min-h-24",
+            ? "min-h-39 touch:min-h-41 [@media(max-height:480px)]:min-h-39"
+            : "min-h-20 touch:min-h-22",
           dropping()
             ? "border-accent-text"
             : shellDraft(props.session.draft())
@@ -337,8 +337,7 @@ function Editor(props: { session: Session }) {
           <Show when={ghost.offer()}>
             <button
               type="button"
-              // On touch it reaches into the toolbar's padding: the row must not grow with it.
-              class="mt-2 mr-2 inline-flex h-7 shrink-0 items-center rounded-md border border-line px-1.5 text-xs text-muted hover:bg-hover hover:text-fg touch:mt-0 touch:mr-0 touch:-mb-1 touch:size-11 touch:justify-center touch:border-0"
+              class="mt-2 mr-2 inline-flex h-7 shrink-0 items-center rounded-md border border-line px-1.5 text-xs text-muted hover:bg-hover hover:text-fg touch:mt-1 touch:mr-1 touch:size-9 touch:justify-center touch:border-0"
               title={ghost.offer()}
               aria-label={ghost.offer()}
               // The text box keeps the focus.
@@ -351,7 +350,7 @@ function Editor(props: { session: Session }) {
             </button>
           </Show>
         </div>
-        <div class="flex shrink-0 items-center gap-1 p-1.5 touch:gap-0 touch:p-1">
+        <div class="flex shrink-0 items-center gap-1 p-1.5 touch:gap-0.5 touch:p-1">
           <input
             ref={el => (files = el)}
             type="file"
@@ -368,7 +367,7 @@ function Editor(props: { session: Session }) {
           <button
             type="button"
             title="Choose model and thinking level"
-            class="inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-hover hover:text-fg touch:h-11 touch:min-w-11 touch:justify-center"
+            class="inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-hover hover:text-fg touch:h-9 touch:min-w-9 touch:justify-center"
             aria-haspopup="dialog"
             onClick={() => setPicking(true)}
           >
@@ -410,7 +409,7 @@ function Editor(props: { session: Session }) {
               <Button
                 variant="ghost"
                 // As high as the icon buttons, or the toolbar grows once something is typed.
-                class="h-7! px-2! font-normal touch:h-11!"
+                class="h-7! px-2! font-normal touch:h-9!"
                 title="Send after the current turn ends (Alt+Enter)"
                 disabled={unsendable() !== undefined}
                 onClick={() => sendByButton(true)}
@@ -432,7 +431,7 @@ function Editor(props: { session: Session }) {
           <Show
             when={!props.session.sending()}
             fallback={
-              <span class="flex size-7 shrink-0 items-center justify-center text-muted touch:size-11">
+              <span class="flex size-7 shrink-0 items-center justify-center text-muted touch:size-9">
                 <Spinner />
               </span>
             }

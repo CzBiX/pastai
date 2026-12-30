@@ -84,7 +84,7 @@ export function Menu(props: MenuProps) {
                 onSelect();
               }}
               class={[
-                "flex min-h-11 w-full items-start gap-3 rounded-md px-2 py-3 text-left hover:bg-hover active:bg-control-strong disabled:opacity-50",
+                "flex min-h-9 w-full items-start gap-3 rounded-md px-2 py-2 text-left hover:bg-hover active:bg-control-strong disabled:opacity-50",
                 { "text-danger": item().danger === true, "mt-1 border-t border-line": item().separated === true },
               ]}
             >

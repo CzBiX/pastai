@@ -138,7 +138,7 @@ export function TabBar(props: TabBarProps) {
     });
 
   return (
-    <div class="flex h-10 shrink-0 items-stretch border-b border-line bg-sidebar touch:h-12">
+    <div class="flex h-10 shrink-0 items-stretch border-b border-line bg-sidebar">
       {props.leading}
       <div
         ref={list}
@@ -220,7 +220,7 @@ export function TabBar(props: TabBarProps) {
                   label={`Close ${info().title}`}
                   tabindex={-1}
                   class={[
-                    "size-6 touch:size-9",
+                    "size-6 touch:size-8",
                     { "can-hover:opacity-0 can-hover:group-hover:opacity-100": !active() },
                   ]}
                   onClick={() => closeTab(tab())}
@@ -240,7 +240,7 @@ export function TabBar(props: TabBarProps) {
         <Show
           when={!props.newSession.starting()}
           fallback={
-            <span class="flex size-7 items-center justify-center text-muted touch:size-11">
+            <span class="flex size-7 items-center justify-center text-muted touch:size-9">
               <Spinner />
             </span>
           }
@@ -267,7 +267,7 @@ export function TabBar(props: TabBarProps) {
             <Menu
               label="All tabs"
               items={allTabs()}
-              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
+              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-9"
             >
               <span class="icon-[carbon--chevron-down] size-4 touch:size-5" aria-hidden="true" />
             </Menu>
@@ -278,7 +278,7 @@ export function TabBar(props: TabBarProps) {
             <Menu
               label="Tab actions"
               items={actions(tab())}
-              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
+              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-9"
             >
               <span class="icon-[carbon--overflow-menu-horizontal] size-4 touch:size-5" aria-hidden="true" />
             </Menu>

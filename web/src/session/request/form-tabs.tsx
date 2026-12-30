@@ -69,7 +69,7 @@ export function FormTabs(props: {
               tabindex={active() ? 0 : -1}
               title={tab().label}
               class={[
-                "relative flex h-8 max-w-48 rounded-t-md shrink-0 items-center gap-1.5 px-2.5 touch:h-11",
+                "relative flex h-8 max-w-48 rounded-t-md shrink-0 items-center gap-1.5 px-2.5 touch:h-9",
                 active() ? "text-fg" : "text-muted hover:bg-hover hover:text-fg",
               ]}
               onClick={() => props.onShow(index)}

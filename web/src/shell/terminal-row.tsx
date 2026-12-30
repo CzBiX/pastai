@@ -24,7 +24,9 @@ export function TerminalRow(props: { host: Host; terminal: Terminal }) {
     <li
       class={[
         "group relative flex items-center rounded-md",
-        shown() ? "bg-control-strong/60 hover:bg-control-strong/80" : "hover:bg-hover has-aria-expanded:bg-hover",
+        shown()
+          ? "bg-control-strong/60 hover:bg-control-strong/80 active:bg-control-strong"
+          : "hover:bg-hover has-aria-expanded:bg-hover",
       ]}
       onContextMenu={event => openContextMenu(event, "Terminal actions", actions)}
     >
@@ -33,7 +35,7 @@ export function TerminalRow(props: { host: Host; terminal: Terminal }) {
         aria-current={shown() ? "true" : undefined}
         title={tabTooltip(info())}
         onClick={() => goToTerminal(props.host, props.terminal)}
-        class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-2 pl-2 text-left touch:min-h-11 touch:pr-0"
+        class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-2 pl-2 text-left touch:min-h-9 touch:pr-0"
       >
         <span
           class={["size-4 shrink-0 text-muted", info().icon]}

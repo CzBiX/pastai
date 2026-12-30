@@ -57,7 +57,7 @@ export function UsageSummary(props: { host: Host }) {
       <div class="border-b border-line px-2 py-1">
         <button
           type="button"
-          class="flex min-h-8 w-full items-center rounded-md px-2 py-1.5 text-xs tabular-nums hover:bg-hover touch:min-h-11"
+          class="flex min-h-8 w-full items-center rounded-md px-2 py-1.5 text-xs tabular-nums hover:bg-hover touch:min-h-9"
           aria-label={label()}
           title={label()}
           onClick={() => setDialog({ kind: "usage", host: props.host })}

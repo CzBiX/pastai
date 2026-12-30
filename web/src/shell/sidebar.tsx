@@ -68,10 +68,10 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   const empty = () => views().every(({ groups }) => Object.values(groups()).every(group => group.length === 0));
   return (
     <nav class="flex min-h-0 flex-1 flex-col" aria-label="Sessions">
-      <div class="flex h-10 shrink-0 items-center gap-1 px-2 touch:h-13">
+      <div class="flex h-10 shrink-0 items-center gap-1 px-2 touch:h-11">
         <button
           type="button"
-          class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 font-medium hover:bg-hover touch:h-11"
+          class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 font-medium hover:bg-hover touch:h-9"
           onClick={() => setDialog({ kind: "session", host: props.host })}
         >
           <span class="icon-[carbon--add] size-4 shrink-0" aria-hidden="true" />
@@ -84,7 +84,7 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
         </Show>
       </div>
       <div class="flex shrink-0 items-center gap-1 px-2 pb-2">
-        <label class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-bg px-2 focus-within:border-accent-text touch:h-11">
+        <label class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-bg px-2 focus-within:border-accent-text touch:h-9">
           <span class="icon-[carbon--search] size-4 shrink-0 text-muted" aria-hidden="true" />
           <input
             type="search"
@@ -152,7 +152,7 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
                 <li>
                   <button
                     type="button"
-                    class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]/5 hover:bg-hover touch:h-11 touch:text-sm"
+                    class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]/5 hover:bg-hover touch:h-9 touch:text-sm"
                     onClick={() => setDialog({ kind: "host", host: host() })}
                   >
                     <span class="icon-[carbon--bare-metal-server] size-4 shrink-0 text-muted" aria-hidden="true" />
@@ -170,7 +170,7 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
         <div class="flex items-center gap-1 px-2 py-1">
           <button
             type="button"
-            class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-hover touch:h-11"
+            class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-hover touch:h-9"
             onClick={() => setDialog({ kind: "settings" })}
           >
             <span class="icon-[carbon--settings] size-4 shrink-0 text-muted" aria-hidden="true" />

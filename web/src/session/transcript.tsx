@@ -237,7 +237,7 @@ function SessionTranscript(props: { session: Session }) {
         <Show when={away()}>
           <button
             type="button"
-            class="absolute bottom-2 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-raised px-3 text-xs shadow-md hover:bg-control-strong touch:h-11 touch:px-4"
+            class="absolute bottom-2 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-raised px-3 text-xs shadow-md hover:bg-control-strong touch:h-9 touch:px-3.5"
             onClick={() => virtualizer.scrollToEnd()}
           >
             <span class="icon-[carbon--arrow-down] size-4" aria-hidden="true" />

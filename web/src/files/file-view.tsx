@@ -28,7 +28,7 @@ const READ_ONLY: Record<ReadOnly, string> = {
 };
 
 const VIEW =
-  "inline-flex h-7 items-center rounded-md px-2 text-muted hover:bg-hover hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
+  "inline-flex h-7 items-center rounded-md px-2 text-muted hover:bg-hover hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-8 touch:px-2.5";
 
 /** A file as text, as what it looks like or as its diff. */
 export function FileView(props: { tab: FileTab; document: FileDocument }) {
@@ -81,7 +81,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
   );
   return (
     <div ref={root} class="flex min-h-0 min-w-0 flex-1 flex-col select-text">
-      <div class="flex min-h-10 shrink-0 items-center gap-1 border-b border-line px-2 touch:min-h-12 touch:px-1">
+      <div class="flex min-h-10 shrink-0 items-center gap-1 border-b border-line px-2 touch:px-1">
         <div class="flex shrink-0 gap-0.5" role="group" aria-label="View">
           {view("File", undefined)}
           <Show when={kind()}>{view("Preview", "preview")}</Show>
@@ -100,7 +100,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
           <Show when={editable() || state().unsaved}>
             <Button
               variant={state().unsaved ? "primary" : "secondary"}
-              class="h-7! touch:h-10!"
+              class="h-7! touch:h-8!"
               title={`Save (${shortcut("S")})`}
               disabled={!state().unsaved || state().saving}
               onClick={save}
@@ -141,7 +141,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
                 ),
             },
           ]}
-          class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
+          class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-9"
         >
           <span class="icon-[carbon--settings-adjust] size-4 touch:size-5" aria-hidden="true" />
         </Menu>

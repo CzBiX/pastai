@@ -169,7 +169,7 @@ function Picture(props: { src: string; alt: string; session: Session }) {
       fallback={
         <button
           type="button"
-          class="flex max-w-full items-center gap-1.5 self-start rounded-md text-left text-muted hover:text-fg touch:min-h-11"
+          class="flex max-w-full items-center gap-1.5 self-start rounded-md text-left text-muted hover:text-fg touch:min-h-9"
           onClick={() => void load(props.session, props.src)}
         >
           <span class="icon-[carbon--image] size-4 shrink-0" aria-hidden="true" />

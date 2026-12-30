@@ -65,7 +65,7 @@ export function ApprovalActions(props: { options: readonly RequestOption[]; answ
             {option => (
               <Button
                 variant="ghost"
-                class="h-auto! min-h-8 max-w-full min-w-0 shrink! justify-start! px-2! py-1.5 text-left font-normal! touch:min-h-11"
+                class="h-auto! min-h-8 max-w-full min-w-0 shrink! justify-start! px-2! py-1.5 text-left font-normal! touch:min-h-10"
                 disabled={busy()}
                 onClick={() => choose(option.label)}
               >

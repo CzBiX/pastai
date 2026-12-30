@@ -5,6 +5,19 @@
 /* Pointer that can hover: hide-until-hover controls must stay visible without it. */
 @custom-variant can-hover (@media (hover: hover));
 @custom-variant touch (@media (pointer: coarse));
+/* A pointer that cannot hover shows the same effect while it presses. */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  @media (hover: none) {
+    &:active {
+      @slot;
+    }
+  }
+}
 
 @theme static {
   --breakpoint-sm: 600px;
@@ -121,6 +134,21 @@
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--color-control-strong) transparent;
+  }
+
+  /* A tap is short: its effect shows at once, stronger than a hover, and fades after it. */
+  @media (hover: none) {
+    :root {
+      --color-hover: light-dark(#18181b24, #ffffff2b);
+    }
+    :where(button, a, li, label, [role="option"], [role="treeitem"]) {
+      transition:
+        background-color 250ms,
+        filter 250ms;
+    }
+    :where(button, a, li, label, [role="option"], [role="treeitem"]):active {
+      transition-duration: 0s;
+    }
   }
 
   /* iOS zooms into inputs whose text is smaller than 16px. */

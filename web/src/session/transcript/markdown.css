@@ -116,6 +116,9 @@
 .md-code button:hover {
   color: var(--color-fg);
 }
+.md-code button:active {
+  background: var(--color-hover);
+}
 .md-code button span {
   width: 14px;
   height: 14px;
@@ -130,11 +133,11 @@
 }
 @media (pointer: coarse) {
   .md-code > div {
-    height: 40px;
+    height: 36px;
   }
   .md-code button {
-    width: 44px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
   }
 }
 

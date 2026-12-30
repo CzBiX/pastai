@@ -215,13 +215,13 @@ export function ImageViewer(props: {
               <IconButton
                 icon="icon-[carbon--chevron-left]"
                 label="Previous image"
-                class="absolute left-0 bg-raised opacity-50 hover:bg-control-strong! can-hover:hover:opacity-100"
+                class="absolute left-0 bg-raised opacity-50 hover:bg-control-strong! hover:opacity-100"
                 onClick={() => step(-1)}
               />
               <IconButton
                 icon="icon-[carbon--chevron-right]"
                 label="Next image"
-                class="absolute right-0 bg-raised opacity-50 hover:bg-control-strong! can-hover:hover:opacity-100"
+                class="absolute right-0 bg-raised opacity-50 hover:bg-control-strong! hover:opacity-100"
                 onClick={() => step(1)}
               />
             </Show>
@@ -243,7 +243,7 @@ export function ImageViewer(props: {
           <IconButton
             icon="icon-[carbon--close]"
             label="Close"
-            class="absolute top-[max(12px,env(safe-area-inset-top))] right-3 bg-raised opacity-50 hover:bg-control-strong! can-hover:hover:opacity-100"
+            class="absolute top-[max(12px,env(safe-area-inset-top))] right-3 bg-raised opacity-50 hover:bg-control-strong! hover:opacity-100"
             onClick={() => props.onClose()}
           />
         </Dialog.Content>
@@ -290,7 +290,7 @@ function GalleryThumbnail(props: { image: string; label: string; current: boolea
         aria-current={props.current ? "true" : undefined}
         class={[
           "flex size-14 items-center justify-center overflow-hidden rounded-md bg-raised text-muted",
-          props.current ? "ring-2 ring-white" : "opacity-60 can-hover:hover:opacity-100",
+          props.current ? "ring-2 ring-white" : "opacity-60 hover:opacity-100",
         ]}
         onClick={() => props.onSelect()}
       >

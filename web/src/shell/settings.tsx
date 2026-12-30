@@ -21,7 +21,7 @@ export function Settings() {
         <div class="flex gap-1 rounded-lg bg-control p-1" role="radiogroup" aria-label="Theme">
           <For each={THEMES}>
             {option => (
-              <label class="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg has-checked:bg-bg has-checked:font-medium has-checked:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent-text touch:h-11">
+              <label class="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg has-checked:bg-bg has-checked:font-medium has-checked:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent-text touch:h-9">
                 <input
                   type="radio"
                   name="theme"
@@ -85,7 +85,7 @@ function Notifications() {
     setBlocked(notificationsBlocked());
   };
   return (
-    <label class={["flex min-h-8 items-start gap-3 touch:min-h-11", { "cursor-pointer": canNotify }]}>
+    <label class={["flex min-h-8 items-start gap-3 touch:min-h-9", { "cursor-pointer": canNotify }]}>
       <input
         type="checkbox"
         class="mt-0.5 size-4 shrink-0"

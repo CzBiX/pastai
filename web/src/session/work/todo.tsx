@@ -21,14 +21,14 @@ export function TodoStrip(props: { phases: TodoPhase[] }) {
     <Show when={tasks().length > 0}>
       {/* A phone's open keyboard leaves no room for it. */}
       <section
-        class="flex min-h-8 shrink-[100] flex-col overflow-hidden rounded-lg border border-line touch:min-h-11 [@media(max-height:480px)]:hidden"
+        class="flex min-h-8 shrink-[100] flex-col overflow-hidden rounded-lg border border-line touch:min-h-9 [@media(max-height:480px)]:hidden"
         aria-label="Tasks"
       >
         <button
           type="button"
           aria-expanded={open() ? "true" : "false"}
           aria-controls={id}
-          class="flex h-8 w-full shrink-0 items-center gap-2 px-3 text-left can-hover:hover:bg-hover touch:h-11"
+          class="flex h-8 w-full shrink-0 items-center gap-2 px-3 text-left hover:bg-hover touch:h-9"
           onClick={() => setOpen(value => !value)}
         >
           <span class={["size-4 shrink-0", STATUS[current()?.status ?? "completed"].icon]} aria-hidden="true" />

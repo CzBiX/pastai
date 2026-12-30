@@ -257,7 +257,7 @@ function Clear(props: { item: Item }) {
       <Show when={last() && earlier()}>
         <button
           type="button"
-          class="h-7 rounded-md px-1 text-accent-text hover:underline touch:h-11"
+          class="h-7 rounded-md px-1 text-accent-text hover:underline touch:h-9"
           onClick={() => transcript.reveal(transcript.revealed() ? undefined : props.item.id)}
         >
           {transcript.revealed() ? "Hide earlier content" : "Show earlier content"}

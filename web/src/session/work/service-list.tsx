@@ -27,7 +27,7 @@ export function OtherServices(props: { session: Session; services: Service[] }) 
       <button
         type="button"
         aria-expanded={open() ? "true" : "false"}
-        class="-mx-1 flex items-center gap-1 self-start rounded-md px-1 text-xs font-medium text-muted hover:bg-hover hover:text-fg touch:min-h-11"
+        class="-mx-1 flex items-center gap-1 self-start rounded-md px-1 text-xs font-medium text-muted hover:bg-hover hover:text-fg touch:min-h-9"
         onClick={() => setOpen(!open())}
       >
         <span

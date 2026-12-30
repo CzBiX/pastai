@@ -46,7 +46,7 @@ export function HostFilter() {
       <Menu
         label="Filter by host"
         class={[
-          "inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-fg touch:size-11",
+          "inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-fg touch:size-9",
           active() ? "bg-control-strong text-fg" : "text-muted",
         ]}
         items={items()}

@@ -41,7 +41,7 @@ export function SessionList(props: SessionListProps) {
       <Show when={props.sessions.length > limit()}>
         <button
           type="button"
-          class="h-7 w-full rounded-md pl-8 text-left text-xs text-muted hover:bg-hover hover:text-fg touch:h-11"
+          class="h-7 w-full rounded-md pl-8 text-left text-xs text-muted hover:bg-hover hover:text-fg touch:h-9"
           onClick={() => setMore(count => count + PAGE)}
         >
           Show more ({props.sessions.length - limit()})
@@ -52,7 +52,7 @@ export function SessionList(props: SessionListProps) {
 }
 
 export const MENU_BUTTON =
-  "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg can-hover:absolute can-hover:right-0.5 can-hover:opacity-0 can-hover:group-focus-within:opacity-100 can-hover:group-hover:opacity-100 can-hover:aria-expanded:opacity-100 touch:size-11";
+  "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg can-hover:absolute can-hover:right-0.5 can-hover:opacity-0 can-hover:group-focus-within:opacity-100 can-hover:group-hover:opacity-100 can-hover:aria-expanded:opacity-100 touch:size-9";
 
 export function MenuIcon() {
   return <span class="icon-[carbon--overflow-menu-horizontal] size-4" aria-hidden="true" />;
@@ -79,7 +79,9 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
     <li
       class={[
         "group relative flex items-center rounded-md",
-        shown() ? "bg-control-strong/60 hover:bg-control-strong/80" : "hover:bg-hover has-aria-expanded:bg-hover",
+        shown()
+          ? "bg-control-strong/60 hover:bg-control-strong/80 active:bg-control-strong"
+          : "hover:bg-hover has-aria-expanded:bg-hover",
       ]}
       onContextMenu={event => openContextMenu(event, "Session actions", actions)}
     >
@@ -93,7 +95,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
           if (props.keep) keep();
         }}
         onDblClick={keep}
-        class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-2 pl-2 text-left touch:min-h-11 touch:pr-0"
+        class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-2 pl-2 text-left touch:min-h-9 touch:pr-0"
       >
         <Show
           when={props.session.status === "idle" && props.session.pinned}

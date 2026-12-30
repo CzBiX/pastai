@@ -131,7 +131,7 @@ function TextFieldView(props: FieldProps<TextField>) {
               step={props.field.step ?? 1}
               aria-invalid={invalid()}
               aria-describedby={described()}
-              class="h-8 min-w-0 flex-1 touch:h-11"
+              class="h-8 min-w-0 flex-1 touch:h-10"
               value={props.input.text}
               onInput={event => set(event.currentTarget.value)}
               onChange={touch}
@@ -193,7 +193,7 @@ function SelectView(props: FieldProps<ChoiceField>) {
   );
 }
 
-const ROW = "flex gap-2 rounded-md px-2 touch:min-h-11";
+const ROW = "flex gap-2 rounded-md px-2 touch:min-h-10";
 const MARK = "mt-[3px] size-3.5 shrink-0 touch:size-4 touch:mt-0.5";
 
 /** Radios, checkboxes, or a multiple select shown as checkboxes. */
@@ -238,7 +238,7 @@ function ChoiceView(props: FieldProps<ChoiceField>) {
             <label
               class={[
                 ROW,
-                "items-start py-1.5 touch:py-3",
+                "items-start py-1.5 touch:py-2.5",
                 option.disabled ? "opacity-50" : "cursor-pointer hover:bg-hover",
               ]}
             >

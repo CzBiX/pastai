@@ -43,7 +43,7 @@ export function AdvisorButton(props: { session: Session; class?: JSX.ClassValue 
         title={on() ? `${advisors().map(describe).join("\n")}\nClick to turn off` : "Advisor: off\nClick to turn on"}
         onClick={() => void attempt(props.session.call("prompt", { text: on() ? "/advisor off" : "/advisor on" }))}
         class={[
-          "inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-hover touch:size-11",
+          "inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-hover touch:size-9",
           color(advisors()),
           props.class,
         ]}

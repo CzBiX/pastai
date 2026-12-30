@@ -24,7 +24,7 @@ export function WorkStrip(props: { session: Session }) {
         <div
           data-activity={active() ? "" : undefined}
           class={[
-            "@container flex h-7 shrink-0 items-center gap-3 touch:h-11",
+            "@container flex h-7 shrink-0 items-center gap-3 touch:h-9",
             active() ? "[@media(max-height:480px)]:h-10" : "[@media(max-height:480px)]:hidden",
           ]}
         >
@@ -85,7 +85,7 @@ function Pill(props: {
       aria-label={props.label}
       title={props.label}
       class={[
-        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 text-xs whitespace-nowrap hover:bg-hover touch:h-11 touch:px-4",
+        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 text-xs whitespace-nowrap hover:bg-hover touch:h-8 touch:px-3",
         { "text-muted": !props.running },
       ]}
       onClick={() => props.onClick()}

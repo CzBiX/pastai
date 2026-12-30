@@ -51,7 +51,7 @@ export function FileTree(props: {
   const loading = new Set<string>();
 
   const rows = createMemo(() => treeRows(tree().state, props.cwd));
-  const rowHeight = () => (isTouch() ? 44 : 26);
+  const rowHeight = () => (isTouch() ? 36 : 26);
   const { virtualizer, items, size } = createVirtualizer(() => {
     const height = rowHeight();
     return {
@@ -208,7 +208,7 @@ export function FileTree(props: {
                       class={[
                         "flex cursor-pointer items-center gap-1.5 rounded-md pr-2 select-none",
                         row().path === props.current
-                          ? "bg-control-strong/60 hover:bg-control-strong/80"
+                          ? "bg-control-strong/60 hover:bg-control-strong/80 active:bg-control-strong"
                           : "hover:bg-hover",
                         color(),
                         {

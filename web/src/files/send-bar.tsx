@@ -7,7 +7,8 @@ import { shortcut } from "./keys";
 import type { CodeSelection } from "./reference";
 import type { Send } from "./send";
 
-const PART = "inline-flex h-8 items-center gap-1.5 bg-accent text-accent-fg hover:brightness-110 touch:h-11";
+const PART =
+  "inline-flex h-8 items-center gap-1.5 bg-accent text-accent-fg hover:brightness-110 active:brightness-130 touch:h-10";
 
 /** Floats over a file while lines are selected: hands them to a session, by default the one last used. */
 export function SendBar(props: {

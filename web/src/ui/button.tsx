@@ -6,7 +6,7 @@ type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const VARIANTS = {
-  primary: "bg-accent text-accent-fg hover:brightness-110",
+  primary: "bg-accent text-accent-fg hover:brightness-110 active:brightness-130",
   secondary: "bg-control text-fg hover:bg-control-strong",
   ghost: "text-fg hover:bg-hover",
   danger: "bg-control text-danger hover:bg-control-strong",
@@ -19,7 +19,7 @@ export function Button(props: ButtonProps) {
       type="button"
       {...rest}
       class={[
-        "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium select-none touch:h-11 touch:px-4 disabled:opacity-50",
+        "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium select-none touch:h-10 touch:px-4 disabled:opacity-50",
         VARIANTS[props.variant ?? "secondary"],
         props.class,
       ]}
@@ -37,7 +37,7 @@ export function IconButton(props: Omit<ButtonProps, "children"> & { icon: string
       aria-label={props.label}
       {...rest}
       class={[
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-md touch:size-11 disabled:opacity-50",
+        "inline-flex size-7 shrink-0 items-center justify-center rounded-md touch:size-9 disabled:opacity-50",
         props.variant ? VARIANTS[props.variant] : "text-muted hover:bg-hover hover:text-fg",
         props.class,
       ]}

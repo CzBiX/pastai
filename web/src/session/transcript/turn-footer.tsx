@@ -92,7 +92,7 @@ export function TurnTime(props: { end: TurnEnd }) {
       type="button"
       aria-label={`${worked()}, ended ${fullTime(props.end.endedAt)}`}
       // Both texts take their place, so nothing moves when they swap.
-      class="group/time grid min-h-7 cursor-default items-center px-1 text-left whitespace-nowrap tabular-nums touch:min-h-11"
+      class="group/time grid min-h-7 cursor-default items-center px-1 text-left whitespace-nowrap tabular-nums touch:min-h-9"
       onClick={() => setRevealed(value => !value)}
     >
       <span class={["col-start-1 row-start-1 can-hover:group-hover/time:opacity-0", { "opacity-0": revealed() }]}>

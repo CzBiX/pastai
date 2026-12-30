@@ -28,7 +28,7 @@ export function UserMessage(props: { row: Row }) {
             <button
               type="button"
               aria-expanded={open() ? "true" : "false"}
-              class="h-7 text-xs text-accent-text hover:underline touch:h-11"
+              class="h-7 text-xs text-accent-text hover:underline touch:h-9"
               onClick={event => transcript.setOpen(item().id, !open(), event.currentTarget.parentElement!)}
             >
               {open() ? "Show less" : "Show more"}
@@ -36,7 +36,7 @@ export function UserMessage(props: { row: Row }) {
           </Show>
         </div>
       </Show>
-      <div class="flex items-center can-hover:-mb-2 touch:-my-2">
+      <div class="flex items-center can-hover:-mb-2 touch:-my-1">
         <div class="flex items-center text-xs text-muted transition-opacity duration-100 group-focus-within/user:opacity-100 can-hover:opacity-0 can-hover:group-hover/user:opacity-100">
           <time class="pr-1" title={fullTime(item().time)}>
             {shortTime(item().time)}

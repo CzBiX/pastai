@@ -116,12 +116,12 @@
 }
 @media (pointer: coarse) {
   .code-editor .cm-search :is(.cm-textfield, .cm-button, label, [name="close"]) {
-    min-height: 44px;
+    min-height: 36px;
   }
   .code-editor .cm-search [name="close"] {
-    width: 44px;
+    width: 36px;
   }
   .code-editor .cm-search {
-    padding-right: 52px;
+    padding-right: 44px;
   }
 }

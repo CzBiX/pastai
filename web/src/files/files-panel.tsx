@@ -51,7 +51,7 @@ export function createQuickOpen(): void {
 }
 
 const VIEW =
-  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-muted hover:bg-hover hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
+  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-muted hover:bg-hover hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-8 touch:px-3";
 
 /** The files and git changes of the directory that the focused tab works in. `onOpen` runs when a file was opened. `onClose` hides it, on a phone. */
 export function FilesPanel(props: { onOpen?: () => void; onClose?: () => void }) {
@@ -65,7 +65,7 @@ export function FilesPanel(props: { onOpen?: () => void; onClose?: () => void })
           <>
             <Show when={props.onClose}>
               {close => (
-                <div class="flex h-10 shrink-0 items-center justify-end px-2 touch:h-12">
+                <div class="flex h-10 shrink-0 items-center justify-end px-2">
                   <CloseButton onClick={close()} />
                 </div>
               )}
@@ -131,7 +131,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
 
   return (
     <>
-      <div class="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2 touch:h-12">
+      <div class="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
         <div class="flex min-w-0 flex-1 gap-1" role="group" aria-label="View">
           <button
             type="button"
@@ -201,7 +201,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
         }
       >
         <div class="shrink-0 border-b border-line px-2 pb-2">
-          <label class="flex h-8 items-center gap-2 rounded-md border border-line bg-bg px-2 focus-within:border-accent-text touch:h-11">
+          <label class="flex h-8 items-center gap-2 rounded-md border border-line bg-bg px-2 focus-within:border-accent-text touch:h-9">
             <span class="icon-[carbon--search] size-4 shrink-0 text-muted" aria-hidden="true" />
             <input
               ref={element => (input = element)}

@@ -49,7 +49,7 @@ export function WorkspaceGroup(props: {
       <div class="flex items-center">
         <button
           type="button"
-          class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-hover touch:h-11"
+          class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-hover touch:h-9"
           aria-expanded={open() ? "true" : "false"}
           title={props.group.path}
           onClick={() =>
@@ -96,7 +96,7 @@ export function WorkspaceGroup(props: {
         <Show when={props.group.path}>
           <Menu
             label="Workspace actions"
-            class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
+            class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-9"
             items={[
               ...terminalActions(props.host, props.group.path),
               ...(props.group.added
@@ -118,7 +118,7 @@ export function WorkspaceGroup(props: {
           <Show
             when={!starting()}
             fallback={
-              <span class="flex size-7 items-center justify-center touch:size-11">
+              <span class="flex size-7 items-center justify-center touch:size-9">
                 <Spinner />
               </span>
             }

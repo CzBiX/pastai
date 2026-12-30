@@ -138,7 +138,7 @@ export function DirectoryField(props: DirectoryFieldProps) {
               role="option"
               aria-selected={active() === index() ? "true" : "false"}
               class={[
-                "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-hover touch:min-h-11",
+                "flex min-h-8 items-center gap-2 rounded-md px-2 hover:bg-hover touch:min-h-9",
                 { "bg-hover": active() === index() },
               ]}
               title={option().path}

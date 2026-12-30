@@ -44,15 +44,15 @@ export function AssistantMessage(props: { row: Row }) {
       </For>
       <Show when={props.row.item}>{item => <Outcome item={item()} />}</Show>
       <Show when={ended() || props.row.forks.length > 0}>
-        <div class="flex items-center text-xs text-muted touch:-my-2">
+        <div class="flex items-center text-xs text-muted touch:-my-1">
           <Show when={ended()}>
             <Show when={props.row.answer}>
               {answer => (
-                <CopyButton label="Copy reply" class="-ml-1.5 touch:-ml-3.5" text={() => blockText(answer())} />
+                <CopyButton label="Copy reply" class="-ml-1.5 touch:-ml-2.5" text={() => blockText(answer())} />
               )}
             </Show>
             <Show when={!transcript.session.data.state.subagent}>
-              <Fork item={props.row.item!} class={props.row.answer ? undefined : "-ml-1.5 touch:-ml-3.5"} />
+              <Fork item={props.row.item!} class={props.row.answer ? undefined : "-ml-1.5 touch:-ml-2.5"} />
             </Show>
             <Show when={props.row.end}>
               {end => (

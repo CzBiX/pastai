@@ -83,7 +83,7 @@ export function SelectRequest(props: RequestProps) {
                 aria-current={marker() === "radio" && isOn(index) ? "true" : undefined}
                 disabled={answering.sent() !== undefined}
                 class={[
-                  "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover active:bg-control-strong touch:min-h-11 touch:py-3",
+                  "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover active:bg-control-strong touch:min-h-10 touch:py-2.5",
                   { "bg-control": marker() === undefined && initial() > 0 && index === initial() },
                 ]}
                 onClick={() => answering.send({ value: option().label })}

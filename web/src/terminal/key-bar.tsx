@@ -95,7 +95,7 @@ function Key(props: { label: string; pressed?: boolean; onPress: () => void; chi
       class={[
         "inline-flex h-8 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-xs select-none",
         props.pressed
-          ? "bg-accent text-accent-fg hover:brightness-110"
+          ? "bg-accent text-accent-fg hover:brightness-110 active:brightness-130"
           : "bg-bg hover:bg-hover active:bg-control-strong",
       ]}
       onClick={() => props.onPress()}

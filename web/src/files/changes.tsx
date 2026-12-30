@@ -62,7 +62,7 @@ export function Changes(props: {
             )}
           </Show>
         </p>
-        <div class="flex min-h-7 items-center gap-2 text-xs text-muted touch:min-h-11">
+        <div class="flex min-h-7 items-center gap-2 text-xs text-muted touch:min-h-9">
           <Show when={props.status.defaultBranch} fallback={<span class="min-w-0 flex-1 truncate">{baseName()}</span>}>
             {branch => (
               <div class="flex min-w-0 flex-1">
@@ -81,7 +81,7 @@ export function Changes(props: {
                       onSelect: () => changePanel(state => void (state.base = "branch")),
                     },
                   ]}
-                  class="-ml-1.5 inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-hover hover:text-fg touch:h-11"
+                  class="-ml-1.5 inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-hover hover:text-fg touch:h-9"
                 >
                   <span class="truncate">{baseName()}</span>
                   <span class="icon-[carbon--chevron-down] size-3.5 shrink-0" aria-hidden="true" />
@@ -115,9 +115,6 @@ type Row<K extends ChangeRow["kind"]> = Extract<ChangeRow, { kind: K }>;
 const rowOf = <K extends ChangeRow["kind"]>(row: ChangeRow, kind: K) =>
   row.kind === kind ? (row as Row<K>) : undefined;
 
-/** Narrower than others on touch: two of them share a row with the name of a file. */
-const ACTION = "touch:h-11! touch:w-9!";
-
 function ChangeList(props: {
   host: Host;
   cwd: string;
@@ -129,7 +126,7 @@ function ChangeList(props: {
   let scroller!: HTMLDivElement;
   const rows = createMemo(() => changeRows(props.status));
   const { items, size } = createVirtualizer(() => {
-    const height = isTouch() ? 44 : 28;
+    const height = isTouch() ? 36 : 28;
     return {
       count: rows().length,
       getScrollElement: () => scroller,
@@ -157,7 +154,7 @@ function ChangeList(props: {
   const heading = (row: () => Row<"heading">) => {
     const discardable = () => (row().part === "unstaged" ? row().list.changes.filter(canDiscard) : []);
     return (
-      <li class="flex h-7 items-center pr-1 pl-2 text-xs text-muted touch:h-11">
+      <li class="flex h-7 items-center pr-1 pl-2 text-xs text-muted touch:h-9">
         <h3 class="min-w-0 flex-1 truncate font-medium">
           {row().part === "staged" ? "Staged changes" : "Changes"}{" "}
           <span class="font-normal tabular-nums">{row().list.total}</span>
@@ -166,7 +163,6 @@ function ChangeList(props: {
           <IconButton
             icon="icon-[carbon--undo]"
             label="Discard all changes"
-            class={ACTION}
             disabled={busy()}
             onClick={() => discard(discardable())}
           />
@@ -178,7 +174,6 @@ function ChangeList(props: {
               <IconButton
                 icon="icon-[carbon--add]"
                 label="Stage all changes"
-                class={ACTION}
                 disabled={busy()}
                 onClick={() => void move("git.stage")}
               />
@@ -188,7 +183,6 @@ function ChangeList(props: {
           <IconButton
             icon="icon-[carbon--subtract]"
             label="Unstage all changes"
-            class={ACTION}
             disabled={busy()}
             onClick={() => void move("git.unstage")}
           />
@@ -207,7 +201,7 @@ function ChangeList(props: {
       <li
         class={[
           "group flex items-center rounded-md pr-1",
-          shown() ? "bg-control-strong/60 hover:bg-control-strong/80" : "hover:bg-hover",
+          shown() ? "bg-control-strong/60 hover:bg-control-strong/80 active:bg-control-strong" : "hover:bg-hover",
         ]}
       >
         <button
@@ -218,7 +212,7 @@ function ChangeList(props: {
               : `${change().path} (${look().label.toLowerCase()})`
           }
           aria-current={shown() ? "true" : undefined}
-          class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left touch:h-11"
+          class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left touch:h-9"
           onClick={() => {
             openDiff(props.host.id, props.cwd, path(), row().partial ? row().part : undefined);
             props.onOpen();
@@ -254,7 +248,6 @@ function ChangeList(props: {
                       <IconButton
                         icon="icon-[carbon--undo]"
                         label="Discard changes"
-                        class={ACTION}
                         disabled={busy()}
                         onClick={() => discard([change()])}
                       />
@@ -263,7 +256,6 @@ function ChangeList(props: {
                       <IconButton
                         icon="icon-[carbon--add]"
                         label={change().kind === "conflicted" ? "Stage as resolved" : "Stage changes"}
-                        class={ACTION}
                         disabled={busy()}
                         onClick={() => void move("git.stage", change())}
                       />
@@ -274,7 +266,6 @@ function ChangeList(props: {
                 <IconButton
                   icon="icon-[carbon--subtract]"
                   label="Unstage changes"
-                  class={ACTION}
                   disabled={busy()}
                   onClick={() => void move("git.unstage", change())}
                 />
@@ -297,7 +288,7 @@ function ChangeList(props: {
                 <Match when={rowOf(row(), "change")}>{file}</Match>
                 <Match when={rowOf(row(), "note")}>
                   {note => (
-                    <li class="flex h-7 items-center px-2 text-xs text-muted touch:h-11">
+                    <li class="flex h-7 items-center px-2 text-xs text-muted touch:h-9">
                       {note().hidden} more are not shown.
                     </li>
                   )}

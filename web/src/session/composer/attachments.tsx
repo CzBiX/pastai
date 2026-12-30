@@ -63,7 +63,7 @@ export function Attachments(props: { session: Session }) {
                   type="button"
                   title="Remove"
                   aria-label={`Remove ${attachment.name}`}
-                  class="group/remove absolute top-0 right-0 flex items-start justify-end p-1 touch:size-11"
+                  class="group/remove absolute top-0 right-0 flex items-start justify-end p-1 touch:size-9"
                   onClick={() => remove(attachment)}
                 >
                   <span class="flex size-5 items-center justify-center rounded-full border border-line bg-raised text-fg group-hover/remove:bg-control-strong">

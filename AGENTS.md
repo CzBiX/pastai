@@ -129,7 +129,7 @@ Never discard or commit the main folder's uncommitted edits to make a merge succ
 
 **Interface**
 
-- Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
-- Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Every control has a hover effect, usually `hover:bg-hover`; that color is translucent, so a button that floats over content takes an opaque one. Icons are classes: `icon-[carbon--close]`.
+- Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets (rows and icon buttons to 36px, text buttons and choices to 40px), `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
+- Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Every control has a hover effect, usually `hover:bg-hover`; that color is translucent, so a button that floats over content takes an opaque one. On touch screens `hover:` applies while the control is pressed, so the same class is its press feedback; `can-hover:hover:` leaves a control without any. Icons are classes: `icon-[carbon--close]`.
 - Text cannot be selected by default. Whatever shows content the user may copy takes `select-text`, or `selectable` on a `Sheet`; `role="alert"` has it already.
 - Wrap user actions in `attempt(promise)` to turn failures into toasts. `RequestError.code === "disconnected"` means the outcome is **unknown**: never resend automatically.

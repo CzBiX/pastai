@@ -22,7 +22,7 @@ export function AgentRow(props: { agent: Subagent; nested?: boolean; onOpen: () 
   return (
     <button
       type="button"
-      class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover touch:min-h-11"
+      class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover touch:min-h-9"
       style={{ "padding-left": props.nested ? `${8 + 20 * Math.min(4, depth(props.agent))}px` : undefined }}
       onClick={() => props.onOpen()}
     >

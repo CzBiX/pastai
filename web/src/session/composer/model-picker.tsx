@@ -170,7 +170,7 @@ function Picker(props: { session: Session; onDone: () => void }) {
             autocapitalize="off"
             spellcheck="false"
             placeholder="Search models, @ for roles"
-            class="h-9 w-full rounded-md border border-line bg-bg pr-9 pl-8 placeholder:text-muted touch:h-11"
+            class="h-9 w-full rounded-md border border-line bg-bg pr-9 pl-8 placeholder:text-muted touch:h-9"
             value={query()}
             onInput={event => setQuery(event.currentTarget.value)}
             onKeyDown={onKeyDown}
@@ -297,10 +297,8 @@ function Providers(props: {
             onMouseDown={event => event.preventDefault()}
             onClick={() => props.onChange(option().id)}
             class={[
-              "flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-left -outline-offset-2 disabled:opacity-50 touch:h-11",
-              option().id === props.value
-                ? "bg-control-strong font-medium"
-                : "max-sm:bg-control can-hover:hover:bg-hover",
+              "flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-left -outline-offset-2 disabled:opacity-50 touch:h-9",
+              option().id === props.value ? "bg-control-strong font-medium" : "max-sm:bg-control hover:bg-hover",
             ]}
           >
             <span class="min-w-0 flex-1 truncate">{option().label}</span>
@@ -329,8 +327,8 @@ function Toggle(props: {
       onMouseDown={event => event.preventDefault()}
       onClick={() => props.onChange(!props.on)}
       class={[
-        "flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 can-hover:hover:bg-hover disabled:opacity-50 touch:h-11",
-        props.on ? "border-accent-text text-accent-text" : "border-line text-muted can-hover:hover:text-fg",
+        "flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 hover:bg-hover disabled:opacity-50 touch:h-9",
+        props.on ? "border-accent-text text-accent-text" : "border-line text-muted hover:text-fg",
       ]}
     >
       <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
@@ -371,7 +369,7 @@ function Row(props: {
       role="option"
       aria-selected={props.current ? "true" : "false"}
       class={[
-        "flex cursor-default scroll-mt-8 max-sm:scroll-mt-48 max-sm:scroll-mb-20 items-center gap-2 rounded-md px-2 py-1.5 select-none can-hover:hover:bg-hover touch:min-h-11",
+        "flex cursor-default scroll-mt-8 max-sm:scroll-mt-48 max-sm:scroll-mb-20 items-center gap-2 rounded-md px-2 py-1.5 select-none hover:bg-hover touch:min-h-9",
         { "can-hover:bg-hover": props.active },
       ]}
       onClick={() => props.onChoose()}
