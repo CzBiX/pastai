@@ -39,7 +39,8 @@ bin/pastai pair         # show the pairing link; --new replaces it
 
 | Command | Description |
 |---|---|
-| `pastai [serve] [options]` | Run in the foreground, for example under launchd or systemd |
+| `pastai` | Show the help |
+| `pastai serve [options]` | Run in the foreground, for example under launchd or systemd; `serve` can be left out before options |
 | `pastai daemon start [options]` | Run in the background; logs go to `daemon.log` in the data directory |
 | `pastai daemon restart` | Restart the daemon with the same command line options, running the binary now installed at its path and reading `config.json` again. Sessions and terminals keep running |
 | `pastai daemon stop` | Stop the daemon **and all sessions and terminals** |

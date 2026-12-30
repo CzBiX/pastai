@@ -32,7 +32,8 @@ import (
 var version = "dev"
 
 const usage = `Usage:
-  pastai [serve] [options]         Run in the foreground
+  pastai                           Show this help
+  pastai serve [options]           Run in the foreground; "serve" can be left out before options
   pastai daemon start [options]    Run in the background
   pastai daemon restart            Restart the daemon; omp sessions and terminals keep running
   pastai daemon stop               Stop the daemon, all omp sessions and terminals
@@ -48,8 +49,11 @@ const daemonCommand = "internal-daemon"
 
 func main() {
 	args := os.Args[1:]
+	if len(args) == 0 {
+		args = []string{"--help"}
+	}
 	command := "serve"
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+	if !strings.HasPrefix(args[0], "-") {
 		command, args = args[0], args[1:]
 	}
 	var err error

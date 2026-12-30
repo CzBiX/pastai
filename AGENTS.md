@@ -52,7 +52,7 @@ Invariants:
 
 | Path | Purpose |
 |---|---|
-| `cmd/pastai` | Daemon and CLI: `serve` (default), `daemon start`/`restart`/`stop`/`status`, `pair [--new]`, `version` |
+| `cmd/pastai` | Daemon and CLI: `serve` (also when only options are given), `daemon start`/`restart`/`stop`/`status`, `pair [--new]`, `version` |
 | `cmd/devhost` | Dev daemon: fake model, throwaway agent directory |
 | `internal/protocol` | Wire types; source of the TypeScript types |
 | `internal/server` | HTTP, WebSocket, auth, uploads, method dispatch |
