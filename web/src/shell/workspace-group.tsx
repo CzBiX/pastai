@@ -4,6 +4,7 @@ import { attempt } from "../state/toast";
 import { IconButton } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
+import { statusText } from "./current-host";
 import { terminalActions } from "./session-actions";
 import { inOrder, type WorkspaceSessions } from "./session-groups";
 import { SessionList } from "./session-row";
@@ -11,8 +12,17 @@ import { changeSidebar, sidebar, startSession } from "./sidebar-state";
 import { TerminalRow } from "./terminal-row";
 import { baseName, parentPath, shortPath } from "./text";
 
-/** A workspace with its terminals and sessions. While searching for sessions it is always unfolded. */
-export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; searching: boolean }) {
+/**
+ * A workspace with its terminals and sessions. While searching for sessions it is always unfolded.
+ * `named` shows its host, to tell it from those of other hosts, and `located` the directory it is in.
+ */
+export function WorkspaceGroup(props: {
+  host: Host;
+  group: WorkspaceSessions;
+  searching: boolean;
+  named: boolean;
+  located: boolean;
+}) {
   const [starting, setStarting] = createSignal(false);
   const key = () => `${props.host.id}:${props.group.path}`;
   const open = () => props.searching || !sidebar.folded[key()];
@@ -32,7 +42,10 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
     setStarting(false);
   };
   return (
-    <section class="mt-3" aria-label={baseName(props.group.path)}>
+    <section
+      class="mt-3"
+      aria-label={[baseName(props.group.path), props.named ? props.host.name() : ""].filter(Boolean).join(" · ")}
+    >
       <div class="flex items-center">
         <button
           type="button"
@@ -53,12 +66,32 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
             ]}
             aria-hidden="true"
           />
-          <span class="max-w-[70%] shrink-0 truncate text-[13px]/5 font-medium text-muted touch:text-sm">
+          <span
+            class={[
+              "truncate text-[13px]/5 font-medium text-muted touch:text-sm",
+              props.located ? ["shrink-0", props.named ? "max-w-[45%]" : "max-w-[70%]"] : "min-w-0",
+            ]}
+          >
             {baseName(props.group.path)}
           </span>
-          <span class="min-w-0 truncate text-xs text-muted">
-            {shortPath(parentPath(props.group.path), props.host.connection.hello()?.homeDir)}
-          </span>
+          <Show when={props.located}>
+            <span class="min-w-0 truncate text-xs text-muted">
+              {shortPath(parentPath(props.group.path), props.host.connection.hello()?.homeDir)}
+            </span>
+          </Show>
+          <Show when={props.named}>
+            <span
+              class={[
+                "ml-auto flex shrink-0 items-center gap-1 text-xs",
+                props.located ? "max-w-[30%]" : "max-w-[50%]",
+                props.host.connection.status() === "online" ? "text-muted" : "text-warning",
+              ]}
+              title={`${props.host.name()} · ${statusText(props.host)}`}
+            >
+              <span class="icon-[carbon--bare-metal-server] size-3 shrink-0" aria-hidden="true" />
+              <span class="min-w-0 truncate">{props.host.name()}</span>
+            </span>
+          </Show>
         </button>
         <Show when={props.group.path}>
           <Menu

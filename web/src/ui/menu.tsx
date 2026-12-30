@@ -17,6 +17,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** A line above the item. */
   separated?: boolean;
+  /** Choosing it leaves the menu open, for choices that go together. */
+  keepOpen?: boolean;
   onSelect: () => void;
 }
 
@@ -26,7 +28,7 @@ interface MenuProps {
   items: MenuItem[];
   /** Content and classes of the trigger button. */
   children: JSX.Element;
-  class?: string;
+  class?: JSX.ClassValue;
   disabled?: boolean;
   /** Opens as soon as it is made. */
   defaultOpen?: boolean;
@@ -77,8 +79,8 @@ export function Menu(props: MenuProps) {
               disabled={item().disabled}
               onClick={() => {
                 // Read before the sheet goes.
-                const { onSelect } = item();
-                setOpen(false);
+                const { keepOpen, onSelect } = item();
+                if (!keepOpen) setOpen(false);
                 onSelect();
               }}
               class={[
@@ -171,6 +173,7 @@ function MenuContent(props: { items: MenuItem[]; label?: string }) {
             </Show>
             <DropdownMenu.Item
               disabled={item().disabled}
+              closeOnSelect={!item().keepOpen}
               onSelect={() => item().onSelect()}
               class={[
                 "flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-hover",

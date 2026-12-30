@@ -13,18 +13,18 @@ interface SidebarState {
   collapsed: boolean;
   /** Workspaces folded by the user, as "hostId:path". */
   folded: Record<string, boolean>;
-  /** Id of the host whose workspaces are listed; the first one until the user chooses. */
-  host?: string;
+  /** Ids of the hosts whose sessions are listed; empty for all. */
+  hostFilter: string[];
 }
 
 function load(): SidebarState {
-  const state: SidebarState = { width: 280, collapsed: false, folded: {} };
+  const state: SidebarState = { width: 280, collapsed: false, folded: {}, hostFilter: [] };
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<SidebarState>;
     if (typeof stored.width === "number") state.width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, stored.width));
     state.collapsed = stored.collapsed === true;
     state.folded = { ...stored.folded };
-    if (typeof stored.host === "string") state.host = stored.host;
+    if (Array.isArray(stored.hostFilter)) state.hostFilter = stored.hostFilter;
   } catch {
     // Not ours: use the defaults.
   }

@@ -11,6 +11,8 @@ export function listSessions(host: Host): SessionSummary[] {
 export interface WorkspaceSessions {
   path: string;
   added: boolean;
+  /** When any of its sessions last changed, whether listed or not; 0 without sessions. */
+  latest: number;
   /** Unordered: sorted only where shown. */
   sessions: SessionSummary[];
 }
@@ -46,12 +48,14 @@ export function groupSessions(
   const ready: SessionSummary[] = [];
   const working: SessionSummary[] = [];
   const groups = new Map<string, WorkspaceSessions>();
-  for (const { path, added } of workspaces) groups.set(path, { path, added: added === true, sessions: [] });
+  for (const { path, added } of workspaces) groups.set(path, { path, added: added === true, latest: 0, sessions: [] });
   /** Directories to show without sessions of their own: those are all listed above, or there are only terminals. */
   const used = new Set<string>(terms.length === 0 ? directories : []);
-  for (const path of used) if (!groups.has(path)) groups.set(path, { path, added: false, sessions: [] });
+  for (const path of used) if (!groups.has(path)) groups.set(path, { path, added: false, latest: 0, sessions: [] });
 
   for (const session of sessions) {
+    const known = groups.get(session.cwd);
+    if (known) known.latest = Math.max(known.latest, session.modifiedAt);
     if (session.archived && !filter.archived) continue;
     if (terms.length > 0 && !matches(`${session.title}\n${session.preview}\n${session.cwd}`)) continue;
     const { cwd, status } = session;
@@ -61,7 +65,7 @@ export function groupSessions(
     else {
       const group = groups.get(cwd);
       if (group) group.sessions.push(session);
-      else groups.set(cwd, { path: cwd, added: false, sessions: [session] });
+      else groups.set(cwd, { path: cwd, added: false, latest: session.modifiedAt, sessions: [session] });
       continue;
     }
     if (terms.length === 0) used.add(cwd);
