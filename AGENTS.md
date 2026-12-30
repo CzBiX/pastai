@@ -5,7 +5,7 @@
 pastai is a web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon runs omp sessions; a SolidJS 2 PWA drives them from desktop and phone browsers. It ships as one binary with the web app embedded.
 
 - omp only, no multi-agent abstraction. Feature behavior, names and defaults follow omp; UI follows paseo.
-- `docs/` (Chinese) holds the design documents: `docs/plan.md` is the overview (scope, architecture, phases) and lists the others. Read the matching one before changing behavior, and update it there. Phase 1, phase 2 without worktrees, multiple hosts with direct connections and the subagents of phase 4 are built. Worktrees, Web Push and host relay are **not implemented**, even where the plan describes them in the present tense.
+- `docs/` holds the design documents: `docs/plan.md` is the overview (scope, architecture, phases) and lists the others. Read the matching one before changing behavior, and update it there. Phase 1, phase 2 without worktrees, multiple hosts with direct connections and the subagents of phase 4 are built. Worktrees, Web Push and host relay are **not implemented**, even where the plan describes them in the present tense.
 
 ## Architecture & Data Flow
 
@@ -111,7 +111,7 @@ ovnfs rm <task>                              # only after landing succeeded
 
 **General**
 
-- User-facing text, including CLI output and `protocol.Error` messages, is English, as are code, comments and log messages. There is no translation layer. Dates, times and numbers use the browser's locale; relative times (`5m ago`) are English.
+- Everything in the repository is written in English: documentation (`README.md`, `docs/`, this file), code, comments, log messages and user-facing text, including CLI output and `protocol.Error` messages. Other languages appear only as test data, such as wide characters. There is no translation layer. Dates, times and numbers use the browser's locale; relative times (`5m ago`) are English.
 - Comments state intent, invariants or omp/SDK workarounds, not mechanics.
 - `just format` formats Go with `gofmt` and `web/` with `oxfmt` (`web/.oxfmtrc.json`); do not align or wrap by hand. `just check` fails on unformatted code and on any `staticcheck` or `oxlint` finding (`web/oxlint.config.ts`, type-aware, with the official Solid 2 rules of `eslint-plugin-solid`). Fix the code rather than disabling a rule; where a rule is wrong, disable that line with `// oxlint-disable-next-line <rule> -- <reason>`. Functions that run their callback in an event handler or track it go into `customReactiveFunctions`.
 

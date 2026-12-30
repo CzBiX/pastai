@@ -1,86 +1,86 @@
-# 会话
+# Sessions
 
-## 会话标识与标签页
+## Session identity and tabs
 
-直接用 omp 的 session ID 作为会话的固定标识（多主机时为 `hostId + sessionId`），不另设 pastai 自己的会话 ID。一个会话对应一个标签页。
+omp's session ID is used directly as the fixed identifier of a session (`hostId + sessionId` with multiple hosts); pastai has no session ID of its own. One session is one tab.
 
-- **只查看不留标签页。** 与 VS Code 的预览标签页一致：打开会话（含新建的空会话）时先是预览，标题为斜体，在同一分屏打开下一个会话时被替换。发送消息、回答 `ask` 表单或审批后保留；双击标签页、选“Keep open”、移动或分屏也会保留。fork 出的会话直接保留。被替换会丢失未发送的内容时（图片，或不在列表中的会话的文字），改为保留。后退可回到被替换的会话。
-- **ID 变化就是新会话。** fork 等产生新 ID 时，打开新标签页并切换过去；原标签页保留，仍指向原会话。
-- **进程跟随新会话。** RPC 的 `fork` 和 `branch` 会让当前进程转到新会话，所以 daemon 把进程改挂到新 ID。原会话变为未运行，下次发消息时再启动进程。
-- **可以从任意一轮 fork。** 每轮回复下方有 fork 按钮，用 `fork` 的 `entryId` 只复制到该轮结束为止的历史；会话菜单和 `/fork` 仍复制整个会话。
-- **fork 只在会话空闲时可用。** agent 输出、bash、压缩等进行中时，omp 会返回 `session_busy`。界面此时禁用 fork；仍收到该错误时提示稍后再试，不自动重试。
-- **新建会话**：daemon 先生成 UUID，用 `--session-id` 启动新进程，不在现有进程里切换。标签页从一开始就有固定 ID。新会话先是草稿：`session.create` 只在内存中登记 ID 和目录，标签页立即打开。发出第一条消息后才进会话列表，omp 提前启动也一样。草稿显示在页面上时，daemon 在后台启动 omp，就绪后显示模型、思考级别和上下文用量，与 TUI 一致；页面不等它。草稿显示期间不做空闲回收，否则这些信息会丢失；关闭标签页后立即停止进程，断线（刷新、锁屏、关闭浏览器）则从断线起空闲 10 分钟后停止。omp 在第一条消息后才写会话文件。启动失败时消息退回输入框，草稿保留。没发过消息就停掉的会话退回草稿；草稿在 daemon 重启后丢失。
-- **不换 ID 的操作留在原标签页**：`/clear`、压缩、改名，以及 `navigate_tree` 在同一文件内切换分支。
-- **被动换 ID**：写入时若会话已被其他 omp 占用，omp 会把当前对话转到新文件和新 ID，并发出 `source: "session-persistence"` 的 `notice`。同样打开新标签页，并说明原因；原标签页标为“正在其他地方使用”。
-- `fork` 和 `branch` 的应答不含新 ID。会话切换类命令完成后、收到上述 `notice` 后以及每轮结束时，daemon 用 `get_state` 核对 `sessionId`。确认归属前，暂存该进程的事件，避免写进错误的标签页。
+- **Just viewing leaves no tab behind.** This matches the preview tabs of VS Code: an opened session (including a newly created empty one) is a preview at first, with its title in italics, and is replaced when the next session is opened in the same pane. It is kept once a message is sent or an `ask` form or approval is answered; double-clicking the tab, choosing "Keep open", moving it or splitting also keeps it. A forked session is kept right away. When replacing it would lose unsent content (images, or the text of a session that is not in the list), it is kept instead. Going back returns to the replaced session.
+- **A changed ID is a new session.** When a fork or similar produces a new ID, a new tab opens and is switched to; the original tab stays and still points to the original session.
+- **The process follows the new session.** `fork` and `branch` of the RPC move the current process to the new session, so the daemon attaches the process to the new ID. The original session becomes not running, and gets a process again when the next message is sent.
+- **Any turn can be forked from.** Below each reply is a fork button, which uses the `entryId` of `fork` to copy only the history up to the end of that turn; the session menu and `/fork` still copy the whole session.
+- **Fork is available only while the session is idle.** While the agent is producing output, or bash, compaction or the like is in progress, omp returns `session_busy`. The UI disables fork then; if the error arrives anyway, it says to try again later and does not retry automatically.
+- **Creating a session**: the daemon generates a UUID first and starts a new process with `--session-id`, rather than switching inside an existing process. The tab has a fixed ID from the start. A new session is a draft at first: `session.create` only registers the ID and directory in memory, and the tab opens immediately. It enters the session list only after the first message was sent, even if omp was started earlier. While a draft is shown on the page, the daemon starts omp in the background and shows the model, thinking level and context usage once it is ready, as in the TUI; the page does not wait for it. While the draft is shown it is not reclaimed for being idle, or this information would be lost; closing the tab stops the process at once, and after a disconnect (reload, lock screen, closing the browser) it stops after 10 idle minutes, counted from the disconnect. omp writes the session file only after the first message. When starting fails, the message returns to the composer and the draft is kept. A session that is stopped without ever having sent a message goes back to being a draft; drafts are lost when the daemon restarts.
+- **Operations that keep the ID stay in the original tab**: `/clear`, compaction, renaming, and `navigate_tree` switching branches within the same file.
+- **Involuntary change of ID**: when the session turns out to be taken by another omp while writing, omp moves the current conversation to a new file and a new ID, and emits a `notice` with `source: "session-persistence"`. This opens a new tab too, with an explanation; the original tab is marked as in use elsewhere.
+- The responses of `fork` and `branch` do not contain the new ID. After commands that switch the session, after the `notice` above and at the end of every turn, the daemon checks `sessionId` with `get_state`. Until it is confirmed which session the process belongs to, its events are held back, so that they are not written to the wrong tab.
 
-## 标签页同步
+## Tab synchronization
 
-打开的标签页（会话、文件、终端）在配对到同一主机的所有设备上相同：任一设备上打开、关闭或拖动排序，其他设备立即跟着变。daemon 在 SQLite 里保存每台主机自己的列表；多台主机时，各主机的标签页分别同步。
+The open tabs (sessions, files, terminals) are the same on all devices paired with a host: opening, closing or dragging a tab on one device changes the others at once. The daemon stores the list of its own host in SQLite; with multiple hosts, the tabs of each host are synchronized separately.
 
-- **不同步的**：预览标签页（保留后才同步）、当前显示哪个标签页、分屏及其宽度，以及文件标签页之后切换的视图。别的设备打开的标签页在后台出现，不抢走焦点。
-- **顺序**：各分屏内的标签页按共同的顺序排列，不同主机的标签页和预览留在原位。
-- **断线时的开关不丢**：设备记住上次得知的列表，重连后与 daemon 的列表和本地标签页比较，两边各自的打开和关闭都生效。断线时的拖动排序不保留。设备第一次同步时，它已有的标签页并入共同的列表。
-- **不丢失输入**：标签页在别处关闭，而本设备有未保存的文字或未发送的图片等时，在本设备上变为预览；继续编辑或发送，或在同一分屏打开下一个预览时，它重新保留，也就在所有设备上重新打开。
-- **移除主机**只关闭本设备上的标签页，其他设备不变。
-- 关闭终端的标签页会结束终端，因此它在所有设备上消失；跟随关闭的设备不再询问。
+- **Not synchronized**: preview tabs (only once they are kept), which tab is shown, panes and their widths, and the view a file tab is switched to later. Tabs opened by another device appear in the background and do not take the focus.
+- **Order**: the tabs within each pane follow the shared order; tabs of other hosts and previews stay where they are.
+- **Opening and closing while disconnected is not lost**: the device remembers the list it last knew and, after reconnecting, compares it with the daemon's list and the local tabs, so that what was opened and closed on either side takes effect. Reordering by dragging while disconnected is not kept. When a device synchronizes for the first time, the tabs it already has are merged into the shared list.
+- **No input is lost**: when a tab is closed elsewhere while this device has unsaved text, unsent images or the like in it, it becomes a preview on this device; when the user goes on editing, sends, or opens the next preview in the same pane, it is kept again, and thus opens again on all devices.
+- **Removing a host** closes only the tabs on this device; other devices are unchanged.
+- Closing the tab of a terminal ends the terminal, so it disappears on all devices; the devices that follow do not ask again.
 
-## 地址
+## Addresses
 
-- 地址跟随当前聚焦的标签页：会话是 `/h/<hostId>/session/<sessionId>`，文件是 `/h/<hostId>/file?cwd=…&path=…`，终端是 `/h/<hostId>/terminal/<terminalId>`，没有标签页时为 `/`。打开这样的地址会显示对应内容；设备尚未配对时，先配对再显示。
-- 布局不写进地址，存在浏览器本地；其中打开了哪些标签页在设备之间同步，见下。打开 `/` 时恢复上次的布局。
-- 切换到另一个标签页会新增一条历史记录，后退会回到上一个，已关闭的会重新打开；已结束的终端除外，后退时跳过。只在分屏之间移动焦点，或关闭标签页后换到相邻标签页时，只替换当前记录；相邻记录已经是目标时，移到那条记录，避免连续两条相同。
-- 在 Android 上，有弹层（抽屉、底部面板、对话框、菜单等）打开时，系统后退只关闭最上面的一层，不切换会话；用 `CloseWatcher` 实现，不增加历史记录，不支持它的浏览器没有这个行为。
+- The address follows the focused tab: a session is `/h/<hostId>/session/<sessionId>`, a file is `/h/<hostId>/file?cwd=…&path=…`, a terminal is `/h/<hostId>/terminal/<terminalId>`, and without a tab it is `/`. Opening such an address shows its content; if the device is not paired yet, it pairs first and then shows it.
+- The layout is not part of the address; it is stored locally in the browser. Which tabs are open in it is synchronized between devices, see above. Opening `/` restores the last layout.
+- Switching to another tab adds a history entry. Going back returns to the previous one, and reopens it if it was closed; except for terminals that have ended, which are skipped. Merely moving the focus between panes, or moving to a neighboring tab after closing one, only replaces the current entry; when a neighboring entry already is the target, it moves to that entry, to avoid two equal ones in a row.
+- On Android, while an overlay (drawer, bottom sheet, dialog, menu and so on) is open, the system's Back closes only the topmost one and does not switch sessions. This is implemented with `CloseWatcher` and adds no history entries; browsers without it do not have this behavior.
 
-## 会话列表
+## Session list
 
-由 Go daemon 直接读取 omp 的会话文件，不启动 omp 进程。omp 的 `/resume` 也是扫描这些文件，但只有终端界面，RPC 没有对应命令。
+The Go daemon reads omp's session files directly, without starting an omp process. omp's `/resume` scans these files too, but it has only a terminal interface, and the RPC has no corresponding command.
 
-- 扫描 omp 会话目录下的 `<项目>/*.jsonl`，默认是 `~/.omp/agent/sessions`，也要支持 `PI_CODING_AGENT_DIR`、profile 和 Linux 的 XDG 目录。
-- 每个文件通常只读开头 4 KiB 和末尾 32 KiB，取标题、目录、首条消息、修改时间、最后一条消息的时间和状态。末尾没有消息时继续往前读。
-- 未读、显示的时间和排序都按最后一条消息的时间，不看文件修改时间（还没有消息时除外）：omp 打开、关闭会话或刷新缓存时也会写文件。
-- 未读的会话正在屏幕上时仍是未读，切换到其他标签页（或关闭它）时才标记为已读；菜单里只能手动标为未读。在屏幕上手动标为未读的，离开后仍是未读，除非之后又有新消息。页面在后台时的切换不算读过。会话与它的终端 TUI 标签页之间切换，会话仍在屏幕上。
-- 同一对话的多个文件按 omp `/resume` 的规则折叠：依据文件头的 `continuationOf` 和自动产生的 `forkTrigger`（`rewind`、`edit`、`retry`）。用户主动 fork 的会话单独显示。折叠只影响列表，不影响已打开的标签页。
-- 置顶状态读取 omp 的 `session-pins.json`。
-- 结果只缓存在内存里，按文件修改时间和大小判断是否重读。
-- 只读，不修改会话文件。改名等操作交给 omp。
-- JSONL 是 omp 的内部格式，当前会话头为 `version: 3`。遇到不认识的版本要明确提示，升级 omp 时用样本文件回归。
+- It scans `<project>/*.jsonl` in omp's session directory, by default `~/.omp/agent/sessions`; `PI_CODING_AGENT_DIR`, profiles and the XDG directories of Linux have to be supported too.
+- Of each file it usually reads only the first 4 KiB and the last 32 KiB, for the title, the directory, the first message, the modification time, and the time and state of the last message. When there is no message at the end, it reads further back.
+- Unread state, the displayed time and the order all go by the time of the last message, not by the file's modification time (unless there is no message yet): omp also writes to the file when it opens or closes a session or refreshes caches.
+- An unread session stays unread while it is on screen; it is marked as read only when the user switches to another tab (or closes it). The menu only offers marking as unread. A session marked as unread by hand while on screen stays unread after leaving it, unless new messages arrived since. Switching while the page is in the background does not count as reading. When switching between a session and the tab of its terminal UI, the session remains on screen.
+- Several files of the same conversation are folded by the rules of omp's `/resume`: by `continuationOf` in the file header and the automatically produced `forkTrigger` values (`rewind`, `edit`, `retry`). Sessions the user forked deliberately are shown separately. Folding affects only the list, not tabs that are already open.
+- The pinned state is read from omp's `session-pins.json`.
+- Results are cached only in memory; the file's modification time and size decide whether it is read again.
+- Read-only: session files are not modified. Operations such as renaming are left to omp.
+- JSONL is an internal format of omp; the current session header has `version: 3`. An unknown version must be reported clearly, and omp upgrades are regression-tested with sample files.
 
-Go 实现实测：本机 542 个会话首次列出 51 ms，之后只重读有变化的文件，约 3 ms。
+Measured with the Go implementation: listing the 542 sessions of the local machine takes 51 ms the first time; after that only changed files are read again, about 3 ms.
 
-不采用：
+Rejected:
 
-- `omp read session://`：只列当前项目，最多 30 条，输出为 Markdown 表格。
-- 用 Bun 调用 omp 的 `SessionManager`：只安装 omp 二进制的机器没有所需的 npm 包。
-- `omp acp`：需要为列表多运行一个进程。
+- `omp read session://`: lists only the current project, at most 30 entries, as a Markdown table.
+- Calling omp's `SessionManager` with Bun: machines with only the omp binary installed do not have the required npm packages.
+- `omp acp`: needs one more process just for the list.
 
-## 历史消息
+## Message history
 
-以 omp 的 entry 为统一格式。磁盘读取和 RPC 读取共用一套 Go 转换代码，生成界面用的消息。
+omp's entries are the common format. Reading from disk and reading through RPC share the same Go conversion code, which produces the messages the UI uses.
 
-- **没有进程时**：daemon 直接读 JSONL，不启动 omp。
-- **有进程时**：用 `get_entries(since)` 增量拉取，并以返回的 `leafId` 为当前位置。返回 `unknown_since` 时全量重取。新会话在首条回复前可能还没有文件，此时也从 RPC 读取。
-- **不用 `get_messages`**：它只返回压缩后的上下文。实测一个压缩过的会话有 317 条消息，它只返回 269 条，其中 1 条是压缩摘要。`get_messages_page` 在 agent 运行时还会返回 `session_busy`。
-- Go 端按 `parentId` 从当前位置回溯出所在分支。没有进程时，以文件最后一条 entry 为当前位置。
-- 分支从哪条消息分开，就在那条消息底部显示 `1/3 < >`，切到所选分支中最新的 entry。没有进程时只切换显示，不启动 omp，启动进程后再用 `navigate_tree` 跟过去；有进程时立即调用，忙碌时禁用。omp 只在写入新 entry 后才把新位置存进文件，所以 daemon 重启后可能回到原分支。
-- 用户消息上的“Restart from here”与 omp 的 Esc Esc 一致：用 `navigate_tree` 在同一会话内回到该消息之前，消息的文字和图片替换输入框内容，之后的内容留作分支，不开新标签页。不用 RPC 的 `branch`，它会新建会话。
-- 压缩显示为分隔标记，之前的消息仍可查看；`/clear` 之前的内容默认收起。
-- 图片以 `blob:sha256:` 引用保存，daemon 按需读取 omp 的 blob 目录。
-- 向前端分页发送。末尾不完整的行先忽略，等下次读取；格式版本的处理同“会话列表”。
+- **Without a process**: the daemon reads the JSONL directly and does not start omp.
+- **With a process**: `get_entries(since)` fetches incrementally, and the returned `leafId` is the current position. On `unknown_since` everything is fetched again. A new session may not have a file before the first reply; it is read through RPC then too.
+- **`get_messages` is not used**: it returns only the compacted context. Measured: of the 317 messages of a compacted session it returned only 269, one of which was the compaction summary. `get_messages_page` also returns `session_busy` while the agent runs.
+- The Go side walks back from the current position along `parentId` to get the current branch. Without a process, the last entry of the file is the current position.
+- At the message where branches diverge, `1/3 < >` is shown at its bottom; it switches to the latest entry of the chosen branch. Without a process this only switches the display and does not start omp; `navigate_tree` follows once a process is started. With a process it is called immediately, and it is disabled while busy. omp stores the new position in the file only after writing a new entry, so after a daemon restart the session may be back on the original branch.
+- "Restart from here" on a user message matches omp's Esc Esc: `navigate_tree` goes back to before that message within the same session, the text and images of the message replace the content of the composer, and what came after remains as a branch; no new tab opens. `branch` of the RPC is not used, because it creates a new session.
+- A compaction is shown as a separator, and earlier messages can still be viewed; the content before a `/clear` is collapsed by default.
+- Images are stored as `blob:sha256:` references; the daemon reads omp's blob directory on demand.
+- History is sent to the frontend in pages. An incomplete line at the end is ignored until the next read; format versions are handled as in "Session list".
 
-代价是 omp 修改文件格式时需要跟着适配。
+The price is having to adapt when omp changes its file format.
 
-## 会话标题
+## Session titles
 
-标题由 omp 生成，pastai 不自己拼标题，也不另存。
+Titles are generated by omp; pastai does not compose titles of its own, nor store them.
 
-RPC 模式会关闭 omp 的自动触发（`PI_NO_TITLE=1`），但生成器仍可主动调用：通过 `prompt` 发送不带参数的 `/rename`。omp 会用自己的标题模型和标题设置生成。
+RPC mode turns off omp's automatic trigger (`PI_NO_TITLE=1`), but the generator can still be called explicitly: by sending `/rename` without arguments through `prompt`. omp generates the title with its own title model and title settings.
 
-1. 新会话首次出现回复内容后，daemon 检查会话是否有标题，没有就发送 `/rename`。
-2. 应答会立即返回，生成在后台进行。完成后 omp 发出 `session_info_update`，daemon 据此更新列表。
-3. 如果没有生成标题，每轮结束时再试一次。用户中断会取消生成；内容太少（例如只打招呼）时 omp 会拒绝生成。
-4. 有标题之前，界面显示首条消息的开头作为占位，不写入 omp。
+1. When reply content first appears in a new session, the daemon checks whether the session has a title, and sends `/rename` if not.
+2. The response comes back at once and generation goes on in the background. When it is done, omp emits `session_info_update`, by which the daemon updates the list.
+3. If no title was generated, it tries again at the end of every turn. An interruption by the user cancels the generation; when there is too little content (only a greeting, for example), omp refuses to generate one.
+4. Until there is a title, the UI shows the beginning of the first message as a placeholder, which is not written to omp.
 
-- 已用假模型在 `rpc-ui` 下验证：空闲时和 agent 运行时都能生成，不影响当前轮次，也不会成为对话消息。
-- `/rename` 会产生 `command_output` 帧。daemon 自动触发的这类输出不显示在对话里。
-- 这样生成的标题会被 omp 标为用户命名，之后不会随对话自动更新。界面提供“重新生成标题”和手动改名。
+- Verified with the fake model under `rpc-ui`: titles are generated both while idle and while the agent runs, without affecting the current turn or becoming a message of the conversation.
+- `/rename` produces `command_output` frames. Such output is not shown in the conversation when the daemon triggered it automatically.
+- omp marks titles generated this way as named by the user, so they do not update with the conversation later. The UI offers "Regenerate title" and renaming by hand.

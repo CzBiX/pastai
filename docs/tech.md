@@ -1,36 +1,36 @@
-# 技术选型
+# Technology choices
 
-| 部分 | 选择 | 说明 |
+| Part | Choice | Notes |
 |---|---|---|
-| 框架 | Solid 2.0.6、`@solidjs/vite-plugin` 3、Vite 8 | |
-| 组件 / 样式 | Kobalte 2.1.2、Tailwind 4.3 | |
-| 虚拟列表 | `@tanstack/virtual-core` + 自写 Solid 2 适配层 | 见下 |
-| 编辑器 / 终端 | CodeMirror 6、xterm.js | 按需加载，不进 PWA 预缓存 |
-| 等宽字体 | 系统字体，不打包；优先用已安装的 JetBrains Mono | |
-| Markdown | `marked` + DOMPurify | `solid-markdown` 只支持 Solid 1 |
-| 图标 | Iconify 的 Tailwind 插件：`@iconify/tailwind4` + `@iconify-json/carbon` | 类名写法 `icon-[carbon--close]`，只打包用到的图标 |
-| diff | 自绘 | `@pierre/diffs` 依赖 React |
+| Framework | Solid 2.0.6, `@solidjs/vite-plugin` 3, Vite 8 | |
+| Components / styling | Kobalte 2.1.2, Tailwind 4.3 | |
+| Virtual list | `@tanstack/virtual-core` + our own Solid 2 adapter | See below |
+| Editor / terminal | CodeMirror 6, xterm.js | Loaded on demand, not in the PWA precache |
+| Monospace font | System fonts, not bundled; an installed JetBrains Mono is preferred | |
+| Markdown | `marked` + DOMPurify | `solid-markdown` supports only Solid 1 |
+| Icons | Tailwind plugin of Iconify: `@iconify/tailwind4` + `@iconify-json/carbon` | Written as the class `icon-[carbon--close]`; only icons in use are bundled |
+| diff | Drawn ourselves | `@pierre/diffs` depends on React |
 | WebSocket | `github.com/coder/websocket` | |
 | PTY | `github.com/creack/pty` | |
-| SQLite | `modernc.org/sqlite` | 免 cgo，便于交叉编译 |
+| SQLite | `modernc.org/sqlite` | No cgo, which makes cross-compiling easy |
 | PWA | `vite-plugin-pwa` 2 | |
-| Android 应用 | Capacitor 9 | 见 [android.md](android.md) |
+| Android app | Capacitor 9 | See [android.md](android.md) |
 | Web Push | `github.com/SherClockHolmes/webpush-go` | |
 
-Solid 2、Kobalte 弹窗、Tailwind 4 已一起构建，并在 Chromium 中验证可用。
+Solid 2, Kobalte dialogs and Tailwind 4 were built together and verified to work in Chromium.
 
-## 虚拟列表
+## Virtual list
 
-| 方案 | Solid 2 | 聊天流能力 |
+| Option | Solid 2 | Chat stream support |
 |---|---|---|
-| `@tanstack/solid-virtual` 3.14.4 | 构建失败，依赖已移除的 `solid-js/store` | 有 |
-| `virtua` 0.56.1 | 可用 | 有 `shift`，贴底要自己写 |
-| `virtual-core` 3.22.2 + 适配层 | 可用 | 内置 `anchorTo: "end"`、`followOnAppend` |
+| `@tanstack/solid-virtual` 3.14.4 | Fails to build, depends on the removed `solid-js/store` | Yes |
+| `virtua` 0.56.1 | Works | Has `shift`; sticking to the bottom has to be written ourselves |
+| `virtual-core` 3.22.2 + adapter | Works | Built-in `anchorTo: "end"`, `followOnAppend` |
 
-适配层约 25 行。在 Chromium 中实测：
+The adapter is about 25 lines. Measured in Chromium:
 
-- 最后一行连续增高 60 次，始终贴底。
-- 停在列表中间时，底部增长 20 次，可见行位移 0px。
-- 在顶部插入 100 条历史，可见行位移 0px。
+- The last row growing 60 times in a row: always stays at the bottom.
+- Resting in the middle of the list while the bottom grows 20 times: visible rows move 0px.
+- Inserting 100 history entries at the top: visible rows move 0px.
 
-官方的 Solid 2 支持见 [TanStack/virtual#1350](https://github.com/TanStack/virtual/pull/1350)，发布后可替换适配层。
+Official Solid 2 support is in [TanStack/virtual#1350](https://github.com/TanStack/virtual/pull/1350); it can replace the adapter once released.

@@ -1,38 +1,38 @@
-# 终端与 TUI
+# Terminals and the TUI
 
-## 终端
+## Terminals
 
-- 进程由 supervisor 持有，不另设独立进程：每个终端有自己的会话（session）和控制终端。daemon 重启或崩溃时，程序、最近的输出和标题都保留；完全停止时随之结束。
-- 运行用户的 `$SHELL`（登录 shell），环境与 omp 相同，另设 `TERM=xterm-256color` 和 `COLORTERM=truecolor`。目录取自当前标签页，没有时用主目录。
-- **输出**：daemon 为每个终端保留最近 512 KB。每个连接按自己的位置读取，不排队复制；落后太多的客户端先清屏，再从保留的开头重放。浏览器确认显示后才继续发送（最多 256 KB 未确认），所以 `yes` 刷屏时按 Ctrl+C 仍立即生效。
-- **重放**：开头被截断时，从完整的字符和控制序列之后开始，并恢复之前设置的终端模式（备用屏幕、括号粘贴、鼠标、光标等）；颜色和滚动区域不恢复。重放中的查询（如光标位置、颜色）已经回答过，不再回答；没有客户端时发出的查询，3 秒后也不再回答，否则答案会变成下一个程序的输入。daemon 停止期间程序发出的查询没有回答。
-- **接管**：daemon 保存状态时，把输出位置定在保留内容的开头，所以新 daemon 能重新得到这 512 KB。没有 daemon 时，supervisor 最多留 2 MB，之后不再读取，程序随之阻塞，新 daemon 接手后继续。
-- **大小**：多个客户端共用一个大小，由最后使用的客户端决定，其他客户端按这个大小显示。程序的查询也只由这个客户端回答。
-- **暂停**：终端的主程序没有上级 shell，被暂停（如 omp 的 Ctrl+Z）后没有人能让它继续，所以 supervisor 立即让它继续。shell 里的作业不受影响。结束终端时，已暂停的作业也先继续，才能收到挂断。
-- **关闭标签页就结束终端**：先挂断（SIGHUP），5 秒后仍未退出则强制结束。前台有 shell 以外的程序时先确认。没有标签页的终端列在侧边栏所属的工作区里，可以打开或关闭；TUI 的终端以会话命名。
-- 程序退出后，标签页显示退出码，可以重新启动或关闭；daemon 不再认识的终端也一样。已退出的终端不跨 daemon 重启保留。
-- 程序输出的链接文字与地址不同时，点击后先显示地址再确认；鼠标悬停也显示地址。
-- 复制粘贴：macOS 用 Cmd+C / Cmd+V，其他系统用 Ctrl+Shift+C / Ctrl+Shift+V，Ctrl+C 始终发给程序。终端有焦点时，带 Ctrl 的快捷键（如 Ctrl+P）归程序，不打开文件搜索。
-- 手机：键盘上方有 Esc、Tab、Ctrl（按一次对下一个键有效）、方向键、常用符号和粘贴；手指滑动即滚动。不支持用触摸选择文字。
-- xterm.js 与 CodeMirror 一样，第一次用到时才加载，不进入 PWA 的预缓存。
-- 字符宽度按 Unicode 字素簇计算（`@xterm/addon-unicode-graphemes`），与 omp 一致：`⚠️`、国旗、组合 emoji 都占两格。它的表只到 Unicode 13，较新的 emoji 由 `terminal/width.ts` 按浏览器的数据补上。
+- The processes are held by the supervisor, without a separate process for this: each terminal has its own session (in the Unix sense) and controlling terminal. When the daemon restarts or crashes, the program, its recent output and the title are all kept; on a full stop they end with it.
+- A terminal runs the user's `$SHELL` (as a login shell), in the same environment as omp, plus `TERM=xterm-256color` and `COLORTERM=truecolor`. The directory is that of the current tab, or the home directory if there is none.
+- **Output**: the daemon keeps the last 512 KB of each terminal. Each connection reads at its own position, without queueing copies; a client that fell too far behind clears its screen and replays from the start of what is kept. More is sent only after the browser confirmed displaying it (at most 256 KB unconfirmed), so Ctrl+C still takes effect immediately while `yes` floods the screen.
+- **Replay**: when the beginning was cut off, it starts after a complete character and control sequence, and restores the terminal modes set before that (alternate screen, bracketed paste, mouse, cursor and so on); colors and the scroll region are not restored. Queries in the replay (such as cursor position or colors) were answered before and are not answered again; a query made while there was no client is not answered after 3 seconds either, because the answer would become input of the next program. Queries a program makes while the daemon is stopped get no answer.
+- **Takeover**: when the daemon saves state, it sets the output position to the start of what is kept, so that a new daemon gets these 512 KB again. Without a daemon, the supervisor holds at most 2 MB and then stops reading, which blocks the program until a new daemon takes over.
+- **Size**: clients share one size, decided by the client that was used last; the others display it at that size. Only this client answers the queries of the program, too.
+- **Suspending**: the main program of a terminal has no shell above it, so once suspended (such as by omp's Ctrl+Z) nobody could make it continue; the supervisor therefore continues it immediately. Jobs inside a shell are not affected. When a terminal is ended, suspended jobs are continued first as well, so that they can receive the hangup.
+- **Closing the tab ends the terminal**: it is hung up first (SIGHUP), and killed if it has not exited after 5 seconds. If a program other than the shell is in the foreground, the user is asked first. Terminals without a tab are listed in the sidebar under their workspace, where they can be opened or closed; the terminal of a TUI is named after its session.
+- After the program exits, the tab shows the exit code and offers to restart or close; the same goes for terminals the daemon no longer knows. Terminals that have exited are not kept across daemon restarts.
+- When the text of a link in the output differs from its address, clicking it shows the address first and asks for confirmation; hovering shows the address too.
+- Copy and paste: Cmd+C / Cmd+V on macOS, Ctrl+Shift+C / Ctrl+Shift+V on other systems; Ctrl+C always goes to the program. While a terminal has the focus, shortcuts with Ctrl (such as Ctrl+P) belong to the program and do not open the file search.
+- Phone: above the keyboard are Esc, Tab, Ctrl (one press applies to the next key), arrow keys, common symbols and paste; swiping scrolls. Selecting text by touch is not supported.
+- Like CodeMirror, xterm.js is loaded only on first use and is not part of the PWA's precache.
+- Character widths go by Unicode grapheme clusters (`@xterm/addon-unicode-graphemes`), the same as omp: `⚠️`, flags and combined emoji all take two cells. Its table only reaches Unicode 13; `terminal/width.ts` adds newer emoji from the browser's data.
 
-## 在 TUI 中打开
+## Opening in the terminal UI
 
-会话菜单里的“Open in terminal UI”把会话交给 omp 自己的终端界面，在内置终端里运行。发送只在 TUI 中存在的命令被拒绝时，输入框上方也给出这个按钮。同一时间只有一个进程写会话，否则 omp 会把对话转到新 ID。
+"Open in terminal UI" in the session menu hands the session to omp's own terminal interface, running in a built-in terminal. When a command that exists only in the TUI is refused on sending, this button is also offered above the composer. Only one process writes a session at a time; otherwise omp would move the conversation to a new ID.
 
-- **打开**：会话要空闲。本轮、待回答的请求、侧问、压缩、子 agent 或后台任务未结束时返回 `session_busy`，因为停掉进程会中断它们。然后停掉 RPC 进程，等它退出并释放占用，再运行 `omp --resume <会话文件>`。两台设备同时打开时得到同一个终端。
-- **期间**：会话归这个终端，状态里的 `terminal` 给出终端 ID。会启动 omp 或改动会话的操作都返回 `session_in_use`；归档、已读和查看历史照常。网页对话只读，每 0.5 秒跟随会话文件，不逐字显示。会话是否在工作、是否等待用户，由文件末尾的消息和 TUI 的终端标题判断。
-- **结束**：TUI 退出或标签页关闭后，重新读取会话，网页立即可用。刚退出的 omp 可能还占用会话片刻，daemon 最多等 5 秒。终端标签页关闭，它在屏幕上时换成会话的标签页，但不改动用户正在用的另一个分屏；启动后 15 秒内以非零退出码结束的算启动失败，输出保留。
-- **关闭**：挂断终端时 omp 自己保存会话。agent 在工作时先确认。omp 不显示标题状态时，改看文件末尾的消息。
-- **daemon 重启**：终端的保存状态里有会话 ID，新 daemon 在接受连接前就把会话交还给它；停止期间 TUI 已退出的，会话直接可用。
-- 用户在 TUI 里切换到别的会话时，原会话在 TUI 退出前仍归这个终端，之后继续；切换到的会话按“正在其他地方使用”处理。在 TUI 里删除的会话，TUI 退出后关闭标签页；移动到其他目录的，按 ID 找到新文件。
+- **Opening**: the session has to be idle. While a turn, a request waiting for an answer, a side question, a compaction, a subagent or a background task is unfinished, `session_busy` is returned, because stopping the process would interrupt them. Then the RPC process is stopped, and once it has exited and released the session, `omp --resume <session file>` runs. Two devices opening it at the same time get the same terminal.
+- **Meanwhile**: the session belongs to this terminal, and `terminal` in its state gives the terminal ID. Every operation that would start omp or change the session returns `session_in_use`; archiving, read marks and viewing history work as usual. The conversation on the page is read-only and follows the session file every 0.5 seconds, without showing text as it is streamed. Whether the session is working or waiting for the user is judged by the messages at the end of the file and the terminal title of the TUI.
+- **Ending**: after the TUI exits or the tab is closed, the session is read again and is immediately usable on the page. An omp that just exited may hold the session for a moment longer; the daemon waits at most 5 seconds. The terminal tab closes and, if it was on screen, is replaced by the tab of the session, but without changing another pane the user is working in; exiting with a nonzero code within 15 seconds of starting counts as a failed start, and the output is kept.
+- **Closing**: when the terminal is hung up, omp saves the session itself. If the agent is working, the user is asked first. When omp does not show its state in the title, the messages at the end of the file are used instead.
+- **Daemon restart**: the saved state of the terminal contains the session ID, and a new daemon gives the session back to it before accepting connections; if the TUI exited while the daemon was stopped, the session is usable right away.
+- When the user switches to another session inside the TUI, the original session still belongs to this terminal until the TUI exits, and goes on afterwards; the session switched to is treated as in use elsewhere. For a session deleted in the TUI, the tab closes after the TUI exits; for one moved to another directory, the new file is found by ID.
 
-几种特殊情况：
+Some special cases:
 
-- **所选分支**：omp 从文件最后一条 entry 继续。网页上选了另一分支时，先用 RPC 进程切过去，再由 omp 扩展写一条不进上下文的 `custom` entry 记下位置。模型不可用或扩展未加载时无法这样做，拒绝打开。
-- **模型不可用**：TUI 自行换成默认模型；`retry.modelFallback` 关闭时 omp 直接退出，显示它的错误。
-- **草稿**：用 `--session-id` 启动，带上在网页上选的模型和思考级别。没有发消息就退出时，仍是草稿，选择不变。
-- **对话已在另一文件继续**（`continuationOf`）：`--resume` 会改为打开那个会话，所以拒绝，并提示打开那一个。
+- **Selected branch**: omp continues from the last entry of the file. When another branch was selected on the page, the RPC process switches to it first, and then the omp extension writes a `custom` entry, which does not enter the context, to record the position. This is not possible when the model is unavailable or the extension is not loaded, and opening is refused.
+- **Model unavailable**: the TUI switches to the default model by itself; with `retry.modelFallback` turned off omp exits right away, and its error is shown.
+- **Draft**: started with `--session-id`, with the model and thinking level chosen on the page. If it exits without a message having been sent, it is still a draft and the choices are unchanged.
+- **The conversation went on in another file** (`continuationOf`): `--resume` would open that session instead, so this is refused, with a hint to open that one.
 
-升级 omp 后要重跑 `go test ./internal/server -run TerminalUI`。
+After upgrading omp, rerun `go test ./internal/server -run TerminalUI`.

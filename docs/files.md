@@ -1,44 +1,44 @@
-# 文件与 git
+# Files and git
 
-已配对设备等同于 shell，所以路径不设沙箱，但认证之前什么都不能调用。
+A paired device is equivalent to a shell, so paths are not sandboxed, but nothing can be called before authentication.
 
-## 文件
+## Files
 
-- `files.list` 每次列一层，目录在前，标出符号链接和被 git 忽略的条目，不显示 `.git`。只加载看得见的目录。
-- `files.search` 按路径模糊查找，对应面板里的“Go to file”和 Ctrl/Cmd+P。仓库内用 `git ls-files`（含未跟踪、不含已忽略），列表缓存 5 秒；仓库外逐层遍历，最多 2 万个条目或 2 秒，跳过 `node_modules`，不跟随链接。
-- `files.mention` 供输入框的 `@` 使用，规则同 TUI：空查询列出有改动的文件和目录本身；以 `/` 结尾或指向目录之外（`../`、`~/`、`/`）时列出该目录；其余在路径开头的目录下模糊查找，结果含目录，得分相同时有改动的在前。没有匹配时按前缀列出该层目录，因此被忽略的文件也能引用。
-- `files.read` 返回文字和 revision（内容哈希）。客户端已有的 revision 未变时不再传文字。图片用 `files.image` 走二进制帧。
-- 512 KB 以内可编辑，更大的只能查看，超过 2 MB 不显示；不是合法 UTF-8 或没有写权限的也只能查看。
-- `files.write` 带上所依据的 revision，文件已变化或已删除时返回 `file_changed`，由用户选 Reload 或 Overwrite。写入先写临时文件，改名前再核对一次 revision；写到符号链接的目标，保留权限、ACL、扩展属性、CRLF 和末尾有无换行。改名会改变属主、断开硬链接、目录不可写、ACL 不许替换或属性无法复制（如不支持克隆的 macOS 卷）时，直接写入原文件，不再是原子的，但磁盘写满时仍保留原内容。混用换行符的文件原样保存。
+- `files.list` lists one level at a time, directories first, marks symbolic links and entries ignored by git, and does not show `.git`. Only visible directories are loaded.
+- `files.search` finds files by fuzzy matching of the path, for "Go to file" in the panel and Ctrl/Cmd+P. Inside a repository it uses `git ls-files` (including untracked, excluding ignored files), with the list cached for 5 seconds; outside of one it walks level by level, up to 20,000 entries or 2 seconds, skips `node_modules` and does not follow links.
+- `files.mention` serves the `@` of the composer, with the rules of the TUI: an empty query lists changed files and the directory itself; one that ends with `/` or points outside of the directory (`../`, `~/`, `/`) lists that directory; anything else is a fuzzy search below the directory at the start of the path, whose results include directories, with changed ones first when scores are equal. Without a match it lists the entries of that directory level by prefix, so ignored files can be referenced too.
+- `files.read` returns the text and a revision (hash of the content). When the client already has the current revision, the text is not sent again. Images go through `files.image` as binary frames.
+- Up to 512 KB can be edited, larger files can only be viewed, and beyond 2 MB they are not shown; files that are not valid UTF-8 or not writable can only be viewed too.
+- `files.write` carries the revision it is based on, and returns `file_changed` when the file was changed or deleted; the user then chooses Reload or Overwrite. Writing goes to a temporary file first, and the revision is checked once more before the rename; it writes to the target of a symbolic link, and keeps permissions, ACLs, extended attributes, CRLF and whether there is a newline at the end. When renaming would change the owner or break hard links, the directory is not writable, an ACL forbids replacing, or attributes cannot be copied (such as on macOS volumes without cloning), the original file is written directly, which is no longer atomic but still keeps the original content when the disk is full. Files with mixed line endings are saved as they are.
 
-## 文件标签页
+## File tabs
 
-- 从文件树、搜索、改动列表或工具卡片打开，先是预览，开始编辑后保留。同一文件只有一个标签页。每个标签页可在 File、Diff 和（Markdown 的）Preview 之间切换；从改动列表打开时先显示 Diff。
-- 未保存的文字存在浏览器本地，刷新或关闭页面后仍在，标签页上有标记；存不下时关闭页面前会询问。多个窗口打开同一文件时各存一份，互不影响；窗口关闭后留下的由下次打开的接管。关闭标签页时询问保存还是放弃。
-- 磁盘上的文件变化时，没有未保存的编辑就直接更新，可见的行不移动；有则提示冲突。
-- 手机上打开后先是只读，点 Edit 才能输入，否则选择文字会弹出键盘。
+- Opened from the file tree, the search, the list of changes or a tool card, a file is a preview at first and is kept once editing starts. A file has only one tab. Each tab can switch between File, Diff and (for Markdown) Preview; opened from the list of changes, it shows Diff first.
+- Unsaved text is stored locally in the browser, survives reloading or closing the page, and is marked on the tab; when it does not fit there, the user is asked before the page closes. When several windows have the same file open, each stores its own copy without affecting the others; what a closed window leaves behind is taken over by the next one that opens the file. Closing the tab asks whether to save or discard.
+- When the file changes on disk and there are no unsaved edits, it is updated directly without moving the visible lines; otherwise a conflict is reported.
+- On phones a file opens read-only, and typing is possible only after tapping Edit; otherwise selecting text would bring up the keyboard.
 
-## 改动
+## Changes
 
-- `git.status` 显示整个仓库的改动，即使目录只是其中一部分。对比基准可选：未提交的改动（相对 HEAD，默认），或离开默认分支以来的全部改动（相对 merge base）。默认分支取 `origin/HEAD`，没有时依次试 `init.defaultBranch`、`main`、`master`；找不到或没有共同祖先时不提供第二种。
-- 未跟踪的文件也算，行数由 daemon 自己数。最多列 2000 个文件。
-- 未提交的改动分成“Staged changes”和“Changes”两组，部分暂存的文件两组都有；没有暂存时只有后一组。与默认分支比较时不分组，也没有下面的操作。
-- `git.refs` 列出可引用的分支、标签（各最多 500 个，新的在前）、最近 80 个提交，以及改动和暂存的文件数。
-- `git.diff` 每次取一个文件的补丁，最多 2 MB。仓库按文件所在位置确定，所以子模块和目录里的其他仓库也能看 diff。从改动列表打开部分暂存的文件时，只显示所点那一组的改动；其余情况显示相对基准的全部改动。
-- git 用登录 shell 的环境运行，超时 20 秒（修改仓库的操作 2 分钟），不用外部 diff、textconv 和分页器，只读时不加锁；影响格式的用户配置都被覆盖。
-- `git.stage`、`git.unstage`、`git.discard` 按文件操作，也可整组操作，不支持按块。执行前重新读取状态，已经没有相应改动的路径跳过。
-  - 冲突的文件单独暂存即视为已解决；全部暂存时跳过冲突的文件和未跟踪的其他仓库。
-  - 丢弃把文件恢复成暂存区里的内容，已暂存的部分保留；未跟踪的文件直接删除，不进回收站，所以总是先确认。冲突的文件、子模块和其他仓库不能丢弃。
-  - `omp commit` 运行期间网页上的这些操作不可用，因为它自己会改暂存区。
-- Changes 视图底部的 Commit 按钮在内置终端里运行 `omp commit`，因为它拆成多个提交前会询问。它在仓库根目录运行，由 omp 决定提交什么：已有暂存的改动时只提交这些（按钮显示“Commit staged”），否则提交全部改动，包括 agent 还没改完的。没有未提交的改动时按钮不可用（与默认分支比较时无法判断，始终可用）。
-- 同一仓库同时只运行一个，运行期间按钮变成“Committing…”，点击显示它的终端；关闭终端前先确认。结束后终端留着看结果，再次提交时关闭上一次的。
+- `git.status` shows the changes of the whole repository, even if the directory is only a part of it. The base of the comparison can be chosen: uncommitted changes (against HEAD, the default), or all changes since leaving the default branch (against the merge base). The default branch is `origin/HEAD`, otherwise `init.defaultBranch`, `main` and `master` are tried in this order; when none is found or there is no common ancestor, the second option is not offered.
+- Untracked files count too; the daemon counts their lines itself. At most 2000 files are listed.
+- Uncommitted changes are split into the groups "Staged changes" and "Changes"; partially staged files are in both, and when nothing is staged there is only the latter. The comparison with the default branch has no groups, nor the operations below.
+- `git.refs` lists the branches and tags that can be referenced (at most 500 each, newest first), the last 80 commits, and the number of changed and of staged files.
+- `git.diff` gets the patch of one file at a time, up to 2 MB. The repository is determined by the location of the file, so diffs also work in submodules and other repositories inside the directory. A partially staged file opened from the list of changes shows only the changes of the group that was clicked; in all other cases all changes against the base are shown.
+- git runs in the environment of the login shell with a timeout of 20 seconds (2 minutes for operations that change the repository), without external diff, textconv or pager, and without taking locks when only reading; user configuration that affects the format is overridden.
+- `git.stage`, `git.unstage` and `git.discard` work on files, or on a whole group, but not on hunks. The status is read again before they run, and paths that no longer have such a change are skipped.
+  - Staging a conflicted file individually marks it as resolved; staging all skips conflicted files and untracked other repositories.
+  - Discarding restores a file to its content in the index, so the staged part is kept; untracked files are deleted outright, not moved to the trash, so it always asks first. Conflicted files, submodules and other repositories cannot be discarded.
+  - While `omp commit` runs, these operations are unavailable on the page, because it changes the index itself.
+- The Commit button at the bottom of the Changes view runs `omp commit` in a built-in terminal, because it asks before splitting into several commits. It runs in the root of the repository, and omp decides what to commit: when there are staged changes, only those (the button says "Commit staged"), otherwise all changes, including those the agent is not finished with. Without uncommitted changes the button is unavailable (in the comparison with the default branch this cannot be determined, so it is always available).
+- Only one runs per repository at a time; meanwhile the button becomes "Committing…" and clicking it shows its terminal, and closing the terminal asks first. The terminal stays afterwards so that the result can be read; the next commit closes the previous one.
 
-## 刷新
+## Refreshing
 
-目录、状态、diff 和打开的文件在这些时候重新读取：同一目录或上下级目录里的会话有工具结束或一轮结束、页面回到前台、保存之后、点刷新按钮，以及页面可见时每 10 秒一次。除保存和手动刷新外，两次之间至少隔 3 秒；页面隐藏时不读取。
+Directories, status, diffs and open files are read again when: a tool or a turn ends in a session in the same directory or one above or below it, the page returns to the foreground, after saving, on clicking the refresh button, and every 10 seconds while the page is visible. Except for saving and refreshing by hand, there are at least 3 seconds between two reads; nothing is read while the page is hidden.
 
-## 发送代码
+## Sending code
 
-- 在文件或 diff 里选中若干行，出现“Send to agent”按钮，快捷键是 Ctrl/Cmd+Shift+L。可以选文字，也可以点行号：PC 上拖动或按住 Shift，手机上先后点首行和末行。
-- 加进草稿末尾的是相对会话目录的路径和行号，如 `src/a.ts:10-20`，以及代码块；围栏比代码里的任何围栏都长。diff 里同时选中删除和其他行时，代码带 `+`、`-` 号，行号是新文件的；只选中删除的行时用旧行号并注明。不自动发送。超过 5 万个字符时只加路径和行号。
-- 默认发给最近聚焦过、目录相同或包含该文件的会话，菜单里可换其他会话或新建；没有合适的会话就新建一个。之后切到该会话并聚焦输入框；PC 上有分屏时，会话显示在另一个分屏，文件保持可见。
+- Selecting lines in a file or diff brings up the "Send to agent" button; the shortcut is Ctrl/Cmd+Shift+L. One can select text or click line numbers: on PC by dragging or holding Shift, on phones by tapping the first and then the last line.
+- What is added to the end of the draft is the path relative to the session's directory with the line numbers, such as `src/a.ts:10-20`, and a code block, whose fence is longer than any fence in the code. When both deleted and other lines are selected in a diff, the code has `+` and `-` signs and the line numbers are those of the new file; when only deleted lines are selected, the old line numbers are used, with a note. It is not sent automatically. Beyond 50,000 characters only the path and line numbers are added.
+- By default it goes to the most recently focused session that has the same directory or contains the file; the menu offers other sessions or a new one. When there is no suitable session, a new one is created. It then switches to that session and focuses the composer; with split panes on PC, the session is shown in another pane so that the file stays visible.

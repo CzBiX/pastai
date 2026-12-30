@@ -1,109 +1,109 @@
-# pastai 实现方案
+# pastai implementation plan
 
-omp 的集成开发工具：Go daemon 管理 omp 会话、终端、文件和 git，浏览器前端同时支持 PC 和手机。
+An integrated development tool for omp: a Go daemon manages omp sessions, terminals, files and git; the browser frontend supports both PC and phone.
 
-调研日期 2026-12-28，基于 omp 19.8.15、paseo `9cb4888`、tern `cdbd31c`。
+Researched on 2026-12-28, based on omp 19.8.15, paseo `9cb4888` and tern `cdbd31c`.
 
-## 文档
+## Documents
 
-本文是总览：范围、原则、架构、分期。各部分的设计在：
+This document is the overview: scope, principles, architecture, phases. The design of each part is in:
 
-| 文件 | 内容 |
+| File | Contents |
 |---|---|
-| [network.md](network.md) | 配对、监听、认证、多主机、主机中转、Web Push |
-| [omp.md](omp.md) | rpc-ui、Go SDK、进程生命周期、supervisor、rpc-ui 做不到的 |
-| [sessions.md](sessions.md) | 会话标识与标签页、地址、会话列表、历史消息、标题 |
-| [terminal.md](terminal.md) | 终端、在 TUI 中打开 |
-| [conversation.md](conversation.md) | 侧问、子 agent 与后台任务、bash 命令、直接执行命令（`!`）、输入预测、用量统计、`ask` 表单 |
-| [files.md](files.md) | 文件、改动、刷新、发送代码 |
-| [android.md](android.md) | Android 应用：结构、与浏览器的差别、构建 |
-| [ui.md](ui.md) | PC 和手机布局、模型选择、界面语言 |
-| [tech.md](tech.md) | 依赖选择、虚拟列表 |
+| [network.md](network.md) | Pairing, listening, authentication, multiple hosts, host relay, Web Push |
+| [omp.md](omp.md) | rpc-ui, Go SDK, process lifecycle, supervisor, what rpc-ui cannot do |
+| [sessions.md](sessions.md) | Session identity and tabs, addresses, session list, message history, titles |
+| [terminal.md](terminal.md) | Terminals, opening in the terminal UI |
+| [conversation.md](conversation.md) | Side questions, subagents and background tasks, bash commands, running commands directly (`!`), input prediction, usage statistics, `ask` forms |
+| [files.md](files.md) | Files, changes, refreshing, sending code |
+| [android.md](android.md) | Android app: structure, differences from the browser, build |
+| [ui.md](ui.md) | PC and phone layout, model selection, interface language |
+| [tech.md](tech.md) | Choice of dependencies, virtual list |
 
-## 范围
+## Scope
 
-- 平台：daemon 支持 Linux 和 macOS，Windows 以后再说。
-- 目前只考虑 omp，不做多 agent 抽象。
-- 手机端以 PWA 为主。Android 另有一个 Capacitor 应用，用于连接没有 HTTPS 的主机，见 [android.md](android.md)。不做 iOS 应用。
-- daemon 在一个或多个 `host:port` 上提供相同的 HTTP 和 WebSocket，见[监听](network.md#监听)。所有设备都要配对，本机也不例外。
-- 前提：浏览器远程访问 daemon 时已经是 HTTPS（Android 应用除外）。证书和反向代理由用户自备，daemon 不处理 TLS。本机可直接用 `http://localhost:<port>`。
-- 支持多主机和 Web Push，分阶段实现。
+- Platforms: the daemon supports Linux and macOS; Windows is left for later.
+- Only omp is considered for now; no multi-agent abstraction.
+- On phones the PWA is the main client. Android also has a Capacitor app, for connecting to hosts without HTTPS, see [android.md](android.md). There will be no iOS app.
+- The daemon serves the same HTTP and WebSocket on one or more `host:port`, see [Listening](network.md#listening). Every device has to pair, the local machine included.
+- Prerequisite: browsers that access the daemon remotely already do so over HTTPS (except for the Android app). Certificates and the reverse proxy are provided by the user; the daemon does not handle TLS. The local machine can use `http://localhost:<port>` directly.
+- Multiple hosts and Web Push are supported, implemented in phases.
 
-不做：
+Not in scope:
 
-- 公共中继服务、NAT 穿透、隧道、内置 TLS。用户自己的主机之间可以转发，见[主机中转](network.md#主机中转)。
-- 保存会话历史。
-- 接管其他 omp 进程正在运行的会话。
+- A public relay service, NAT traversal, tunnels, built-in TLS. The user's own hosts can forward to each other, see [Host relay](network.md#host-relay).
+- Storing session history.
+- Taking over sessions that another omp process is running.
 
-## 参考原则
+## Guiding principles
 
-- **UI 设计和架构参考 paseo**：布局、组件规范、交互、术语，以及 daemon 与前端的分层、同步和协议兼容做法。
-- **功能尽可能贴合 omp**：命令、审批、`ask`、计划、goal、排队、子 agent、模型选择等，沿用 omp 的语义、名称和默认值。omp 已有的能力直接调用，不另做一套。
-- 两者冲突时，功能行为以 omp 为准。paseo 中与“范围”不符的部分不照搬，例如多 agent 抽象、公共中继、自存会话历史。
+- **UI design and architecture follow paseo**: layout, component conventions, interaction, terminology, and how it layers daemon and frontend, synchronizes and keeps the protocol compatible.
+- **Features stay as close to omp as possible**: commands, approvals, `ask`, plans, goal, queueing, subagents, model selection and so on keep omp's semantics, names and defaults. What omp can already do is called directly, not built a second time.
+- Where the two conflict, omp decides feature behavior. Parts of paseo that do not fit the scope are not copied, such as the multi-agent abstraction, the public relay and storing its own session history.
 
-## 架构
+## Architecture
 
 ```mermaid
 flowchart LR
   UI[Solid 2 PWA] <-->|HTTPS + WebSocket| D[Go daemon]
   D <-->|rpc-ui JSONL| V[supervisor]
-  V <--> O[omp 每会话一个进程]
-  V <--> P[PTY 终端]
-  D --> G[git / 文件]
-  D --> S[(SQLite 设备与配置)]
-  O --> J[(omp 会话 JSONL)]
-  D -->|只读：列表与历史| J
+  V <--> O[omp, one process per session]
+  V <--> P[PTY terminals]
+  D --> G[git / files]
+  D --> S[(SQLite: devices and configuration)]
+  O --> J[(omp session JSONL)]
+  D -->|read-only: list and history| J
 ```
 
-- **会话历史**：pastai 不保存，也不建持久索引。会话列表和历史消息都由 Go daemon 只读 omp 的会话文件，见[会话列表](sessions.md#会话列表)和[历史消息](sessions.md#历史消息)。
-- **SQLite**：只存已配对设备、推送订阅、项目和工作区，以及会话的已读和归档状态（以 `sessionId` 为键）。
-- **工作区**：一个目录对应一个工作区。会话按文件头里的 `cwd` 归入，所以在 TUI 里创建的会话也能显示。
-- **同步**：见“同步与断线恢复”。
-- **协议**：Go 类型生成 TypeScript 类型。控制消息用 JSON，终端数据用二进制帧。
-- **发布**：单个二进制，内嵌前端静态文件。开机自启用 launchd / systemd 用户服务。
+- **Session history**: pastai neither stores it nor builds a persistent index. The Go daemon provides both the session list and the message history by reading omp's session files, read-only; see [Session list](sessions.md#session-list) and [Message history](sessions.md#message-history).
+- **SQLite**: holds only paired devices, push subscriptions, projects and workspaces, and the read and archived state of sessions (keyed by `sessionId`).
+- **Workspace**: one directory is one workspace. Sessions are assigned by the `cwd` in the file header, so sessions created in the TUI show up too.
+- **Synchronization**: see "Synchronization and recovery after a disconnect".
+- **Protocol**: TypeScript types are generated from the Go types. Control messages are JSON, terminal data uses binary frames.
+- **Distribution**: a single binary with the static files of the frontend embedded. Starting at boot uses a launchd / systemd user service.
 
-### 同步与断线恢复
+### Synchronization and recovery after a disconnect
 
-- daemon 为每个运行中的会话维护一份实时快照：正在输出的消息、等待回答的审批和 `ask`、排队消息、todo、运行状态。这些内容断线后不能只靠事件缓冲找回。
-- 事件编号为 `{epoch, seq}`，只在内存里保留最近一段。客户端带游标重连，能补齐就补发；补不上或 daemon 重启过，就先发历史和快照，再接后续事件。快照带 `seq`，与后续事件之间不留空档。
-- 多台设备同时回答同一请求时，第一个生效，其余设备收到“已处理”。omp 撤回请求时，所有设备同步关闭。
+- The daemon keeps a live snapshot of every running session: the message being streamed, approvals and `ask` waiting for an answer, queued messages, todo, run state. After a disconnect, the event buffer alone cannot bring these back.
+- Events are numbered `{epoch, seq}`, and only the most recent ones are kept, in memory. A client reconnects with its cursor and gets the missed events if they are still available; if not, or if the daemon was restarted, it gets history and a snapshot first and then the events that follow. The snapshot carries `seq`, so there is no gap between it and the following events.
+- When several devices answer the same request at once, the first one counts and the others are told that it was already handled. When omp withdraws a request, it closes on all devices.
 
-## 分期
+## Phases
 
-进度（2026-12-29）：第 1 期和第 2 期（worktree 除外）已完成，并在桌面 Chromium 中按 PC 和手机尺寸验证。第 3 期的主机列表、直连和跨主机的会话汇总已完成。尚未在真实的 iOS / Android 设备上测试。分屏目前只支持左右并排。
+Progress (2026-12-29): phase 1 and phase 2 (except worktrees) are complete, and were verified in desktop Chromium at PC and phone sizes. Of phase 3, the host list, direct connections and the combined session overview across hosts are complete. Not yet tested on real iOS / Android devices. Split panes currently only go side by side.
 
-开发前端用 `just dev`：启动一个使用脚本化假模型的 daemon 和 Vite，不需要模型服务，也不接触本机的 omp 会话。每次启动生成一个随机配对 token，由 Vite 写进页面，打开就自动配对；`just run` 连的是真实数据，不这样做。
+Develop the frontend with `just dev`: it starts a daemon with a scripted fake model, and Vite. It needs no model service and does not touch the omp sessions of the machine. Every start generates a random pairing token, which Vite writes into the page, so that opening it pairs automatically; `just run` works with real data and does not do this.
 
-1. **主链路**：daemon、端口监听、配对与设备管理、会话列表和历史、会话创建和恢复、会话标题、流式对话、审批、`ask` 和计划确认、todo、排队消息、模型与思考强度、上下文用量、`/` 命令、断线恢复、PC 和手机布局、可安装的 PWA。
-2. **开发工具**：终端、“在 TUI 中打开”、文件、git diff、选中代码发给 agent；worktree 推迟。终端由 supervisor 持有，daemon 重启后不丢。
-3. **通知与多主机**：先做 Web Push，再做主机列表、直连、主机中转、跨主机的会话汇总和推送。
-4. **omp 深度功能**：goal、分支树总览（消息上的分支切换已完成）。
+1. **Main path**: daemon, listening on ports, pairing and device management, session list and history, creating and resuming sessions, session titles, streamed conversation, approvals, `ask` and plan confirmation, todo, queued messages, model and thinking level, context usage, `/` commands, recovery after a disconnect, PC and phone layout, installable PWA.
+2. **Development tools**: terminals, "Open in terminal UI", files, git diff, sending selected code to the agent; worktrees are postponed. Terminals are held by the supervisor and survive a daemon restart.
+3. **Notifications and multiple hosts**: Web Push first, then the host list, direct connections, host relay, and session overview and push across hosts.
+4. **Deeper omp features**: goal, overview of the branch tree (switching branches at a message is complete).
 
-第 1 期验收：
+Acceptance of phase 1:
 
-- 手机锁屏再打开，不丢消息。
-- 重启 daemon 或 daemon 崩溃，已配对设备无需重新配对；运行中的会话不中断，待回答的请求仍在。
-- 完全停止后再启动，历史完整，中断的会话显示“已中断”并能继续。
-- 查看历史会话不启动 omp 进程；压缩过的会话能看到压缩前的消息。
-- 审批等待期间断线重连，请求仍在；两台设备同时回答时只生效一次。
-- 会话原来的模型不可用时，可以换模型后继续。
-- 未配对或已撤销的设备，包括本机浏览器，不能访问任何会话、文件或终端。
-- 审批和 `ask` 在 PC 和手机上都能完成。
+- Locking and unlocking the phone loses no messages.
+- After the daemon restarts or crashes, paired devices need not pair again; running sessions are not interrupted and requests waiting for an answer are still there.
+- After a full stop and a new start, history is complete, and interrupted sessions show "Interrupted" and can be continued.
+- Viewing past sessions does not start an omp process; sessions that were compacted still show the messages from before the compaction.
+- After disconnecting and reconnecting while an approval is waiting, the request is still there; when two devices answer at once, only one answer takes effect.
+- When the original model of a session is unavailable, the session can go on with another model.
+- Devices that are not paired or were revoked, including the browser of the local machine, cannot access any session, file or terminal.
+- Approvals and `ask` can be completed on both PC and phone.
 
-第 2 期验收：
+Acceptance of phase 2:
 
-- 会话能切到 TUI 再切回网页，消息完整，session ID 不变。
-- 重启 daemon 后，终端里的程序仍在运行。
-- agent 改了文件，改动列表和打开的文件自动更新；有未保存的编辑时不覆盖，由用户选择。
-- 在 PC 和手机上都能浏览、编辑、看 diff，并把选中的代码放进会话的输入框。
+- A session can switch to the TUI and back to the web page with all messages intact and the same session ID.
+- After a daemon restart, the programs in the terminals are still running.
+- When the agent changes files, the list of changes and the open files update automatically; unsaved edits are not overwritten, the user chooses.
+- On PC and phone alike one can browse, edit, view diffs, and put selected code into the composer of a session.
 
-第 3 期验收：
+Acceptance of phase 3:
 
-- 手机锁屏时，任意一台主机上的审批请求都能推送到，点击后打开对应会话。
-- 一台主机离线，不影响其他直连主机使用。
-- 从 HTTPS 页面经主机 A 使用只有 `ws://` 地址的主机 B，配对、对话和终端都正常。
+- With the phone locked, approval requests of any host are delivered by push, and tapping one opens its session.
+- One host being offline does not affect the use of other directly connected hosts.
+- From an HTTPS page, using host B, which has only a `ws://` address, through host A: pairing, conversation and terminals all work.
 
-## 许可
+## Licenses
 
-- paseo 是 Apache-2.0，tern 是 MIT。移植代码时保留版权和许可声明。
-- 不使用两者的名称和图标。
+- paseo is Apache-2.0, tern is MIT. Keep the copyright and license notices when porting code.
+- The names and icons of both are not used.

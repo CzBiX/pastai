@@ -1,88 +1,88 @@
-# 对话功能
+# Conversation features
 
-## 侧问（`/btw`）
+## Side questions (`/btw`)
 
-- `/btw <问题>` 由 daemon 截获，改用 RPC 的 `btw` 命令。它与主会话并行，不打断当前轮次，内容不进入对话。omp 一次只运行一个。
-- 问答显示在输入框上方的卡片里，可以追问、停止、复制和关闭，多台设备同步。输入框里按 Esc 时先停止或关闭侧问，再轮到当前轮次，与 TUI 一致。
-- 单独输入 `/btw` 打开历史。历史由 omp 存在会话旁边，与 TUI 共用，pastai 不保存。
-- 回答里的 `<inject>` 块是 omp 草拟给主会话的消息，点“Send as steer”才发送，只发送一次。以 `/` 开头时前面加空格，避免被当成命令执行。RPC 没有 TUI 的 `btw → main` 消息类型，所以它在对话里显示为用户消息。只有 daemon 本次运行期间得到的回答能发送。
-- RPC 不支持的：随问题附图片、把回答转成分支。
+- `/btw <question>` is intercepted by the daemon, which uses the `btw` command of the RPC instead. It runs in parallel to the main session, does not interrupt the current turn, and its content does not enter the conversation. omp runs only one at a time.
+- Question and answer are shown in a card above the composer, where one can follow up, stop, copy and close; it is synchronized across devices. Esc in the composer first stops or closes the side question, and only then applies to the current turn, as in the TUI.
+- `/btw` alone opens the history. omp stores it next to the session and it is shared with the TUI; pastai does not store it.
+- An `<inject>` block in an answer is a message omp drafted for the main session. It is sent only when "Send as steer" is clicked, and only once. When it starts with `/`, a space is put in front so that it is not run as a command. The RPC does not have the TUI's `btw → main` message type, so it appears in the conversation as a user message. Only answers received while the current daemon has been running can be sent.
+- Not supported by the RPC: attaching images to the question, turning an answer into a branch.
 
-## 子 agent 与后台任务
+## Subagents and background tasks
 
-输入框上方各有一个按钮，显示正在运行的数量，都结束后显示总数；点开是列表，手机上为底部面板。布局参考 paseo。按钮与 agent 的状态行在同一行：状态在左，按钮在右；宽度不够时，agent 工作期间按钮只显示图标和数量。这一行没有内容时不占位置；手机键盘弹出时只在 agent 工作时显示。输入框上方有任何内容时，与对话之间有一条分隔线，只有输入框时没有。
+Each has a button above the composer that shows how many are running, or the total once all have ended; clicking it opens the list, on phones as a bottom sheet. The layout follows paseo. The buttons share a row with the agent's status line: status on the left, buttons on the right; when there is not enough width, the buttons show only icon and number while the agent works. The row takes no space when it is empty; while the phone's keyboard is open it is shown only while the agent works. Whenever there is anything above the composer, a separator line divides it from the conversation; with only the composer there is none.
 
-- **子 agent**：显示状态、正在做什么、类型、模型、工具调用数、token 数和时长，可以单独停止。点开后只读显示它的对话，运行中持续更新；它的消息写完才出现，不逐字显示。`task` 工具卡片里也列出它启动的子 agent。嵌套的子 agent（omp 命名为 `Parent.Child`）缩进显示。
-- 状态来自 RPC 的 `set_subagent_subscription`，每秒最多推送一次。omp 不保留已结束的子 agent，所以由 daemon 记住；没有进程时从会话旁的目录（`<会话文件名>/<id>.jsonl`）读取，此时没有工具调用数、token 数和成本。
-- 子 agent 的对话是 ID 为 `<会话 ID>/<子 agent ID>` 的只读会话，不进入会话列表，也不启动 omp。
-- **后台任务**：显示用途、命令、输出末尾（8 KB）、时长和退出码，可以停止。结束后由 omp 保留一段时间，之后从列表消失。
-- RPC 没有后台任务的列表，由 omp 扩展每秒读取一次，变化时用 `setStatus` 报告；停止时调用内部命令 `/pastai-stop-job`。用到 omp 的内部接口，升级 omp 后要重跑 `TestBackgroundJobs`。
-- **等待**：`wait` 工具没有说明对象的参数，卡片从它的进度和结果（`details.jobs`）取等待的任务和子 agent。标题在 `wait` 的意图后面显示第一个未结束任务的用途，等待结束后改为第一个已结束的；没有用途时显示命令，其余的计数（`+2`）；手机上只显示任务，不知道等什么时才显示意图。展开后逐个列出状态、命令、当前步骤和时长，子 agent 可以点开。等待命名服务或消息时 omp 不提供对象，只有意图。
-- **命名服务**：bash 工具带 `name` 启动的长期进程，由 omp 自己的 daemon 管理，属于项目目录，会话的 omp 进程停止后继续运行。它与后台任务在同一个面板里分组显示：“Tasks” 是任务，“Services” 是本会话启动的服务。同一项目里其他会话启动且仍在运行的服务收在底部折叠的 “Services of other sessions” 里，可以看日志和停止；只有这些时，输入框上方不出现按钮。按钮上的数字只算任务。
-- 归属看服务的 `owner`，即启动它的会话 ID；子 agent 启动的是子 agent 自己的会话 ID，写在它的文件头里。fork、分支和续写的会话沿文件头的 `parentSession` 往上找，来源会话及其子 agent 启动的服务也算自己的；`forkTrigger` 为 `linked` 的只是引用，不算。没有 `owner` 的（omp 关闭了 `launch.ownerNotifications`）在项目的所有会话里都显示。会话只是使用、而不是启动的服务，omp 没有记录。
-- 服务不经过扩展读取，否则 omp 进程被回收后就看不到了。pastai 的 daemon 直接连接 omp 的 daemon（Unix socket，每行一个 JSON，与 `omp ps` 用的协议相同）：先 `watch` 再 `list`，之后由对方推送变化；日志用带游标的 `logs` 长轮询，展开时才读取；停止用 `stop`。
-- 整个 pastai 只用一条连接，只在有人看会话时保持：有连接时 omp 的 daemon 不会空闲退出。pastai 从不启动它；它没有运行时，已结束服务的记录看不到。
-- 这是 omp 的内部协议，有版本号（目前是 1）。版本不符时界面提示无法读取服务，没有后备方案。升级 omp 后要重跑 `TestServices`。
-- `kind` 为 `proc` 的还有 omp 的共享浏览器（`omp.browser.headless`、`omp.browser.headed`），不显示。omp 会一直保留已结束服务的记录，只显示最近一小时内结束的。
-- 用 `&` 启动的任务不是命名服务：空闲回收后进程仍在运行，但 omp 不再管理它，列表里也不再出现。
+- **Subagents**: shows the state, what it is doing, type, model, number of tool calls, tokens and duration; each can be stopped individually. Opening one shows its conversation read-only, updated continuously while it runs; its messages appear once they are complete, not as they are streamed. The card of the `task` tool also lists the subagents it started. Nested subagents (which omp names `Parent.Child`) are indented.
+- The state comes from `set_subagent_subscription` of the RPC and is pushed at most once per second. omp does not keep subagents that have ended, so the daemon remembers them; without a process they are read from the directory next to the session (`<session file name>/<id>.jsonl`), in which case tool calls, tokens and cost are missing.
+- The conversation of a subagent is a read-only session with the ID `<session ID>/<subagent ID>`; it is not in the session list and does not start omp.
+- **Background tasks**: shows the purpose, the command, the end of the output (8 KB), duration and exit code; can be stopped. omp keeps them for a while after they end, then they disappear from the list.
+- The RPC has no list of background tasks. The omp extension reads it once per second and reports changes with `setStatus`; stopping calls the internal command `/pastai-stop-job`. This uses internal interfaces of omp: after upgrading omp, rerun `TestBackgroundJobs`.
+- **Waiting**: the `wait` tool has no parameter that says what it waits for, so its card takes the awaited tasks and subagents from its progress and result (`details.jobs`). After the intent of the `wait`, the title shows the purpose of the first unfinished task, and once the wait is over, that of the first finished one; without a purpose it shows the command, and the others are counted (`+2`). On phones only the task is shown, and the intent only when it is unknown what is awaited. Expanded, it lists each with state, command, current step and duration, and subagents can be opened. When waiting for a named service or a message, omp does not say for what, so there is only the intent.
+- **Named services**: long-running processes started by the bash tool with `name`. omp's own daemon manages them; they belong to the project directory and keep running after the omp process of the session stops. They are shown in the same panel as background tasks, in groups: "Tasks" are the tasks, "Services" are the services this session started. Services that other sessions of the same project started and that are still running are at the bottom, in the collapsed "Services of other sessions", where one can view logs and stop them; when there are only these, no button appears above the composer. The number on the button counts only tasks.
+- Which session a service belongs to is decided by its `owner`, the ID of the session that started it; for a subagent it is the subagent's own session ID, which is in the header of its file. For forked, branched and continued sessions, `parentSession` in the file header is followed upwards, and services started by the source sessions and their subagents count as the session's own too; with the `forkTrigger` `linked` it is only a reference and does not count. Services without an `owner` (omp has `launch.ownerNotifications` turned off) are shown in all sessions of the project. omp keeps no record of services that a session merely uses but did not start.
+- Services are not read through the extension, because they would become invisible once the omp process is reclaimed. pastai's daemon connects directly to omp's daemon (Unix socket, one JSON per line, the same protocol `omp ps` uses): first `watch`, then `list`, after which changes are pushed; logs are long-polled with `logs` and a cursor, and only read when expanded; stopping uses `stop`.
+- All of pastai uses a single connection, held only while someone is viewing a session: omp's daemon does not exit for being idle while there is a connection. pastai never starts it; while it is not running, the records of services that have ended cannot be seen.
+- This is an internal protocol of omp, with a version number (currently 1). When the version does not match, the UI says that services cannot be read; there is no fallback. After upgrading omp, rerun `TestServices`.
+- Entries of `kind` `proc` also include omp's shared browsers (`omp.browser.headless`, `omp.browser.headed`), which are not shown. omp keeps the records of ended services forever; only those that ended within the last hour are shown.
+- Tasks started with `&` are not named services: after the omp process is reclaimed for being idle they keep running, but omp no longer manages them and they no longer appear in the list.
 
-## bash 命令
+## Bash commands
 
-连续的工具调用（含其间的思考）跨消息合成一组，组标题概括做了什么，如 `Edited 2 files and ran 3 commands`；单个调用不套组。只有最新的调用自动展开，它所在的组也随之展开；后面出现新调用或新消息（思考不算）后自动收起。用户手动展开或收起的不受影响，含有手动展开内容的组也不会自动收起。
+Consecutive tool calls (including the thinking between them) are combined into one group across messages, whose title summarizes what was done, such as `Edited 2 files and ran 3 commands`; a single call gets no group. Only the latest call expands automatically, and its group with it; it collapses again when a new call or a new message follows (thinking does not count). What the user expanded or collapsed by hand is not affected, and a group containing something expanded by hand does not collapse automatically either.
 
-agent 工作时，状态行固定在输入框上方，不随对话滚动，显示 agent 正在做什么、已用时间和实时速度；这一轮结束后它消失，时长和统计显示在该轮回复下方（见“用量统计”）。内容规则同 TUI：取最新的运行中工具调用的意图（参数 `i`，冒号后的细节去掉），或模型写的思考标题（omp 的 `thinkingTitles` 设置）；工具结束后模型继续思考时保留这句话，回复完成后清除。没有时显示 `Working`。omp 默认只在 TUI 里让模型写意图，所以 omp 扩展在用户没有设置 `tools.intentTracing` 时把它打开。RPC 不提供这句话，由 daemon 按事件推出，放在会话状态里。等待时换成等待的对象：agent 停下等后台任务或子 agent 时显示 `Waiting for background job X`，等 advisor 审阅时显示 `Waiting for review by advisor X`；这期间会话仍算工作中，可以停止。advisor 的名字来自 RPC 事件；后台任务的名字 RPC 不提供，由 omp 扩展在进程内每秒读取一次，读不到时显示 `Waiting for background work`。
+While the agent works, the status line stays fixed above the composer instead of scrolling with the conversation, and shows what the agent is doing, the elapsed time and the live speed; when the turn ends it disappears, and duration and statistics are shown below the reply of that turn (see "Usage statistics"). The rules for its content are those of the TUI: the intent of the latest running tool call (parameter `i`, without the details after the colon), or the thinking title written by the model (omp's `thinkingTitles` setting); when the model goes on thinking after the tool finished, the phrase stays, and it is cleared once the reply is complete. When there is none, it shows `Working`. By default omp has the model write intents only in the TUI, so the omp extension turns `tools.intentTracing` on when the user has not set it. The RPC does not provide this phrase; the daemon derives it from the events and puts it into the session state. While waiting, it is replaced by what is awaited: `Waiting for background job X` when the agent stopped to wait for a background task or subagent, `Waiting for review by advisor X` while waiting for a review by the advisor; the session still counts as working then and can be stopped. The advisor's name comes from RPC events; the RPC does not provide the names of background tasks, so the omp extension reads them inside the process once per second, and when they cannot be read it shows `Waiting for background work`.
 
-点开对话里的图片后，可以在同组的图片之间切换：左右方向键、两侧按钮、触屏左右滑动，或点下方的缩略图，首尾相接。同组指连在一起的工具调用的全部图片（agent 常常一次调用只读一张），或同一条用户消息的图片；相同的图片只出现一次。只有一张时不显示缩略图。
+After opening an image in the conversation, one can move between the images of the same group: with the left and right arrow keys, the buttons on both sides, by swiping on touch screens, or by clicking a thumbnail below; it wraps around at the ends. A group is all images of adjacent tool calls (an agent often reads only one image per call), or the images of one user message; identical images appear only once. With a single image no thumbnails are shown.
 
-bash 卡片默认显示 omp 解析后的命令（即 TUI 的 Pseudo 视图）：一步一行，标出网络、写入、删除等影响，以及每步的退出码和耗时；运行中突出当前步骤。可以切换到原文，复制的始终是原文。审批时只显示原文。
+By default a bash card shows the command as parsed by omp (the Pseudo view of the TUI): one step per line, marked with effects such as network, write and delete, and with the exit code and duration of each step; while running, the current step is highlighted. It can be switched to the original text; copying always copies the original. Approvals show only the original.
 
-- 解析器在 omp 的原生模块里，没有命令行或 RPC 入口。daemon 用 omp 自带的 Bun（`BUN_BE_BUN=1`）运行一小段脚本来调用它；用包管理器安装的 omp 则用 `bun`。脚本按需启动，空闲 1 分钟后退出，不打开会话。
-- 每步的结果来自 bash 结果中的 `details.trace`，所以历史会话也能显示。没有 trace 时只解析命令本身。
-- 输出末尾写给模型的耗时、退出码和后台任务提示从正文移到卡片底部；工作目录变化和截断说明保留。
-- 命令解析用的是 omp 的内部接口，升级 omp 后要重跑 `TestCommandView`。调用失败时显示原文。
+- The parser is in omp's native module and has no command line or RPC entry. The daemon calls it by running a small script with the Bun that comes with omp (`BUN_BE_BUN=1`); for an omp installed by a package manager it uses `bun`. The script starts on demand, exits after 1 idle minute, and does not open a session.
+- The result of each step comes from `details.trace` in the bash result, so past sessions show it too. Without a trace only the command itself is parsed.
+- The duration, exit code and background task notes that are written for the model at the end of the output are moved from the text to the bottom of the card; changes of the working directory and truncation notes stay.
+- Parsing commands uses an internal interface of omp: after upgrading omp, rerun `TestCommandView`. When a call fails, the original is shown.
 
-## 直接执行命令（`!`）
+## Running commands directly (`!`)
 
-输入 `!<命令>` 直接在用户自己的 shell 里执行，不经过模型；输出进入上下文，下次发消息时模型能看到。`!!<命令>` 相同，但模型看不到，卡片上有标记。只有 `!` 时当成普通消息，语义与 TUI 一致。
+Entering `!<command>` runs it directly in the user's own shell, without the model; the output enters the context, where the model sees it with the next message. `!!<command>` does the same, but the model does not see it, and the card is marked. A lone `!` is treated as an ordinary message. The semantics match the TUI.
 
-- agent 工作时也能执行。结果要等这一轮结束才写入会话，在此之前卡片留在对话末尾。
-- 输出实时显示末尾 8 KB。用卡片上的 Stop 或输入框里的 Esc 停止；Esc 先停止当前轮次，再停止命令。一次只运行一个。命令运行时不回收 omp 进程，也不能在 TUI 中打开。
-- `!cd <目录>` 把会话移到该目录（即 `/move`），agent 工作时拒绝。
-- 不能给命令输入内容，也不能附图片。需要交互的命令用终端。
-- 输入 `!` 后输入框变色并说明用途，不补全词和 `@` 引用。终端宽度取输入框的宽度，所以 `ls` 的分栏在手机上也合适。
-- RPC 的 `bash` 不提供实时输出，也不用用户的 shell，所以由 omp 扩展的内部命令 `/pastai-shell` 调用 TUI 用的 `executeBash`，用 `setStatus` 报告；停止用 RPC 的 `abort_bash`。omp 会把轮次中结束的结果留到下次发消息时才写入，扩展改为轮次一结束就写。用到 omp 的内部接口，升级 omp 后要重跑 `TestShell`。
-- 只执行过命令的会话，列表里用第一条命令作为预览。
+- It also works while the agent is working. The result is written to the session only when the turn ends; until then the card stays at the end of the conversation.
+- The last 8 KB of the output are shown live. Stop on the card or Esc in the composer stops it; Esc stops the current turn first, then the command. Only one runs at a time. While a command runs, the omp process is not reclaimed, and the session cannot be opened in the terminal UI.
+- `!cd <directory>` moves the session to that directory (that is, `/move`); refused while the agent is working.
+- The command cannot be given input, nor can images be attached. Use a terminal for interactive commands.
+- After entering `!`, the composer changes color and explains what it is for, and does not complete words or `@` references. The terminal width is taken from the width of the composer, so the columns of `ls` fit on phones too.
+- `bash` of the RPC provides no live output and does not use the user's shell, so the internal command `/pastai-shell` of the omp extension calls the `executeBash` that the TUI uses and reports with `setStatus`; stopping uses `abort_bash` of the RPC. omp holds back results that finish during a turn until the next message is sent; the extension writes them as soon as the turn ends. This uses internal interfaces of omp: after upgrading omp, rerun `TestShell`.
+- For a session in which only commands were run, the list uses the first command as the preview.
 
-## 输入预测
+## Input prediction
 
-输入框沿用 omp 的两种预测，灰字显示在光标后：Tab 或右方向键采用，不会自动发送。
+The composer has both of omp's predictions, shown in gray after the cursor: Tab or the right arrow key accepts them; they are never sent automatically.
 
-- **下一条消息**（`composer.predictions`，omp 默认开启）：一轮正常结束后，用当前模型预测用户的下一句话，每轮多一次计费请求。只有打开该会话的页面看到这轮结束、且输入框为空时才请求，每轮最多一次。手机上点输入框右侧的按钮采用。
-- **词补全**（`spelling.autocomplete`）：直接调用 RPC 的 `predict_word`。会话没有 omp 进程时，开始打字就会启动它。触屏上不显示，手机键盘自带补全。
-- RPC 没有“下一条消息”的入口。daemon 启动时把扩展 `omp-extension.js` 写入数据目录，omp 进程用 `--extension` 加载；daemon 通过内部命令 `/pastai-predict` 触发。扩展直接使用 omp 的提示词和设置。
-- 预测结果由 omp 记在会话文件的 `model_usage` 条目里，所以重启后仍在，与 TUI 互通；有新消息后作废。
-- 扩展用到 omp 的内部模块，升级 omp 后要重跑 `TestPredictions`。失败时只记日志，不影响对话。
+- **Next message** (`composer.predictions`, on by default in omp): after a turn ends normally, the current model predicts what the user will say next, at the cost of one more billed request per turn. It is requested only when a page that has the session open sees the turn end and the composer is empty, at most once per turn. On phones, the button at the right of the composer accepts it.
+- **Word completion** (`spelling.autocomplete`): calls `predict_word` of the RPC directly. When the session has no omp process, starting to type starts one. Not shown on touch screens, as phone keyboards have their own completion.
+- The RPC has no entry for the next message. On startup the daemon writes the extension `omp-extension.js` to the data directory, and omp processes load it with `--extension`; the daemon triggers it with the internal command `/pastai-predict`. The extension uses omp's own prompt and settings.
+- omp records the prediction in a `model_usage` entry of the session file, so it survives restarts and is shared with the TUI; it becomes void when there is a new message.
+- The extension uses internal modules of omp: after upgrading omp, rerun `TestPredictions`. A failure is only logged and does not affect the conversation.
 
-## 用量统计
+## Usage statistics
 
-输入框工具栏里，上下文圆环左侧常驻显示成本；极窄时隐藏，运行中又输入了内容时与圆环一起隐藏。点圆环展开的面板里有缓存命中率、输入、输出、缓存读写的 token 数和成本。
+In the composer toolbar, the cost is always shown to the left of the context ring; it is hidden when space is very narrow, and together with the ring when something is typed during a run. The panel that opens on clicking the ring has the cache hit rate, and tokens and cost of input, output, cache reads and cache writes.
 
-- **每轮的工作时长**显示在该轮回复下方（`Worked for 2m 3s`），从 agent 收到消息算到最后一条回复或工具结果，包含工具执行和等待后台任务的时间；鼠标悬停时换成结束时间，触屏上点一下显示 3 秒。旁边的图标展开该轮的统计：模型、速度、总时长、模型用时、首 token 时间、步数、token 数和成本（含子 agent）；PC 上悬停或点击，触屏上打开底部面板。布局参考 paseo。
-- 每轮的统计由 daemon 沿会话树累计，附在每条回复上，所以一轮被分页切开时数字仍完整，历史会话也有。
-- **每轮的平均生成速度**只在统计面板里显示：各条消息的输出 token 之和除以生成耗时之和（会话文件里的 `usage.output` 和 `duration`），不含工具执行时间；和 omp 一样忽略不足 100 毫秒的消息。
-- **实时生成速度**只在运行中显示，在输入框上方的状态行里，取自 omp 的实时计量（TUI 的 `composer.tokenRate`）。RPC 的 `tokensPerSecond` 只是上一条消息的平均值，所以由 omp 扩展每秒读取一次，变化时用 `setStatus` 报告。它单独作为 `rate` 事件推送，不触发会话列表更新；没有 omp 进程时不显示。
-- 其余数字来自会话文件，历史会话也能显示。成本按标价计算，含子 agent；模型没有价格时不显示。
-- 实时速度用到 omp 的内部接口，升级 omp 后要重跑 `TestRate`。
+- **The working time of each turn** is shown below its reply (`Worked for 2m 3s`), counted from when the agent received the message to the last reply or tool result, including the time for running tools and waiting for background tasks; hovering replaces it with the end time, and on touch screens a tap shows that for 3 seconds. The icon next to it opens the statistics of the turn: model, speed, total duration, model time, time to first token, steps, tokens and cost (including subagents); on PC by hovering or clicking, on touch screens as a bottom sheet. The layout follows paseo.
+- The daemon accumulates the statistics of each turn along the session tree and attaches them to every reply, so the numbers are complete even when paging cuts a turn apart, and past sessions have them too.
+- **The average generation speed of each turn** is shown only in the statistics panel: the sum of the output tokens of its messages divided by the sum of their generation times (`usage.output` and `duration` in the session file), without the time for running tools; like omp, it ignores messages shorter than 100 milliseconds.
+- **The live generation speed** is shown only while running, in the status line above the composer, and comes from omp's live meter (`composer.tokenRate` in the TUI). `tokensPerSecond` of the RPC is only the average of the previous message, so the omp extension reads the meter once per second and reports changes with `setStatus`. It is pushed as a separate `rate` event and does not trigger an update of the session list; not shown without an omp process.
+- The other numbers come from the session file, so past sessions show them too. Cost is calculated at list prices and includes subagents; not shown when the model has no price.
+- The live speed uses an internal interface of omp: after upgrading omp, rerun `TestRate`.
 
-侧边栏底部显示各账号的限额，参考 paseo：每个账号一组，每个时间窗口一条用量条和百分比；点开看全部限额和重置时间。
+The bottom of the sidebar shows the limits of each account, following paseo: one group per account, with a usage bar and percentage per time window; clicking it shows all limits and their reset times.
 
-- 数据来自 `omp usage --json`，一次读取全部账号，上下文圆环里的账号限额用同一份。
-- 明细里显示每个账号的数据是 omp 何时取得的（`fetchedAt`），并可手动刷新。手动刷新只重新读取，不清 omp 的缓存：清掉后若供应商拒绝请求，该账号的限额会整个消失。
-- 侧边栏和页面都可见时每 5 分钟读取一次（omp 自己也缓存 5 分钟）；失败时保留上次的数字，1 分钟后重试。
-- 同一窗口有多个限额时，底部只显示第一个，即通用限额；最多三行，其余在明细里。没有比例的限额（如不限量）不显示。
+- The data comes from `omp usage --json`, which reads all accounts at once; the account limits in the context ring use the same data.
+- The details show when omp obtained the data of each account (`fetchedAt`), and it can be refreshed by hand. Refreshing by hand only reads again and does not clear omp's cache: if the provider refused the request after clearing, the limits of that account would disappear altogether.
+- It is read every 5 minutes while both the sidebar and the page are visible (omp itself also caches for 5 minutes); on failure the last numbers stay and it retries after 1 minute.
+- When a window has several limits, the bottom shows only the first, which is the general one; at most three rows, the rest is in the details. Limits without a ratio (such as unlimited ones) are not shown.
 
-## ask 表单
+## ask forms
 
-`ask` 的表单是模型生成的 HTML。前端按白名单解析成自己的组件，不直接插入页面。提交前按表单约束校验，因为 omp 收到不合格的答案会让整次 `ask` 失败。
+The form of an `ask` is HTML generated by the model. The frontend parses it by an allowlist into its own components and does not insert it into the page. Before submitting, it is validated against the constraints of the form, because an invalid answer makes the whole `ask` fail in omp.
 
-多个问题与 omp 的 TUI 一样，一次只显示一个：每个 `fieldset`、每个 `fieldset` 外的字段、`booldeck` 的每张卡片各为一题，用标签页切换，标签上标出已答、未答或有误。第一题之前的说明始终显示在标签页上方。回车跳到下一个字段，卡片选好后自动翻到下一张；任何时候都可以提交。只有一题时不显示标签页。
+As in omp's TUI, several questions are shown one at a time: every `fieldset`, every field outside a `fieldset` and every card of a `booldeck` is one question. Tabs switch between them and mark which are answered, unanswered or invalid. Text before the first question is always shown above the tabs. Enter moves to the next field, and after choosing on a card the next one comes up automatically; the form can be submitted at any time. With only one question there are no tabs.

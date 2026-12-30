@@ -1,60 +1,60 @@
-# omp 集成
+# omp integration
 
-每个活动会话对应一个 `omp --mode rpc-ui` 进程，用官方 Go SDK `github.com/can1357/oh-my-pi/sdk/go/omp-rpc` 通信。
+Each active session has one `omp --mode rpc-ui` process, driven through the official Go SDK `github.com/can1357/oh-my-pi/sdk/go/omp-rpc`.
 
-## 为什么用 rpc-ui
+## Why rpc-ui
 
-用 Go SDK 连接本机 omp 和本地假模型的实测结果：
+Measured with the Go SDK against the local omp and a local fake model:
 
 | | `rpc` | `rpc-ui` |
 |---|---|---|
-| 模型可用 `ask` 工具 | 否 | 是 |
-| `ask` 表单请求、回答、模型收到结果 | 不适用 | 通过 |
-| `messageUpdates: "delta"` 增量流 | 通过 | 通过 |
+| The model can use the `ask` tool | No | Yes |
+| `ask` form is requested, answered, and the model gets the result | Not applicable | Passed |
+| Incremental stream with `messageUpdates: "delta"` | Passed | Passed |
 
-## SDK 用法
+## Using the SDK
 
-- `LaunchOptions` 写死 `--mode rpc`，不使用它。自己构造 `exec.Cmd` 后传给 `omprpc.Start()`。
-- `SetEventFilterCommand` 没有 `messageUpdates` 字段，用 `client.Call()` 发送原始的 `set_event_filter`。
-- `Frames()` 的缓冲没有上限，必须持续读取。
-- 解码失败或未知的帧以 `UnknownNotification` 到达，记录日志，不中断会话。
-- SDK 只有伪版本，在 `go.mod` 中锁定，随 omp 升级一起验证。
+- `LaunchOptions` hardcodes `--mode rpc`, so it is not used. Build the `exec.Cmd` ourselves and pass it to `omprpc.Start()`.
+- `SetEventFilterCommand` has no `messageUpdates` field; send the raw `set_event_filter` with `client.Call()`.
+- The buffer of `Frames()` is unbounded, so it must be read continuously.
+- Frames that are unknown or fail to decode arrive as `UnknownNotification`; they are logged and do not interrupt the session.
+- The SDK has only pseudo-versions; it is pinned in `go.mod` and verified together with omp upgrades.
 
-## 进程生命周期
+## Process lifecycle
 
-- 实测就绪约 0.55 秒，空闲进程约占 364 MB 内存，必须回收。
-- 收到 `session_settled` 且空闲 10 分钟后停止进程，下次发消息时恢复会话。
-- `prompt_result` 只表示本轮结束，后台任务仍可能唤醒 agent，不能据此回收。
-- 启动进程前用 `omp session lease` 检查占用。其他 omp 正在使用时，提示“正在其他地方使用”，历史仍可查看，但不能发消息。
-- 只在需要时启动进程，例如发消息、改模型、显示新会话。查看历史不启动进程。
-- **恢复会话**：先启动 omp，再用 `switch_session` 打开会话，不用 `--resume`。实测会话原来的模型不可用时，`--resume` 会直接退出；`switch_session` 只返回错误，让用户选择模型后带 `provider` 和 `modelId` 重试即可打开。
-- **运行环境**：launchd / systemd 不加载用户的 shell 配置。启动 omp 和终端前，daemon 先解析登录 shell 的环境，否则可能缺少 `PATH` 和 API key。
-- **daemon 重启或崩溃**：omp 进程继续运行，见“supervisor”。
-- **完全停止**（`pastai daemon stop`，或 supervisor 退出）：omp 进程随之退出，运行中的任务中断。再次打开时显示“已中断”，由用户点“继续”，对应 RPC 的 `resume`。不自动继续。已用假模型测通。
+- Measured: ready in about 0.55 seconds; an idle process takes about 364 MB of memory, so it must be reclaimed.
+- The process is stopped 10 idle minutes after `session_settled`; the next message resumes the session.
+- `prompt_result` only means that the turn ended; background tasks may still wake the agent, so it is no basis for reclaiming the process.
+- Before starting a process, `omp session lease` checks whether the session is taken. When another omp is using it, the session is shown as in use elsewhere: history can still be viewed, but no messages can be sent.
+- A process is started only when needed, for example to send a message, change the model or show a new session. Viewing history does not start one.
+- **Resuming a session**: start omp first, then open the session with `switch_session`, not `--resume`. Measured: when the original model of the session is unavailable, `--resume` exits right away; `switch_session` only returns an error, and retrying with `provider` and `modelId` after the user chose a model opens it.
+- **Environment**: launchd / systemd do not load the user's shell configuration. Before starting omp and terminals, the daemon resolves the environment of the login shell; otherwise `PATH` and API keys might be missing.
+- **Daemon restart or crash**: the omp processes keep running, see "supervisor".
+- **Full stop** (`pastai daemon stop`, or the supervisor exits): the omp processes exit with it and running tasks are interrupted. When opened again, the session shows "Interrupted" and the user clicks "Continue", which is `resume` in the RPC. It does not continue by itself. Tested successfully with the fake model.
 
 ## supervisor
 
-参考 paseo：supervisor 是父进程，daemon 是它可以随时替换的子进程。paseo 的 supervisor 重启时只保留终端，这里也保留 omp 进程，因为 agent 中断的代价更大。
+Modeled on paseo: the supervisor is the parent process, and the daemon is a child it can replace at any time. The supervisor of paseo keeps only terminals across restarts; here it keeps the omp processes too, because interrupting an agent costs more.
 
-- `pastai serve` 启动 supervisor，supervisor 再启动 daemon、omp 和终端。它持有 omp 的 stdin 和 stdout 以及终端的 PTY，通过继承的管道与 daemon 收发，不监听网络端口。
-- supervisor 不解析 omp 协议，只转发字节，所以升级 pastai 时通常不用换它。两者不兼容时，新 daemon 拒绝启动，并提示先停止再启动。加入终端时连接协议从版本 1 升到 2，所以从更早的版本升级后，要运行一次 `pastai daemon stop` 和 `pastai daemon start`，运行中的会话会中断。
-- **接管**：daemon 每处理约 64 KB 输出，就把只存在于内存的状态（正在输出的消息、运行中的工具、待回答的请求、`/btw` 等）交给 supervisor，并注明对应的输出位置；回答请求后和正常退出前也会交一次。supervisor 保留该位置之后的输出。新 daemon 读入状态，再处理保留的输出，所以主动重启和崩溃走同一条路径。
-- 位置靠 daemon 在 omp 的帧之间插入标记帧得到，因为 SDK 不提供字节位置。
-- 请求 ID 每次启动换前缀，避免把给旧 daemon 的应答当成自己的。
-- 还没打开会话的 omp 进程（启动中，或原模型不可用、等待换模型）不接管，直接停止。
-- daemon 崩溃后自动重启，间隔从 1 秒逐次加倍到 30 秒；第一次就启动失败则整体退出。新版本启动失败时，omp 进程仍保留，继续重试。
-- 管理命令是 `pastai daemon start|restart|stop|status`，通过数据目录里的 `supervisor.sock` 控制。`restart` 沿用原来的命令行参数，重新读取 `config.json`，运行同一路径下当前的二进制。
-- 已在运行的 omp 不随 `restart` 升级，空闲回收后再启动时才用新版本。
+- `pastai serve` starts the supervisor, which then starts the daemon, omp and the terminals. It holds the stdin and stdout of omp and the PTYs of the terminals, exchanges data with the daemon over inherited pipes, and does not listen on any network port.
+- The supervisor does not parse the omp protocol, it only forwards bytes, so upgrading pastai usually does not require replacing it. When the two are incompatible, the new daemon refuses to start and says to stop and start again. Adding terminals raised the link protocol from version 1 to 2, so after upgrading from an earlier version, run `pastai daemon stop` and `pastai daemon start` once; running sessions are interrupted.
+- **Takeover**: for about every 64 KB of output it processes, the daemon hands the supervisor the state that exists only in memory (the message being streamed, running tools, requests waiting for an answer, `/btw` and so on), together with the output position it belongs to; it also does so after a request was answered and before a normal exit. The supervisor keeps the output after that position. A new daemon loads the state and then processes the kept output, so a deliberate restart and a crash take the same path.
+- The position comes from marker frames that the daemon inserts between the frames of omp, because the SDK does not provide byte positions.
+- Request IDs get a new prefix on every start, so that a response meant for the old daemon is not mistaken for one of its own.
+- omp processes that have not opened a session yet (still starting, or waiting for another model because the original one is unavailable) are not taken over but stopped.
+- After a crash the daemon is restarted automatically, at intervals that double from 1 second up to 30 seconds; if the very first start fails, everything exits. When a new version fails to start, the omp processes are still kept and it keeps retrying.
+- The management commands are `pastai daemon start|restart|stop|status`, which work through `supervisor.sock` in the data directory. `restart` keeps the original command line options, reads `config.json` again, and runs the binary that is now at the same path.
+- A running omp is not upgraded by `restart`; it uses the new version only when started again after being reclaimed while idle.
 
-## rpc-ui 做不到的
+## What rpc-ui cannot do
 
-- `/clear`、`/fork`、`/new`、`/delete` 在 RPC 里不是命令，会被当成普通消息发给模型。daemon 截获后改用 `clear_context`、`fork` 和新建会话；`/new` 不为当前会话启动 omp。`/delete` 先中断当前轮次，再由 omp 执行 `/session delete`：不要求确认，会话文件由 omp 删除，进程转到新会话，原标签页关闭；只有它是唯一的标签页时，才换成新会话。会话菜单里的“Delete”先弹窗确认，删除方式相同，但不接着开新会话：标签页关闭，进程停止。`/btw` 见[侧问](conversation.md#侧问btw)。只在 TUI 中存在的命令由 daemon 拒绝，网页提示在 TUI 中打开。
-- `/close` 是 pastai 自己的命令，关闭当前会话的标签页，会话保留。agent 工作或等待回答时拒绝执行并提示，避免误关；标签页的关闭按钮不受此限制。它由网页直接执行，断线时也能用，此时按最后已知的状态判断。daemon 把它列入补全；还不认识它的旧网页会把它发来，daemon 拒绝并提示刷新，不转给模型。
-- agent 的 bash 不使用 PTY。
-- 没有 MCP 登录弹窗，也不支持密钥类登录输入。
-- 不支持扩展的自定义 TUI 组件。
-- 没有 `/schedule`，已排定的任务也不会触发。
-- 没有 `/vibe`、`/precise`、`/tan`、`/cleanse`、`/omfg`、`/pause`、`/secrets`、`/skills`、`/settings`、`/setup`、`/extensions`、`/agents` 等只在 TUI 中实现的命令。
-- goal 默认不自动继续，需要在 `goal.continuationModes` 中加入 `"rpc"`。
+- `/clear`, `/fork`, `/new` and `/delete` are not commands in RPC and would be sent to the model as ordinary messages. The daemon intercepts them and uses `clear_context`, `fork` and creating a session instead; `/new` does not start omp for the current session. `/delete` first interrupts the current turn, then omp runs `/session delete`: it asks for no confirmation, omp deletes the session file, the process moves to a new session, and the original tab closes; only when it is the only tab is it replaced by the new session. "Delete" in the session menu asks for confirmation first and deletes the same way, but does not go on with a new session: the tab closes and the process stops. For `/btw` see [Side questions](conversation.md#side-questions-btw). Commands that exist only in the TUI are refused by the daemon, and the page suggests opening the terminal UI.
+- `/close` is pastai's own command: it closes the tab of the current session and keeps the session. While the agent works or waits for an answer it is refused with a message, to avoid closing by mistake; the close button of the tab has no such restriction. The page runs it directly, so it also works while disconnected, judging by the last known state. The daemon includes it in completion; an old page that does not know it yet sends it to the daemon, which refuses it and says to reload, and does not pass it to the model.
+- The agent's bash does not use a PTY.
+- There is no MCP login dialog, and login input of secrets is not supported either.
+- Custom TUI components of extensions are not supported.
+- There is no `/schedule`, and tasks already scheduled do not fire.
+- There are no `/vibe`, `/precise`, `/tan`, `/cleanse`, `/omfg`, `/pause`, `/secrets`, `/skills`, `/settings`, `/setup`, `/extensions`, `/agents` and other commands that are implemented only in the TUI.
+- A goal does not continue by itself by default; `"rpc"` has to be added to `goal.continuationModes`.
 
-除 goal 外，这些场景用[在 TUI 中打开](terminal.md#在-tui-中打开)处理。
+Except for goal, these cases are handled by [opening in the terminal UI](terminal.md#opening-in-the-terminal-ui).

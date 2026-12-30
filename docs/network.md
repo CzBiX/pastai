@@ -1,75 +1,75 @@
-# 网络与配对
+# Network and pairing
 
-daemon 等同于远程 shell。除静态文件和配对请求外，所有操作都要求设备已配对，本机浏览器也一样。不设口令。
+The daemon is equivalent to a remote shell. Apart from static files and pairing requests, every operation requires a paired device, and the browser of the local machine is no exception. There is no password.
 
-## 配对流程
+## Pairing
 
-1. daemon 每次启动时生成一个随机配对 token（UUID v4，122 位随机），启动输出只有监听 URL，不含 token。`pastai pair` 打印可直接打开的链接 `https://<host>/#pair=<token>`。token 放在 `#` 后面，不会进入代理日志。
-2. 新设备打开链接，或手动填入 token。
-3. daemon 校验后签发该设备专用的长期凭证，浏览器保存。
-4. 之后的连接只用设备凭证，daemon 重启不需要重新配对。
+1. On every start the daemon generates a random pairing token (UUID v4, 122 random bits). The startup output has only the listening URLs, not the token. `pastai pair` prints a link that can be opened directly, `https://<host>/#pair=<token>`. The token comes after the `#`, so it does not end up in proxy logs.
+2. The new device opens the link, or the token is entered by hand.
+3. The daemon verifies it and issues a long-lived credential for this device only, which the browser stores.
+4. Later connections use only the device credential; a daemon restart does not require pairing again.
 
-规则：
+Rules:
 
-- 配对 token 只用于配对，daemon 重启后失效。用 `pastai pair` 查看当前 token 或换新。
-- SQLite 只存设备凭证的哈希。设备可以在设置里查看和撤销，撤销后立即断开。
+- The pairing token is only for pairing and becomes invalid when the daemon restarts. `pastai pair` shows the current token or replaces it.
+- SQLite stores only the hash of a device credential. Devices can be viewed and revoked in the settings; a revoked device is disconnected at once.
 
-## 监听
+## Listening
 
-- 默认监听 `127.0.0.1`，由同机的反向代理转发。代理在其他机器上，或需要接受主机中转时，再改监听地址。
-- 可以同时监听多个地址，例如本机和局域网 IP，不必用 `0.0.0.0` 开放所有网卡。任何一个地址监听失败，daemon 就不启动，避免悄悄少监听一个。
-- 监听地址、对外地址和空闲时间写在数据目录的 `config.json`，由用户自己创建，pastai 只读。优先级：命令行参数、环境变量、配置文件、默认值。daemon 每次启动都重新读取，所以改完用 `pastai daemon restart` 生效，会话不中断；文件有错时 `restart` 直接报错，不停止正在运行的 daemon。
-- 不按来源 IP 给本机免配对：同机反向代理转发的外部请求，来源也是 `127.0.0.1`。
-- `pastai pair` 除 HTTPS 链接外，也为每个监听地址打印一条链接；本机地址写成 `http://localhost:<port>/#pair=<token>`。它们与启动时显示的 URL 同源，因为浏览器按源保存设备凭证。
+- The default is to listen on `127.0.0.1`, with a reverse proxy on the same machine forwarding to it. Change the listening address only when the proxy is on another machine or the host has to accept host relay.
+- It can listen on several addresses at once, for example the local machine and the LAN IP, without opening all network interfaces with `0.0.0.0`. If listening on any of the addresses fails, the daemon does not start, so that it never silently listens on one fewer.
+- The listening addresses, the public URL and the idle time are set in `config.json` in the data directory, which the user creates; pastai only reads it. Precedence: command line options, environment variables, configuration file, defaults. The daemon reads it again on every start, so changes take effect with `pastai daemon restart`, without interrupting sessions; when the file has an error, `restart` reports it and does not stop the running daemon.
+- The local machine is not exempted from pairing by source IP: external requests forwarded by a reverse proxy on the same machine come from `127.0.0.1` too.
+- Besides the HTTPS link, `pastai pair` prints one link per listening address; local addresses are written as `http://localhost:<port>/#pair=<token>`. They have the same origin as the URLs shown at startup, because browsers store the device credential per origin.
 
-## 连接与认证
+## Connection and authentication
 
-- 除静态文件外，所有操作都走同一条 WebSocket，包括配对和附件上传。这样跨主机不需要 CORS，中转也只需转发一条连接。
-- 不用 cookie。WebSocket 在第一条消息里认证或配对，此前不处理其他消息。访问控制靠设备凭证，不靠 `Origin`。
-- 所有数据共用一条连接，因此附件、文件和终端数据要分块并限流，审批和对话优先发送。发送积压超过上限的慢客户端单独断开，重连后按游标恢复。
+- Apart from static files, everything goes through one WebSocket, including pairing and attachment uploads. This way, access across hosts needs no CORS, and a relay has only one connection to forward.
+- No cookies. The WebSocket authenticates or pairs in its first message; no other message is processed before that. Access control relies on the device credential, not on `Origin`.
+- All data shares one connection, so attachments, files and terminal data are sent in chunks and throttled, and approvals and conversation go first. A slow client whose send backlog exceeds the limit is disconnected on its own, and recovers by its cursor when it reconnects.
 
-## 多主机
+## Multiple hosts
 
-目前只支持直连，主机中转尚未实现。
+Only direct connections are supported at present; host relay is not implemented yet.
 
-- 前端保存主机列表，每台主机单独配对，凭证分开保存。在设置里用目标主机的配对链接添加，链接里要有这台设备能访问的地址。
-- **名称**：主机默认用机器名，可以在主机设置里另起名称。名称存在该主机的 daemon 里，所有已配对的设备都会更新；留空则恢复机器名。浏览器记住最后的名称，离线时仍能显示，但离线时不能改。
-- **移除主机**：撤销本设备的凭证并关闭它的标签页，不结束那台主机上的会话和终端。凭证失效的主机仍保留在列表里，可以重新配对，标签页不变。
-- 一台主机离线、未配对或版本不兼容，不影响使用其他主机。
-- 主机、工作区、会话的标识从第 1 期起就带 `hostId`，避免以后重构。
-- 计划：每台主机可选“直连”（默认）或“经某台已添加的主机中转”。
-- 直连要求目标主机有自己的 HTTPS 地址，因为 HTTPS 页面不能连接明文 `ws://`。[Android 应用](android.md)没有这个限制。
-- 前端可能比远端 daemon 新或旧，握手时交换协议版本和能力列表。
+- The frontend stores the list of hosts. Each host is paired separately and its credential stored separately. Hosts are added in the settings with a pairing link of the target host, which must contain an address this device can reach.
+- **Name**: a host uses its machine name by default; another name can be set in the host settings. The name is stored in the daemon of that host, and all paired devices are updated; leaving it empty restores the machine name. The browser remembers the last name and can still show it offline, but it cannot be changed offline.
+- **Removing a host**: revokes the credential of this device and closes the host's tabs; it does not end the sessions and terminals on that host. A host whose credential became invalid stays in the list and can be paired again, with its tabs unchanged.
+- A host that is offline, unpaired or has an incompatible version does not affect the use of other hosts.
+- The identifiers of hosts, workspaces and sessions carry `hostId` since phase 1, to avoid a refactoring later.
+- Plan: each host can be set to "direct" (default) or "relay through an already added host".
+- A direct connection requires the target host to have its own HTTPS address, because an HTTPS page cannot connect to plaintext `ws://`. The [Android app](android.md) does not have this restriction.
+- The frontend may be newer or older than a remote daemon; the handshake exchanges the protocol version and a list of capabilities.
 
-## 主机中转
+## Host relay
 
-尚未实现。
+Not implemented yet.
 
-用于目标主机只有明文 `ws://` 地址的情况。添加主机时选择一台已添加的主机 A，目标主机 B 的流量由 A 转发。
+For target hosts that have only a plaintext `ws://` address. When adding a host, the user picks an already added host A, which forwards the traffic of the target host B.
 
 ```mermaid
 flowchart LR
-  UI[浏览器] -->|wss| A[主机 A]
-  A -->|ws| B[主机 B]
+  UI[Browser] -->|wss| A[Host A]
+  A -->|ws| B[Host B]
 ```
 
-1. 浏览器连接 A 的中转入口，先用 A 的设备凭证认证，再给出 B 的地址。
-2. A 连接 B 的监听端口，成功后原样转发两个方向的数据，不解析内容。
-3. 浏览器在这条连接里与 B 配对或认证。B 看到的是浏览器这台设备，不是 A。
+1. The browser connects to the relay entry of A, authenticates with its device credential for A, then gives the address of B.
+2. A connects to the listening port of B, and on success forwards the data in both directions as it is, without parsing it.
+3. Within this connection the browser pairs or authenticates with B. B sees the browser as the device, not A.
 
-- B 的地址由 A 去访问，填 A 能连通的地址，例如 B 的局域网 IP。B 要监听该地址。
-- 只转发一跳，且只连接 pastai 的 WebSocket 入口。A 不保存 B 的地址和凭证。
-- A 能看到 B 的全部流量和设备凭证，A 与 B 之间是明文。只应选择自己信任的主机，并在可信网络中使用。界面上要提示。
-- A 离线时，经它中转的主机也连不上，界面要标明原因。
-- 在 A 上撤销设备，会同时断开该设备经 A 的所有中转连接。
-- Web Push 由 B 直接发出，不经过 A。
+- It is A that accesses the address of B, so enter one that A can reach, for example the LAN IP of B. B must listen on that address.
+- Only one hop is forwarded, and only to the WebSocket entry of a pastai. A does not store the address or credential of B.
+- A can see all traffic of B and its device credential, and the connection between A and B is plaintext. Choose only hosts you trust, and use this only in a trusted network. The UI must point this out.
+- When A is offline, the hosts relayed through it are unreachable too, and the UI must state the reason.
+- Revoking a device on A also disconnects all relayed connections of that device through A.
+- Web Push is sent by B directly, not through A.
 
 ## Web Push
 
-推送尚未实现。目前只有本地浏览器通知，在本轮结束、出错或等待用户（`ask`、审批、计划确认）时发出，且只针对已在标签页中打开的会话：由打开着的页面根据会话列表的状态变化发出，默认关闭，在设置里开启；任一页面在前台时不通知。页面关闭或被手机系统挂起后收不到，这要靠下面的推送。
+Push is not implemented yet. At present there are only local browser notifications, when a turn ends, fails or waits for the user (`ask`, approval, plan confirmation), and only for sessions that are open in a tab: the open page sends them, based on state changes in the session list. They are off by default and enabled in the settings; there is no notification while any page is in the foreground. Nothing arrives when the page is closed or suspended by the phone's system; that takes the push described below.
 
-- 触发：需要审批、`ask` 等待回答、本轮结束、出错。用户可以分别开关；页面在前台时不推送。
-- 推送内容只含主机、会话标题和事件类型，不含代码或对话正文。点击后打开对应会话。
-- daemon 需要能访问浏览器厂商的推送服务。
-- iOS 需要先把网页添加到主屏幕。
-- 一个 Service Worker 注册只能有一个推送订阅，并绑定一把 VAPID 公钥。为了多主机共用，由前端生成 VAPID 密钥对，配对后交给每台主机。此设计尚未验证。
+- Triggers: an approval is needed, `ask` waits for an answer, a turn ended, an error. The user can switch each on or off; nothing is pushed while the page is in the foreground.
+- A push contains only the host, the session title and the kind of event, no code or conversation text. Tapping it opens the session.
+- The daemon must be able to reach the push services of the browser vendors.
+- iOS requires adding the page to the home screen first.
+- A Service Worker registration can have only one push subscription, bound to one VAPID public key. To share it among several hosts, the frontend generates the VAPID key pair and hands it to each host after pairing. This design is not verified yet.

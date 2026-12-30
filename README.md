@@ -25,7 +25,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Several hosts in one page: add them by their pairing links, name them, and see the sessions of all of them together
 - Per-device pairing, revocable at any time
 
-Web Push and reaching a host through another one are not implemented yet; see [docs/plan.md](docs/plan.md) (in Chinese).
+Web Push and reaching a host through another one are not implemented yet; see [docs/plan.md](docs/plan.md).
 
 ## Usage
 

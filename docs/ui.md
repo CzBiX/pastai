@@ -1,21 +1,21 @@
-# 界面
+# User interface
 
-参考 paseo。
+Follows paseo.
 
-- **PC**：三栏。左侧先列出“等待输入 / 待查看 / 工作中”的会话，其余按工作区分组；中间是可分屏的标签页，放不下时标签栏右侧出现列出全部标签页的按钮；右侧是文件和改动，改动视图底部是 Commit 按钮，默认收起，由标签栏右端的按钮打开，可调整宽度。
-- **多台主机**：“等待输入 / 待查看 / 工作中”汇总所有主机的会话，每行注明主机；其余先按主机、再按工作区分组。新会话、终端和文件面板跟随当前标签页所在的主机，新建会话和添加工作区的对话框里可以换主机。只有一台主机时不显示主机这一层。
-- **手机（宽度小于 600px）**：中间是当前标签页，左右是抽屉（左边会话，右边文件和改动），菜单改为底部面板，终端带辅助按键栏。
-- **omp 功能**：审批、`ask` 表单、计划确认、todo、子 agent、排队消息、模型与思考强度、上下文用量、`/` 命令。
-- **模型状态**：输入框工具栏按 TUI 状态栏的样式显示模型和思考强度，如 `Opus 5.6 · ◒ high`：模型名去掉 `Claude ` 前缀，思考强度用图标加缩写（`min`、`med`）。两者在一个按钮里，点击打开模型窗口，模型和思考强度都在里面设置。选中模型后窗口不关闭，以便接着选新模型的思考强度；再选一次当前模型即关闭。
-- **advisor**：输入框工具栏的模型按钮后面是单独的眼睛按钮（TUI 的紧跟模型名），点击开关，等同于 `/advisor on` 和 `/advisor off`；关闭时是灰色的划线眼睛，omp 未运行时不显示。开关只在当前 omp 进程内有效，omp 重启后恢复为配置里的 `advisor.enabled`。颜色规则同 TUI：绿色为正常，红色为出错，黄色为额度用完，灰色为没有可用的 advisor；悬停显示每个 advisor 的名称、状态和模型。TUI 审查完会换成闭眼图标，RPC 不提供这个状态，所以网页不区分。
-- **模型选择**：顺序、搜索和 `@` 角色由 omp 的 `get_model_picker` 决定，与 TUI 一致。它不能筛选，也没有上下文大小、价格等信息，所以 daemon 取全部结果，再用 `get_available_models` 补充，并按 Provider、推理和图片输入筛选。RPC 不区分免费与价格未知，因此不显示零价格，也不提供免费筛选。
-- **引用（`@`）**：输入 `@` 列出可引用的内容，语法、插入的文字和“文件优先”的规则与 TUI 一致，发送后由 omp 解析。
-  - 范围有 Files、Models（`@m:` 或 `^`）、Chat（`@chat:`，同目录的其他会话）和 Git（`@git:`，可再限定 `branch:`、`commit:`、`tag:`、`diff:`），列表上方的按钮可切换。只输入 `@` 时列出有改动的文件和当前目录。
-  - 选中目录后继续列出其中的内容。路径含空格等 omp 会截断的字符时自动加引号。`@a.ts:10-20` 保留行号，但和 TUI 一样，omp 不会附上文件内容。
-  - `^` 只列出模型支持的思考强度，因为 omp 会把不支持的当成普通文字。
-  - 文件和 git 引用由 daemon 直接读取，不经过 omp 进程；模型由 omp 查询，所以会启动进程。
-  - 未做：GitHub 的 PR 和 issue、MCP 资源、SSH 主机、密钥、其他正在运行的 omp（`agent://`）。手动输入它们的完整写法仍然有效。
+- **PC**: three columns. The left one lists the sessions that are "Needs input / Ready to review / Working" first, the others grouped by workspace; in the middle are the tabs, which can be split into panes, and when they do not fit, a button that lists all tabs appears at the right of the tab bar; on the right are files and changes, with the Commit button at the bottom of the changes view. The right column is collapsed by default, opened by the button at the right end of the tab bar, and its width can be adjusted.
+- **Multiple hosts**: "Needs input / Ready to review / Working" combines the sessions of all hosts, each row naming its host; the others are grouped by host first, then by workspace. New sessions, terminals and the files panel follow the host of the current tab, and the dialogs for a new session and for adding a workspace can switch the host. With only one host, this level is not shown.
+- **Phone (width below 600px)**: the current tab is in the middle, with drawers on both sides (sessions on the left, files and changes on the right); menus become bottom sheets, and terminals have a bar of helper keys.
+- **omp features**: approvals, `ask` forms, plan confirmation, todo, subagents, queued messages, model and thinking level, context usage, `/` commands.
+- **Model status**: the composer toolbar shows model and thinking level in the style of the TUI's status bar, such as `Opus 5.6 · ◒ high`: the model name without the `Claude ` prefix, the thinking level as an icon and abbreviation (`min`, `med`). Both are in one button, which opens the model window, where both are set. The window does not close after selecting a model, so that the thinking level of the new model can be chosen next; selecting the current model again closes it.
+- **advisor**: after the model button in the composer toolbar is a separate eye button (in the TUI it directly follows the model name); clicking it toggles the advisor, the same as `/advisor on` and `/advisor off`. When off it is a gray crossed-out eye, and it is not shown while omp is not running. The switch applies only to the current omp process; after omp restarts, `advisor.enabled` of the configuration applies again. The colors follow the TUI: green is normal, red is an error, yellow is quota exhausted, gray is no advisor available; hovering shows the name, state and model of each advisor. The TUI changes to a closed eye when a review is finished; the RPC does not provide this state, so the page makes no distinction.
+- **Model selection**: order, search and `@` roles are decided by omp's `get_model_picker`, as in the TUI. It cannot filter and has no information such as context size or price, so the daemon fetches all results, adds what `get_available_models` provides, and filters by provider, reasoning and image input. The RPC does not distinguish free from unknown prices, so zero prices are not shown and there is no filter for free models.
+- **References (`@`)**: typing `@` lists what can be referenced. The syntax, the inserted text and the rule that files take precedence match the TUI, and omp resolves them after sending.
+  - The scopes are Files, Models (`@m:` or `^`), Chat (`@chat:`, other sessions in the same directory) and Git (`@git:`, which can be narrowed with `branch:`, `commit:`, `tag:`, `diff:`); the buttons above the list switch between them. A lone `@` lists changed files and the current directory.
+  - Selecting a directory goes on to list its contents. Paths with spaces or other characters at which omp would cut them off are quoted automatically. `@a.ts:10-20` keeps the line numbers but, as in the TUI, omp does not attach the content of the file.
+  - `^` lists only the thinking levels the model supports, because omp treats unsupported ones as ordinary text.
+  - File and git references are read by the daemon directly, without the omp process; models are queried from omp, which starts the process.
+  - Not done: GitHub PRs and issues, MCP resources, SSH hosts, secrets, other running omp instances (`agent://`). Typing their full form by hand still works.
 
-界面、CLI 输出和错误信息都用英文，不做多语言切换；日期、时间和数字用浏览器的本地格式，相对时间（`5m ago`）用英文。
+The interface, CLI output and error messages are in English, without switching between languages; dates, times and numbers use the browser's locale, and relative times (`5m ago`) are English.
 
-从 tern 借鉴功能，不借鉴绘制方式：空闲休眠、待处理状态提示、手机上审批、把选中代码发给 agent。tern 里的 omp 界面由 omp 通过 Surface Protocol 描述、tern 原生绘制，网页端照搬等于重写一套渲染器。
+From tern we borrow features, not the way of drawing: idle sleep, hints for pending states, approvals on the phone, sending selected code to the agent. In tern, omp describes its interface through the Surface Protocol and tern draws it natively; copying that on the web would amount to rewriting a renderer.
