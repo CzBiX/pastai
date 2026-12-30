@@ -5,7 +5,7 @@ import { Button } from "../ui/button";
 import { levelColor, Meter, share } from "../ui/meter";
 import { Spinner } from "../ui/spinner";
 import { setDialog } from "./dialog-state";
-import { timeAgo, timeUntil } from "./text";
+import { clockTime, timeAgo, timeUntil } from "./text";
 
 /** omp keeps its answers for five minutes, so asking more often shows nothing new. */
 const MAX_AGE = 5 * 60_000;
@@ -128,7 +128,9 @@ export function UsageDetails(props: { host: Host }) {
                 )}
               </Show>
             </h3>
-            <LimitRows limits={account().limits} />
+            <For each={account().limits} keyed={false}>
+              {limit => <LimitDetails limit={limit()} />}
+            </For>
           </section>
         )}
       </For>
@@ -136,6 +138,26 @@ export function UsageDetails(props: { host: Host }) {
         <span class={["icon-[carbon--renew] size-4", { "animate-spin": usage().loading() }]} aria-hidden="true" />
         Refresh
       </Button>
+    </div>
+  );
+}
+
+/** A limit on three lines: how much is used, the bar, and when it resets. */
+function LimitDetails(props: { limit: UsageLimit }) {
+  return (
+    <div class="mt-3 tabular-nums">
+      <div class="flex justify-between gap-2">
+        <span class="min-w-0 truncate">{props.limit.label}</span>
+        <span class={["shrink-0", levelColor(props.limit.used, "text-fg")]}>{share.format(props.limit.used)} used</span>
+      </div>
+      <Meter used={props.limit.used} class="mt-1 block h-1.5!" />
+      <Show when={props.limit.resetsAt}>
+        {at => (
+          <p class="mt-1 text-muted">
+            resets in {timeUntil(at())} · {clockTime(at())}
+          </p>
+        )}
+      </Show>
     </div>
   );
 }
@@ -175,6 +197,7 @@ export function ProviderLimits(props: { host: Host; provider: string }) {
   );
 }
 
+/** The limits in the narrow panel of the context ring, on two lines each. */
 function LimitRows(props: { limits: UsageLimit[] }) {
   return (
     <For each={props.limits} keyed={false}>

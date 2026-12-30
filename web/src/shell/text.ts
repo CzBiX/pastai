@@ -6,6 +6,10 @@ setInterval(() => setNow(Date.now()), 30_000);
 const relative = new Intl.RelativeTimeFormat("en", { style: "narrow" });
 const thisYear = new Intl.DateTimeFormat(undefined, { month: "numeric", day: "numeric" });
 const otherYear = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "numeric", day: "numeric" });
+const clock: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+const today = new Intl.DateTimeFormat(undefined, clock);
+const thisWeek = new Intl.DateTimeFormat(undefined, { weekday: "short", ...clock });
+const later = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", ...clock });
 
 /** How long ago something was; keeps itself up to date. */
 export function timeAgo(time: number): string {
@@ -26,6 +30,13 @@ export function timeUntil(time: number): string {
   if (days) return hours % 24 ? `${days}d${hours % 24}h` : `${days}d`;
   if (hours) return minutes % 60 ? `${hours}h${minutes % 60}m` : `${hours}h`;
   return `${minutes}m`;
+}
+
+/** The time of something to come, with the weekday unless it is today, or the date when that is a week away or more. */
+export function clockTime(time: number): string {
+  const day = new Date(now());
+  const midnightIn = (days: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + days).getTime();
+  return (time < midnightIn(1) ? today : time < midnightIn(7) ? thisWeek : later).format(time);
 }
 
 /** A path with the home directory shown as ~. */

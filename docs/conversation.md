@@ -77,6 +77,7 @@ In the composer toolbar, the cost is always shown to the left of the context rin
 The bottom of the sidebar shows the limits of each account, following paseo: one group per account, with a usage bar and percentage per time window; clicking it shows all limits and their reset times. They are those of the current host (`currentHost()`), not of all hosts together; with several hosts, the title of the details names it.
 
 - The data comes from `omp usage --json`, which reads all accounts at once; the account limits in the context ring use the same data.
+- The details give each limit three lines: its name and the share used, the bar, and when it resets, both as the time left and as the time of day (with the weekday when it is not today, with the date when it is a week away or more).
 - The details show when omp obtained the data of each account (`fetchedAt`), and it can be refreshed by hand. Refreshing by hand only reads again and does not clear omp's cache: if the provider refused the request after clearing, the limits of that account would disappear altogether.
 - It is read every 5 minutes while both the sidebar and the page are visible (omp itself also caches for 5 minutes); on failure the last numbers stay and it retries after 1 minute.
 - When a window has several limits, the bottom shows only the first, which is the general one; at most three rows, the rest is in the details. Limits without a ratio (such as unlimited ones) are not shown.
