@@ -26,7 +26,14 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # Upgraded by hand with `cap migrate`, see docs/android.md.
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
     groups:
+      # A dependency joins the first group that matches it.
+      capacitor:
+        patterns: ["@capacitor/*"]
       web:
         update-types: [minor, patch]
 
@@ -37,6 +44,10 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # Upgraded by hand, to the versions that Capacitor uses.
+      - dependency-name: com.android.tools.build:gradle
+      - dependency-name: gradle-wrapper
     groups:
       android:
         update-types: [minor, patch]

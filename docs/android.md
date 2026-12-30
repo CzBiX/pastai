@@ -33,6 +33,13 @@
 - 需要 WebView 126 以上（`URL.parse`），过旧时显示 `web/old-webview.html`。
 - 退到后台后，系统随时可能挂起应用，连接会断开；回到前台时按游标恢复，与浏览器相同。
 
+## 依赖升级
+
+- `@capacitor/*` 的小版本由 Dependabot 合成一个 PR，因为 `core`、`android`、`cli` 必须一起升级；合并前在手机上试一下连接、后退和粘贴。
+- androidx 库的版本用 Capacitor 自带的默认值，随 `@capacitor/android` 更新，不写进 `variables.gradle`。应用直接引用的库写在 `app/build.gradle`，由 Dependabot 更新。
+- Capacitor 的大版本、AGP 和 Gradle 手动升级，Dependabot 不会提醒。AGP 和 Gradle 用 Capacitor 当前版本所用的搭配。
+- 升级大版本：按官方指南，先升级 `@capacitor/cli`，再在 `web/` 运行 `pnpm exec cap migrate`，然后检查差异：`targetSdkVersion` 会被提高，要改回（见“连接”）；`variables.gradle` 里会重新加入库的版本，要删掉。最后运行 `just check`、`just android` 并在手机上测试。
+
 ## 以后
 
 - 通知：系统挂起应用后，本地通知发不出来。要在后台收到，需要前台服务保持连接，或者推送。
