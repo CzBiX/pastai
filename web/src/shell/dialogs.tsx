@@ -1,5 +1,7 @@
+import type { JSX } from "@solidjs/web";
 import { createMemo, Match, Show, Switch } from "solid-js";
 import { DiscardForm } from "../files/discard-form";
+import { severalHosts } from "../state/app";
 import { Sheet } from "../ui/sheet";
 import { UsageDetails } from "./account-usage";
 import { DeleteForm } from "./delete-form";
@@ -21,8 +23,14 @@ const TITLES: Record<Exclude<DialogState["kind"], "pair">, string> = {
   discard: "Discard changes",
 };
 
-function titleOf(state: DialogState): string {
+function titleOf(state: DialogState): JSX.Element {
   if (state.kind === "pair") return state.host ? `Pair ${state.host.name()} again` : "Add host";
+  if (state.kind === "usage" && severalHosts())
+    return (
+      <>
+        Usage on <span class="font-normal text-muted">{state.host.name()}</span>
+      </>
+    );
   return TITLES[state.kind];
 }
 

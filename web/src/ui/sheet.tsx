@@ -9,7 +9,7 @@ import { closeOnBack } from "./close-on-back";
 interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  title: JSX.Element;
   /** Extra classes of the panel, e.g. a width. */
   class?: string;
   /** Whether it shows content whose text can be selected, rather than controls. */

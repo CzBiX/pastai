@@ -74,7 +74,7 @@ In the composer toolbar, the cost is always shown to the left of the context rin
 - The other numbers come from the session file, so past sessions show them too. Cost is calculated at list prices and includes subagents; not shown when the model has no price.
 - The live speed uses an internal interface of omp: after upgrading omp, rerun `TestRate`.
 
-The bottom of the sidebar shows the limits of each account, following paseo: one group per account, with a usage bar and percentage per time window; clicking it shows all limits and their reset times.
+The bottom of the sidebar shows the limits of each account, following paseo: one group per account, with a usage bar and percentage per time window; clicking it shows all limits and their reset times. They are those of the current host (`currentHost()`), not of all hosts together; with several hosts, the title of the details names it.
 
 - The data comes from `omp usage --json`, which reads all accounts at once; the account limits in the context ring use the same data.
 - The details show when omp obtained the data of each account (`fetchedAt`), and it can be refreshed by hand. Refreshing by hand only reads again and does not clear omp's cache: if the provider refused the request after clearing, the limits of that account would disappear altogether.
