@@ -10,6 +10,7 @@ import { setFilesDrawerOpen } from "../shell/sidebar-state";
 import { focusedTab } from "../shell/tab-info";
 import { baseName, shortPath } from "../shell/text";
 import { IconButton } from "../ui/button";
+import { CountBadge } from "../ui/count-badge";
 import { Spinner } from "../ui/spinner";
 import { Changes } from "./changes";
 import { CommitBar } from "./commit-bar";
@@ -139,7 +140,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
             aria-pressed={panel.view === "files" ? "true" : "false"}
             onClick={() => changePanel(state => void (state.view = "files"))}
           >
-            <span class="icon-[carbon--folder-tree] size-4 shrink-0 @max-[245px]:hidden" aria-hidden="true" />
+            <span class="icon-[carbon--folder-tree] size-4 shrink-0 @max-[252px]:hidden" aria-hidden="true" />
             Files
           </button>
           <button
@@ -148,13 +149,9 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
             aria-pressed={panel.view === "changes" ? "true" : "false"}
             onClick={() => changePanel(state => void (state.view = "changes"))}
           >
-            <span class="icon-[carbon--compare] size-4 shrink-0 @max-[245px]:hidden" aria-hidden="true" />
-            <span class="flex items-baseline gap-1.5">
-              Changes
-              <Show when={current()?.status?.total}>
-                {total => <span class="text-xs font-normal tabular-nums">{total()}</span>}
-              </Show>
-            </span>
+            <span class="icon-[carbon--compare] size-4 shrink-0 @max-[252px]:hidden" aria-hidden="true" />
+            Changes
+            <Show when={current()?.status?.total}>{total => <CountBadge count={total()} />}</Show>
           </button>
         </div>
         <IconButton

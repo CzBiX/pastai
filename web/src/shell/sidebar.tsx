@@ -3,6 +3,7 @@ import type { SessionSummary } from "../protocol.gen";
 import { severalHosts } from "../state/app";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
+import { CountBadge } from "../ui/count-badge";
 import { Spinner } from "../ui/spinner";
 import { UsageSummary } from "./account-usage";
 import { statusText } from "./current-host";
@@ -213,7 +214,7 @@ function SectionTitle(props: { title: string; icon: string; count?: number }) {
     <h2 class="flex h-7 items-center gap-2 px-2 text-[13px]/5 font-medium text-muted touch:text-sm">
       <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
       {props.title}
-      <Show when={props.count}>{count => <span class="text-xs font-normal">{count()}</span>}</Show>
+      <Show when={props.count}>{count => <CountBadge count={count()} />}</Show>
     </h2>
   );
 }

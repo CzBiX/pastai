@@ -9,6 +9,7 @@ import { fileTab } from "../state/layout";
 import { attempt } from "../state/toast";
 import { isTouch } from "../state/ui";
 import { IconButton } from "../ui/button";
+import { CountBadge } from "../ui/count-badge";
 import { Menu } from "../ui/menu";
 import { CHANGE_LOOKS } from "./change-looks";
 import { canDiscard, type ChangeRow, changeRows, canStage, pathsOf } from "./change-rows";
@@ -157,9 +158,9 @@ function ChangeList(props: {
     const discardable = () => (row().part === "unstaged" ? row().list.changes.filter(canDiscard) : []);
     return (
       <li class="flex h-7 items-center pr-1 pl-2 text-xs text-muted touch:h-9">
-        <h3 class="min-w-0 flex-1 truncate font-medium">
-          {row().part === "staged" ? "Staged changes" : "Changes"}{" "}
-          <span class="font-normal tabular-nums">{row().list.total}</span>
+        <h3 class="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
+          <span class="truncate">{row().part === "staged" ? "Staged changes" : "Changes"}</span>
+          <CountBadge count={row().list.total} />
         </h3>
         <Show when={discardable().length > 0}>
           <IconButton
