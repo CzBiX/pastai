@@ -142,7 +142,7 @@ func serve(args []string) error {
 
 	environ, err := omp.ShellEnv(ctx)
 	if err != nil {
-		log.Warn("could not read the login shell environment, using the daemon's own", "err", err)
+		log.Warn("the environment of the login shell may be incomplete", "err", err)
 	}
 	ompPath, err := omp.Find(environ)
 	if err != nil {
