@@ -44,7 +44,7 @@ export function Phone(props: { host: Host }) {
                 </span>
                 <UnsavedMark info={tabInfo(tab())} />
                 <span
-                  class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-sm border border-muted px-1 text-xs text-muted"
+                  class="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-sm border border-muted px-1 text-xs text-muted"
                   aria-hidden="true"
                 >
                   {tabs().length}
