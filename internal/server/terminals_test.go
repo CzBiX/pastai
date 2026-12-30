@@ -185,13 +185,13 @@ func TestTerminalEnds(t *testing.T) {
 	c.must("terminals.watch", nil, nil)
 	created := c.openTerminal(h.cwd)
 	id := c.attach(created.ID)
-	c.typeIn(id, "echo last words; exit 3\n")
+	c.typeIn(id, "echo last' 'words; exit 3\n")
 	c.until("the end", func() bool { return len(c.terminals) == 1 && c.terminals[0].Exit != nil })
 	if exit := *c.terminals[0].Exit; exit != (protocol.TerminalExit{Code: 3}) {
 		t.Errorf("exit: %+v", exit)
 	}
 	id = c.attach(created.ID)
-	c.waitOutput(id, "\nlast words")
+	c.waitOutput(id, "last words")
 	c.closeTerminal(created.ID, false)
 	c.until("the list", func() bool { return len(c.terminals) == 0 })
 }
