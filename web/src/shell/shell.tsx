@@ -23,6 +23,7 @@ import { Pairing } from "./pairing";
 import { Panes } from "./panes";
 import { Phone } from "./phone";
 import { Resizer } from "./resizer";
+import { createTabShortcuts } from "./shortcuts";
 import { Sidebar } from "./sidebar";
 import { changeSidebar, closeDrawers, MAX_WIDTH, MIN_WIDTH, sidebar } from "./sidebar-state";
 import { focusedTab, tabInfo } from "./tab-info";
@@ -86,6 +87,7 @@ function Workbench(props: { host: Host }) {
       changePanel(state => void (state.width = Math.min(MAX_FILES_WIDTH, Math.max(MIN_FILES_WIDTH, from - distance))));
   };
   createQuickOpen();
+  createTabShortcuts(() => props.host);
   // Terminal UIs end by themselves, also while the page is away.
   createEffect(staleTerminalTabs, stale => stale.map(tab => copyTab(tab) as TerminalTab).forEach(settleTerminalTab));
   // The files stay at the last directory while a tab has none.

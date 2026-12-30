@@ -1,7 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, flush, For, onSettled, Show } from "solid-js";
+import { shortcut } from "../files/keys";
 import { changeLayout, closeTab, keepTab, layout, moveTab, splitTab } from "../state/app";
 import { copyTab, type Pane, type Tab, tabKey } from "../state/layout";
+import { ownWindow } from "../state/ui";
 import { IconButton } from "../ui/button";
 import { Menu, type MenuItem, openContextMenu } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
@@ -243,11 +245,17 @@ export function TabBar(props: TabBarProps) {
             </span>
           }
         >
-          <IconButton icon="icon-[carbon--add]" label="New session" onClick={() => void props.newSession.start()} />
+          <IconButton
+            icon="icon-[carbon--add]"
+            label="New session"
+            title={ownWindow() ? `New session (${shortcut("N")})` : "New session"}
+            onClick={() => void props.newSession.start()}
+          />
         </Show>
         <IconButton
           icon="icon-[carbon--terminal]"
           label="New terminal"
+          title={ownWindow() ? `New terminal (${shortcut("T")})` : "New terminal"}
           disabled={props.newTerminal.starting()}
           onClick={() => void props.newTerminal.start()}
         />

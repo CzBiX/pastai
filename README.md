@@ -19,7 +19,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Terminals in the browser, on phones with a bar of helper keys; the programs in them go on when you disconnect
 - Automatic recovery after a disconnect, without losing messages
 - Running sessions and terminals go on while the daemon restarts, for example into a new version
-- Desktop and phone layouts, installable as a PWA
+- Desktop and phone layouts, installable as a PWA; installed on a computer, it has the usual shortcuts for tabs, such as Ctrl/Cmd+W, T and N
 - An Android app for hosts without HTTPS, such as those on your local network
 - Every session, file and terminal has its own address, with browser back and forward between them
 - Several hosts in one page: add them by their pairing links, name them, and see the sessions of all of them together

@@ -13,6 +13,16 @@ export const isMobile = media("(max-width: 599px)");
 /** Touch as the main pointer: Enter makes a new line, controls are larger. */
 export const isTouch = media("(pointer: coarse)");
 
+const standalone = media("(display-mode: standalone)");
+const fullscreen = media("(display-mode: fullscreen)");
+const OWN_WINDOW = "pastai.own-window";
+if (standalone()) sessionStorage.setItem(OWN_WINDOW, "true");
+/**
+ * Whether this is an installed app with a window of its own, rather than a tab of the browser.
+ * In full screen both only say that they are, also after a reload.
+ */
+export const ownWindow = (): boolean => standalone() || (fullscreen() && sessionStorage.getItem(OWN_WINDOW) !== null);
+
 const viewport = window.visualViewport;
 const covered = () =>
   // Zoomed in, the visual viewport is smaller without a keyboard.
