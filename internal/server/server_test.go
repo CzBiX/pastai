@@ -2326,7 +2326,13 @@ func TestShellTerminal(t *testing.T) {
 		t.Skip("zsh is not installed")
 	}
 	t.Setenv("SHELL", zsh)
-	t.Setenv("ZDOTDIR", t.TempDir())
+	// Without a file of the user, zsh asks how to set one up; the compinit of Ubuntu
+	// asks about directories that others may write.
+	config := t.TempDir()
+	if err := os.WriteFile(filepath.Join(config, ".zshenv"), []byte("skip_global_compinit=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZDOTDIR", config)
 	h := newHost(t, "")
 	c := h.pair()
 	id := c.create(h.cwd)
@@ -2529,7 +2535,7 @@ func TestServices(t *testing.T) {
 		t.Fatalf("omp's daemon and the service: %v", pids)
 	}
 	c.must("session.service.stop", params, nil)
-	// omp's daemon reported the end before it answered.
+	// The list has the end before the answer.
 	if !slices.ContainsFunc(c.events, func(ev protocol.SessionEvent) bool {
 		return ev.SessionID == id && len(ev.Services) == 1 && ev.Services[0].EndedAt > 0
 	}) {

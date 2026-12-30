@@ -155,6 +155,22 @@ func (v *services) setUnit(unit omp.Unit, removed bool) bool {
 	return before != unit
 }
 
+// setEnded takes the end of a run from the answer to a stop, unless a newer run is
+// known already; it reports whether a list may show it.
+func (v *services) setEnded(unit omp.Unit) bool {
+	if !serviceEnded(protocol.ServiceStatus(unit.State)) {
+		return false
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	before, known := v.units[unit.ID]
+	if !known || before.Generation != unit.Generation || before == unit {
+		return false
+	}
+	v.units[unit.ID] = unit
+	return true
+}
+
 // list returns the services of a directory that run or ended lately, live ones
 // first, then the newest first, and why there are none when they cannot be read.
 // Those whose owner is not own are marked, and left out once they ended.
@@ -614,6 +630,10 @@ func (s *Session) StopService(ctx context.Context, id string) error {
 	}
 	if now.Generation != unit.Generation && !serviceEnded(protocol.ServiceStatus(now.State)) {
 		return badRequest("The service was restarted meanwhile and was left running")
+	}
+	// omp's daemon may answer before it reports the end.
+	if s.hub.services.setEnded(now) {
+		s.hub.showServices()
 	}
 	return nil
 }
