@@ -31,7 +31,7 @@ export function KeyBar(props: KeyBarProps) {
     <For each={list} keyed={key => key.label}>
       {key => (
         <Key label={key().label} onPress={() => props.onPress(key().press)}>
-          {key().icon ? <span class={["size-5", key().icon]} aria-hidden="true" /> : key().label}
+          {key().icon ? <span class={["size-4", key().icon]} aria-hidden="true" /> : key().label}
         </Key>
       )}
     </For>
@@ -54,7 +54,7 @@ export function KeyBar(props: KeyBarProps) {
       </Key>
       {keys(MORE_KEYS)}
       <Key label="Paste" onPress={() => props.onPaste()}>
-        <span class="icon-[carbon--paste] size-5" aria-hidden="true" />
+        <span class="icon-[carbon--paste] size-4" aria-hidden="true" />
       </Key>
     </div>
   );
@@ -68,7 +68,7 @@ function Key(props: { label: string; pressed?: boolean; onPress: () => void; chi
       aria-label={props.label}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
       class={[
-        "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 font-mono text-sm select-none",
+        "inline-flex h-8 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-xs select-none",
         props.pressed ? "bg-accent text-accent-fg" : "bg-bg active:bg-control-strong",
       ]}
       onClick={() => props.onPress()}
