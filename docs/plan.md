@@ -19,6 +19,8 @@ This document is the overview: scope, principles, architecture, phases. The desi
 | [android.md](android.md) | Android app: structure, differences from the browser, build |
 | [ui.md](ui.md) | PC and phone layout, model selection, interface language |
 | [tech.md](tech.md) | Choice of dependencies, virtual list |
+| [web.md](web.md) | Rules for the frontend code |
+| [development.md](development.md) | Dev daemons, adding RPC methods, database, tests |
 
 ## Scope
 

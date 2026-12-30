@@ -47,3 +47,10 @@ Directories, status, diffs and open files are read again when: a tool or a turn 
 - Selecting lines in a file or diff brings up the "Send to agent" button; the shortcut is Ctrl/Cmd+Shift+L. One can select text or click line numbers: on PC by dragging or holding Shift, on phones by tapping the first and then the last line.
 - What is added to the end of the draft is the path relative to the session's directory with the line numbers, such as `src/a.ts:10-20`, and a code block, whose fence is longer than any fence in the code. When both deleted and other lines are selected in a diff, the code has `+` and `-` signs and the line numbers are those of the new file; when only deleted lines are selected, the old line numbers are used, with a note. It is not sent automatically. Beyond 50,000 characters only the path and line numbers are added.
 - By default it goes to the most recently focused session that has the same directory or contains the file; the menu offers other sessions or a new one. When there is no suitable session, a new one is created. It then switches to that session and focuses the composer; with split panes on PC, the session is shown in another pane so that the file stays visible.
+
+## Rules for the code
+
+- Run git only through `Git.run`: it keeps the user's configuration from changing the output, takes no locks (unless `writes` is set) and has a timeout. A new option of git that changes a format has to be pinned there or in `diffOptions`.
+- Discarding (`internal/git/index.go`) acts on what `git status` says at that moment, never on the kind of change the client saw.
+- Committing is `omp commit` in a terminal (`internal/hub/commit.go`); pastai itself never commits.
+- Unsaved text is in `localStorage`, one entry per window (`web/src/state/unsaved.ts`).

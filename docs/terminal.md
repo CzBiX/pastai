@@ -37,3 +37,10 @@ Some special cases:
 - **The conversation went on in another file** (`continuationOf`): `--resume` would open that session instead, so this is refused, with a hint to open that one.
 
 After upgrading omp, rerun `go test ./internal/server -run TerminalUI`.
+
+## Rules for the code
+
+- Output goes to the ring of `terminal.Terminal`, from which each connection pulls at its own position (`conn.output`). Input goes from the read loop straight to the supervisor.
+- What the supervisor keeps of a terminal starts at the start of the ring, together with the terminal modes set before it (`internal/terminal/tracker.go`). Its limit for unsaved output must stay above the size of the ring, or the program blocks for good.
+- `Hub.Close` closes the connection to the supervisor, so `terminal.Manager.Close` comes before it.
+- `Hub.New` gives the sessions named in the saved state of terminals back to them, before a client can connect.

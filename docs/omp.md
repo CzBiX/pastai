@@ -58,3 +58,28 @@ Modeled on paseo: the supervisor is the parent process, and the daemon is a chil
 - A goal does not continue by itself by default; `"rpc"` has to be added to `goal.continuationModes`.
 
 Except for goal, these cases are handled by [opening in the terminal UI](terminal.md#opening-in-the-terminal-ui).
+
+## Rules for the code
+
+Where things are in `internal/hub`: `session.go` session state and commands; `proc.go` omp process and frames; `client.go` RPC connection that survives restarts; `restore.go` saved state; `tui.go` handing a session to omp's terminal UI and back; `agents.go`, `jobs.go`, `services.go` subagents, background tasks and named services; `shell.go` the user's `!` commands; `hub.go` list and lifecycle. In `internal/omp`: `transcript.go`, `entry.go`, `list.go` omp's JSONL format, conversion and listing. In `internal/supervisor`: `supervisor.go` daemon restarts, control socket and single-instance lock; `keeper.go` omp processes and terminals, and their unsaved output.
+
+Concurrency:
+
+- `proc.gate` serializes omp frames. Run commands that may change the session through `proc.switching`; it verifies where the process went before more frames are handled.
+- `Session.starting` serializes starting and stopping the process.
+- `Subscriber.Send` must not block.
+- After changing state call `publishState` (sends only differences); after changing list data call `hub.touch`.
+
+Sessions and processes:
+
+- `Session.ensure` starts a process only when an action needs it, or when a new session is shown. While `Session.terminal` is set, the session belongs to omp's terminal UI, and `ensure`/`start` refuse it: whatever would start a process or change the session must go through them.
+- When omp changes the id, the process follows the new session and the old one publishes `moved`.
+- State of a session that omp cannot be asked for (streamed message, running tools, open requests) belongs in `saved` (`restore.go`), or it is lost on a restart. When such state changes outside of a frame, call `client.mark()`.
+- Keep the supervisor small and unaware of the omp protocol, because it outlives upgrades of the daemon. Raise `linkVersion` when old and new cannot work together.
+
+The omp extension (`internal/omp/extension.js`), which every omp process loads and which uses internal modules of omp:
+
+- It predicts the next message (the result is read from the session entries), names the background work a paused run waits for, reports the generation speed and the background jobs (all sent with `setStatus`), stops a job, runs the user's `!` commands, records the current branch in the session file, and turns on `tools.intentTracing` unless the user configured it.
+- Its commands run through `proc.runExtension`: when omp did not load the extension, it would send them to the model as a message.
+
+The helper process that parses bash commands (`internal/omp/shellview.go`) is not a session.
