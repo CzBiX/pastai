@@ -42,10 +42,10 @@ run:
     go build -o bin/pastai-dev ./cmd/pastai
     bin/pastai-dev --listen 127.0.0.1:7717 & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:7717 pnpm dev --port 5173 --strictPort
 
-# Rebuild the daemon of just run and restart it; running sessions go on.
+# Rebuild the daemon of just run and restart it if it is running; running sessions go on.
 restart:
     go build -o bin/pastai-dev ./cmd/pastai
-    bin/pastai-dev daemon restart
+    bin/pastai-dev daemon restart --if-running
 
 # Build the Android app
 android: generate

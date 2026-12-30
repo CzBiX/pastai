@@ -43,7 +43,7 @@ Modeled on paseo: the supervisor is the parent process, and the daemon is a chil
 - Request IDs get a new prefix on every start, so that a response meant for the old daemon is not mistaken for one of its own.
 - omp processes that have not opened a session yet (still starting, or waiting for another model because the original one is unavailable) are not taken over but stopped.
 - After a crash the daemon is restarted automatically, at intervals that double from 1 second up to 30 seconds; if the very first start fails, everything exits. When a new version fails to start, the omp processes are still kept and it keeps retrying.
-- The management commands are `pastai daemon start|restart|stop|status`, which work through `supervisor.sock` in the data directory. `restart` keeps the original command line options, reads `config.json` again, and runs the binary that is now at the same path.
+- The management commands are `pastai daemon start|restart|stop|status`, which work through `supervisor.sock` in the data directory. `restart` keeps the original command line options, reads `config.json` again, and runs the binary that is now at the same path. When nothing is running, it does the same as `start` without options; with `--if-running`, which `just restart` uses, it does nothing and succeeds, like `systemctl try-restart`.
 - A running omp is not upgraded by `restart`; it uses the new version only when started again after being reclaimed while idle.
 
 ## What rpc-ui cannot do

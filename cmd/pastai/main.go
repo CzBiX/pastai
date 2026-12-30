@@ -35,7 +35,9 @@ const usage = `Usage:
   pastai                           Show this help
   pastai serve [options]           Run in the foreground; "serve" can be left out before options
   pastai daemon start [options]    Run in the background
-  pastai daemon restart            Restart the daemon; omp sessions and terminals keep running
+  pastai daemon restart [--if-running]
+                                   Restart the daemon; omp sessions and terminals keep running.
+                                   Starts it when it is not running, unless --if-running is given
   pastai daemon stop               Stop the daemon, all omp sessions and terminals
   pastai daemon status [--json]    Show whether the daemon runs, and where
   pastai pair [--new]              Show the current pairing links; --new replaces them

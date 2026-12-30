@@ -59,9 +59,12 @@ func manage(args []string) error {
 		return startDaemon(args)
 	}
 	flags := flag.NewFlagSet("pastai daemon "+command, flag.ExitOnError)
-	asJSON := new(bool)
-	if command == "status" {
+	asJSON, ifRunning := new(bool), new(bool)
+	switch command {
+	case "status":
 		asJSON = flags.Bool("json", false, "print JSON")
+	case "restart":
+		ifRunning = flags.Bool("if-running", false, "do nothing when the daemon is not running, instead of starting it")
 	}
 	_ = flags.Parse(args)
 	if flags.NArg() > 0 {
@@ -79,7 +82,15 @@ func manage(args []string) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
 		defer cancel()
-		if err := supervisor.Restart(ctx, dir); err != nil {
+		err := supervisor.Restart(ctx, dir)
+		if errors.Is(err, supervisor.ErrNotRunning) {
+			if *ifRunning {
+				fmt.Println("pastai is not running")
+				return nil
+			}
+			return startDaemon(nil)
+		}
+		if err != nil {
 			return err
 		}
 		return showStatus(ctx, dir, false)

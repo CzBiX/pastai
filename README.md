@@ -42,7 +42,7 @@ bin/pastai pair         # show the pairing links and token; --new replaces the t
 | `pastai` | Show the help |
 | `pastai serve [options]` | Run in the foreground, for example under launchd or systemd; `serve` can be left out before options |
 | `pastai daemon start [options]` | Run in the background; logs go to `daemon.log` in the data directory |
-| `pastai daemon restart` | Restart the daemon with the same command line options, running the binary now installed at its path and reading `config.json` again. Sessions and terminals keep running |
+| `pastai daemon restart [--if-running]` | Restart the daemon with the same command line options, running the binary now installed at its path and reading `config.json` again. Sessions and terminals keep running. When it is not running, this is `pastai daemon start` without options; with `--if-running` it does nothing and succeeds |
 | `pastai daemon stop` | Stop the daemon **and all sessions and terminals** |
 | `pastai daemon status [--json]` | Show addresses, versions, process ids and the number of omp processes and terminals; fails when not running |
 
