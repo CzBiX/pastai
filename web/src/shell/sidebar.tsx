@@ -13,7 +13,7 @@ import { type HostSession, SessionList } from "./session-row";
 import { baseName } from "./text";
 import { WorkspaceGroup } from "./workspace-group";
 
-/** The sessions of all hosts, or of those the user filtered for; new ones start on `host`. `onCollapse` hides it, on a PC. */
+/** The sessions of all hosts, or of those the user filtered for; new ones start on `host`. `onCollapse` hides it. */
 export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   const [query, setQuery] = createSignal("");
   const [archived, setArchived] = createSignal(false);

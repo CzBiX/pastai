@@ -1,4 +1,4 @@
-/** How far a finger moves to the side to open a drawer. */
+/** How far a finger moves to the side to open or close a drawer. */
 const SWIPE = 50;
 
 /** How far a finger moves before its direction counts. */
@@ -7,19 +7,19 @@ const SLOP = 8;
 /** A finger that rests this long first selects text; systems take 500 ms, the terminal takes 400. */
 const HOLD_MS = 400;
 
-/** Pixels per millisecond at which a finger that turned back throws the drawer out again. */
+/** Pixels per millisecond at which a finger that turned back undoes the swipe. */
 const THROW = 0.3;
 
-export type DrawerSide = "left" | "right";
+export type Direction = "left" | "right";
 
-/** A drawer that a finger pulls in, and by how many pixels. */
-export interface Pull {
-  side: DrawerSide;
+/** Where a finger moves to, and by how many pixels so far. */
+export interface Swipe {
+  direction: Direction;
   distance: number;
 }
 
-/** Whether a swipe that starts here means something else than the drawer of that side. */
-function isTaken(target: Element, within: Element, side: DrawerSide): boolean {
+/** Whether a swipe that starts here means something else than the drawer. */
+function isTaken(target: Element, within: Element, direction: Direction): boolean {
   // Zoomed in, a finger moves the page; with text selected, it changes the selection.
   if ((window.visualViewport?.scale ?? 1) > 1.01 || getSelection()?.toString()) return true;
   if (target.closest("input[type=range]")) return true;
@@ -30,24 +30,35 @@ function isTaken(target: Element, within: Element, side: DrawerSide): boolean {
     if (at.scrollWidth <= at.clientWidth) continue;
     const { overflowX, touchAction } = getComputedStyle(at);
     if ((overflowX !== "auto" && overflowX !== "scroll") || touchAction === "none") continue;
-    const rest = side === "left" ? at.scrollLeft : at.scrollWidth - at.clientWidth - at.scrollLeft;
+    const rest = direction === "right" ? at.scrollLeft : at.scrollWidth - at.clientWidth - at.scrollLeft;
     if (rest > 1) return true;
   }
   return false;
 }
 
 /**
- * Pulls in a drawer with a finger that moves to the side, anywhere in the element: at the edges of the screen
- * the system has its own gestures. Returns what stops listening.
+ * Moves a drawer in or out with a finger that moves to the side, anywhere in the element: at the edges of the screen
+ * the system has its own gestures. `onSwipe` gets undefined at the end, `onDone` runs before if the finger went far
+ * enough. Returns what stops listening.
  */
-export function drawerSwipe(
+export function sideSwipe(
   element: HTMLElement,
-  onPull: (pull: Pull | undefined) => void,
-  onOpen: (side: DrawerSide) => void,
+  allows: (direction: Direction) => boolean,
+  onSwipe: (swipe: Swipe | undefined) => void,
+  onDone: (direction: Direction) => void,
 ): () => void {
-  /** `at`, `time`, `speed`: of the last move; the speed is towards the open drawer. */
+  /** `at`, `time`, `speed`: of the last move; the speed is in the direction of the swipe. */
   let touch:
-    | { target: HTMLElement; x: number; y: number; start: number; at: number; time: number; speed: number; pull?: Pull }
+    | {
+        target: HTMLElement;
+        x: number;
+        y: number;
+        start: number;
+        at: number;
+        time: number;
+        speed: number;
+        swipe?: Swipe;
+      }
     | undefined;
   let frame = 0;
 
@@ -57,11 +68,11 @@ export function drawerSwipe(
     touch = undefined;
   };
   const cancel = () => {
-    const pulled = touch?.pull;
+    const swiped = touch?.swipe;
     release();
-    if (!pulled) return;
+    if (!swiped) return;
     // Kobalte starts to open a drawer two frames after it is told to, and would do so even if it was closed before.
-    frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => onPull(undefined))));
+    frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => onSwipe(undefined))));
   };
   const onStart = (event: TouchEvent) => {
     cancel();
@@ -77,35 +88,35 @@ export function drawerSwipe(
     if (!touch) return;
     const { clientX, clientY } = event.touches[0]!;
     const [x, y] = [clientX - touch.x, clientY - touch.y];
-    if (!touch.pull) {
+    if (!touch.swipe) {
       if (Math.hypot(x, y) < SLOP) return;
-      const side = x > 0 ? "left" : "right";
+      const direction = x > 0 ? "right" : "left";
       // What cannot be canceled is scrolling already.
       const other = Math.abs(x) <= Math.abs(y) || !event.cancelable || event.timeStamp - touch.start >= HOLD_MS;
-      if (other || isTaken(touch.target, element, side)) return release();
+      if (other || !allows(direction) || isTaken(touch.target, element, direction)) return release();
       cancelAnimationFrame(frame);
-      touch.pull = { side, distance: 0 };
+      touch.swipe = { direction, distance: 0 };
     }
     // Nothing scrolls, and the terminal leaves the touch alone.
     event.preventDefault();
-    const { side } = touch.pull;
-    const towards = side === "left" ? 1 : -1;
+    const { direction } = touch.swipe;
+    const towards = direction === "right" ? 1 : -1;
     touch.speed = (towards * (clientX - touch.at)) / Math.max(1, event.timeStamp - touch.time);
     touch.at = clientX;
     touch.time = event.timeStamp;
-    touch.pull = { side, distance: Math.max(0, towards * x) };
-    onPull(touch.pull);
+    touch.swipe = { direction, distance: Math.max(0, towards * x) };
+    onSwipe(touch.swipe);
   };
   const onEnd = (event: TouchEvent) => {
-    if (!touch?.pull) return release();
+    if (!touch?.swipe) return release();
     // Otherwise iOS may take a short swipe for a tap.
     if (event.cancelable) event.preventDefault();
-    const { pull, speed, time } = touch;
-    const thrownOut = speed < -THROW && event.timeStamp - time < 60;
-    if (pull.distance < SWIPE || thrownOut) return cancel();
+    const { swipe, speed, time } = touch;
+    const undone = speed < -THROW && event.timeStamp - time < 60;
+    if (swipe.distance < SWIPE || undone) return cancel();
     release();
-    onOpen(pull.side);
-    onPull(undefined);
+    onDone(swipe.direction);
+    onSwipe(undefined);
   };
   element.addEventListener("touchstart", onStart, { passive: true });
   // Before the handlers inside, which see that it is prevented.

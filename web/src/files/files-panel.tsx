@@ -53,23 +53,38 @@ export function createQuickOpen(): void {
 const VIEW =
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-muted hover:bg-hover hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
 
-/** The files and git changes of the directory that the focused tab works in. `onOpen` runs when a file was opened. */
-export function FilesPanel(props: { onOpen?: () => void }) {
+/** The files and git changes of the directory that the focused tab works in. `onOpen` runs when a file was opened. `onClose` hides it, on a phone. */
+export function FilesPanel(props: { onOpen?: () => void; onClose?: () => void }) {
   const host = createMemo(() => (panel.root ? findHost(panel.root.hostId) : undefined));
   return (
     <section class="flex min-h-0 flex-1 flex-col" aria-label="Files and changes">
       <Show
         when={host()}
         keyed
-        fallback={<p class="p-6 text-center text-muted">Open a session to see the files of its directory.</p>}
+        fallback={
+          <>
+            <Show when={props.onClose}>
+              {close => (
+                <div class="flex h-10 shrink-0 items-center justify-end px-2 touch:h-12">
+                  <CloseButton onClick={close()} />
+                </div>
+              )}
+            </Show>
+            <p class="p-6 text-center text-muted">Open a session to see the files of its directory.</p>
+          </>
+        }
       >
-        {root => <Contents host={root} cwd={panel.root!.cwd} onOpen={() => props.onOpen?.()} />}
+        {root => <Contents host={root} cwd={panel.root!.cwd} onOpen={() => props.onOpen?.()} onClose={props.onClose} />}
       </Show>
     </section>
   );
 }
 
-function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
+function CloseButton(props: { onClick: () => void }) {
+  return <IconButton icon="icon-[carbon--close]" label="Hide files and changes" onClick={() => props.onClick()} />;
+}
+
+function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose: (() => void) | undefined }) {
   const [query, setQuery] = createSignal("");
   let input: HTMLInputElement | undefined;
   let onSearchKey: ((event: KeyboardEvent) => void) | undefined;
@@ -145,6 +160,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
             props.host.changes.announce(props.cwd, true);
           }}
         />
+        <Show when={props.onClose}>{close => <CloseButton onClick={close()} />}</Show>
       </div>
       <p
         class="flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs text-muted"

@@ -6,8 +6,8 @@ import { type Tab, tabKey } from "../state/layout";
 import { Button, IconButton } from "../ui/button";
 import { Menu } from "../ui/menu";
 import { Sheet, SideDrawer } from "../ui/sheet";
+import { type Direction, sideSwipe, type Swipe } from "../ui/side-swipe";
 import { Spinner } from "../ui/spinner";
-import { drawerSwipe, type Pull } from "./drawer-swipe";
 import { createNewSession, createNewTerminal } from "./new-session";
 import { PaneContent } from "./pane-content";
 import { keepActions, tabActions } from "./session-actions";
@@ -46,10 +46,17 @@ function TabTitle(props: { tab: Tab }) {
  */
 export function Phone(props: { host: Host }) {
   const [tabsOpen, setTabsOpen] = createSignal(false);
-  const [pull, setPull] = createSignal<Pull>();
-  const pulled = (side: Pull["side"]) => (pull()?.side === side ? pull()!.distance : undefined);
+  const [swipe, setSwipe] = createSignal<Swipe>();
+  const pulled = (direction: Direction) => (swipe()?.direction === direction ? swipe()!.distance : undefined);
   let main!: HTMLElement;
-  onSettled(() => drawerSwipe(main, setPull, side => (side === "left" ? setDrawerOpen : setFilesDrawerOpen)(true)));
+  onSettled(() =>
+    sideSwipe(
+      main,
+      () => true,
+      setSwipe,
+      direction => (direction === "right" ? setDrawerOpen : setFilesDrawerOpen)(true),
+    ),
+  );
   const tabs = () => layout.panes.flatMap(pane => pane.tabs);
   const newSession = createNewSession(() => props.host, focusedTab);
   const newTerminal = createNewTerminal(() => props.host, focusedTab);
@@ -195,17 +202,17 @@ export function Phone(props: { host: Host }) {
       <main ref={main} class="flex min-h-0 flex-1 flex-col">
         <PaneContent tab={focusedTab()} onNew={() => void newSession.start()} />
       </main>
-      <SideDrawer open={drawerOpen()} pulled={pulled("left")} onOpenChange={setDrawerOpen} title="Sessions">
-        <Sidebar host={props.host} />
+      <SideDrawer open={drawerOpen()} pulled={pulled("right")} onOpenChange={setDrawerOpen} title="Sessions">
+        <Sidebar host={props.host} onCollapse={() => setDrawerOpen(false)} />
       </SideDrawer>
       <SideDrawer
         side="right"
         open={filesDrawerOpen()}
-        pulled={pulled("right")}
+        pulled={pulled("left")}
         onOpenChange={setFilesDrawerOpen}
         title="Files and changes"
       >
-        <FilesPanel onOpen={() => setFilesDrawerOpen(false)} />
+        <FilesPanel onOpen={() => setFilesDrawerOpen(false)} onClose={() => setFilesDrawerOpen(false)} />
       </SideDrawer>
       <Sheet open={tabsOpen()} onOpenChange={setTabsOpen} title="Open tabs">
         <ul>

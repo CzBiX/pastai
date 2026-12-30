@@ -16,7 +16,17 @@ export default defineConfig({
     // Functions of ours whose callbacks run in event handlers or are tracked.
     "solid/reactivity": [
       "error",
-      { customReactiveFunctions: ["/^on[A-Z]/", "change", "changeLayout", "closeOnBack", "run", "throttled"] },
+      {
+        customReactiveFunctions: [
+          "/^on[A-Z]/",
+          "change",
+          "changeLayout",
+          "closeOnBack",
+          "run",
+          "sideSwipe",
+          "throttled",
+        ],
+      },
     ],
     // Vitest takes a failure message as the second argument.
     "vitest/valid-expect": ["error", { maxArgs: 2 }],

@@ -5,6 +5,7 @@ import { createSignal, Show, untrack } from "solid-js";
 import { isMobile } from "../state/ui";
 import { IconButton } from "./button";
 import { closeOnBack } from "./close-on-back";
+import { sideSwipe } from "./side-swipe";
 
 interface SheetProps {
   open: boolean;
@@ -90,14 +91,35 @@ interface SideDrawerProps extends Omit<SheetProps, "class"> {
   pulled?: number | undefined;
 }
 
-/** A panel sliding in from a side of a phone's screen, the left one by default. */
+/**
+ * A panel that slides in from a side of a phone's screen, the left one by default, and covers it. A swipe closes it;
+ * its content needs a button for that too.
+ */
 export function SideDrawer(props: SideDrawerProps) {
   let panel: HTMLElement | undefined;
   /** Where Kobalte wants it: 1 is open, 0 is closed. A finger goes before. */
   const [place, setPlace] = createSignal<DrawerSize>(untrack(() => (props.open ? 1 : 0)));
   const pulling = () => props.pulled !== undefined;
+  /** How many pixels of it a finger has pushed out, while one does. */
+  const [pushed, setPushed] = createSignal<number>();
+  /** How many pixels of it are in view while a finger moves it. */
+  const held = () => {
+    const width = panel?.offsetWidth ?? Infinity;
+    const out = pushed();
+    if (out !== undefined) return Math.max(0, width - out);
+    return props.pulled === undefined ? undefined : Math.min(props.pulled, width);
+  };
+  const attach = (element: HTMLElement) => {
+    panel = element;
+    sideSwipe(
+      element,
+      direction => props.open && direction === (props.side ?? "left"),
+      swipe => setPushed(swipe?.distance),
+      () => props.onOpenChange(false),
+    );
+  };
   /** It keeps up with the finger. */
-  const pace = () => (pulling() ? { "transition-duration": "0ms" } : {});
+  const pace = () => (held() !== undefined ? { "transition-duration": "0ms" } : {});
   closeOnBack(
     () => props.open,
     () => props.onOpenChange(false),
@@ -108,20 +130,17 @@ export function SideDrawer(props: SideDrawerProps) {
       onOpenChange={props.onOpenChange}
       side={props.side ?? "left"}
       dampFunction={noOverdrag}
-      activeSnapPoint={
-        props.pulled === undefined ? place() : `${Math.min(props.pulled, panel?.offsetWidth ?? props.pulled)}px`
-      }
+      activeSnapPoint={held() === undefined ? place() : `${held()!}px`}
       onActiveSnapPointChange={setPlace}
     >
       <Drawer.Portal>
         <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} style={pace()} />
         <Drawer.Content
-          ref={element => (panel = element)}
+          ref={element => attach(element)}
+          // Kobalte's own swipe does not start on buttons, which fill most of it.
+          data-no-drag
           style={pace()}
-          class={[
-            "fixed inset-y-0 z-50 flex w-[min(320px,85vw)] flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200",
-            props.side === "right" ? "right-0" : "left-0",
-          ]}
+          class="fixed inset-0 z-50 flex flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none transition-transform duration-200"
         >
           <Drawer.Title class="sr-only">{props.title}</Drawer.Title>
           {props.children}
