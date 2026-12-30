@@ -1,4 +1,4 @@
-import type { Block } from "../../protocol.gen";
+import type { Block, WaitedJob } from "../../protocol.gen";
 
 interface ToolLook {
   icon: string;
@@ -50,6 +50,21 @@ export function toolLook(name: string): ToolLook {
       main: args => text(Object.entries(args).find(([key, value]) => key !== "i" && typeof value === "string")?.[1]),
     }
   );
+}
+
+/**
+ * What a wait is for, on one line: what still runs, or what ended it when it is `over`. `more` counts the others.
+ * `command`: the agent did not say what the task is for.
+ */
+export function waitedLabel(
+  jobs: readonly WaitedJob[],
+  over: boolean,
+): { text: string; command: boolean; more: number } | undefined {
+  const job = jobs.find(({ status }) => (status === "running") !== over) ?? jobs[0];
+  if (!job) return undefined;
+  const command = !job.title && job.kind !== "task";
+  const text = job.title || job.command || job.id;
+  return { text: text.replace(/\s+/g, " ").trim(), command, more: jobs.length - 1 };
 }
 
 /** Parts of a file are chosen by a suffix, like ":10-20". */

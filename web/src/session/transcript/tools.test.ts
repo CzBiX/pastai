@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Block } from "../../protocol.gen";
-import { summarize, toolFiles } from "./tools";
+import type { Block, WaitedJob } from "../../protocol.gen";
+import { summarize, toolFiles, waitedLabel } from "./tools";
 
 const call = (toolName: string, args?: Record<string, unknown>): Block => ({ type: "tool", toolName, args });
 
@@ -35,4 +35,15 @@ test("the files of a call can be opened, at the lines it is about", () => {
   ]);
   for (const path of ["local://plan.md", "https://example.com/a", ""]) expect(toolFiles("read", { path })).toEqual([]);
   expect(toolFiles("bash", { path: "a" })).toEqual([]);
+});
+
+test("a wait names what still runs or what ended it, by its purpose or else its command", () => {
+  const job = (id: string, more: Partial<WaitedJob>): WaitedJob => ({ id, kind: "bash", status: "running", ...more });
+  const done = job("a", { status: "completed", title: "Linting" });
+  const tests = job("b", { command: "go test \\\n  ./..." });
+  expect(waitedLabel([done, tests], false)).toEqual({ text: "go test \\ ./...", command: true, more: 1 });
+  expect(waitedLabel([tests, done], true)).toEqual({ text: "Linting", command: false, more: 1 });
+  expect(waitedLabel([tests], true)?.text).toBe("go test \\ ./...");
+  expect(waitedLabel([job("Docs", { kind: "task" })], false)).toEqual({ text: "Docs", command: false, more: 0 });
+  expect(waitedLabel([], false)).toBeUndefined();
 });

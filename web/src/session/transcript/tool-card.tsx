@@ -16,13 +16,14 @@ import { IconButton } from "../../ui/button";
 import { Menu } from "../../ui/menu";
 import { Spinner } from "../../ui/spinner";
 import { AgentRow } from "../work/agent-row";
+import { WaitedJobs } from "../work/waited-jobs";
 import { Command } from "./command";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
 import { Elapsed, isCut, Output, ShowAll, Toggle } from "./parts";
 import { blockText } from "./rows";
 import { type DiffLine, diffStat, parseDiff, parsePartial, plainText, took } from "./text";
-import { type ToolFile, toolFiles, toolLook } from "./tools";
+import { type ToolFile, toolFiles, toolLook, waitedLabel } from "./tools";
 
 /** Enough of streamed arguments to say what the call is about. */
 const HEAD = 2048;
@@ -56,7 +57,9 @@ export function ToolCard(props: {
   const args = createMemo((): Record<string, unknown> => props.block.args ?? parsePartial(head()));
   const look = () => toolLook(props.block.toolName ?? "");
   const intent = () => props.block.intent || (typeof args().i === "string" ? (args().i as string) : "");
-  const main = () => look().main(args()).replaceAll(`${data().state.cwd}/`, "").trim();
+  const waitsFor = () => (result() ?? run())?.waitsFor ?? [];
+  const waited = createMemo(() => waitedLabel(waitsFor(), !!result()));
+  const main = () => (waited()?.text ?? look().main(args())).replaceAll(`${data().state.cwd}/`, "").trim();
   const stat = () => (result()?.diff ? diffStat(result()!.diff!) : undefined);
   /** The subagents this call started. */
   const agents = () => (id() ? data().agents.filter(agent => agent.toolCallId === id()) : []);
@@ -69,20 +72,23 @@ export function ToolCard(props: {
           <span class={["size-4 shrink-0", look().icon]} aria-hidden="true" />
           <span class="flex min-w-0 flex-1 items-baseline gap-2">
             <Show when={intent()}>
-              <span class="min-w-0 truncate font-medium text-fg">{intent()}</span>
+              {/* A phone has room for one: what a wait is for says more than its intent. */}
+              <span class={["min-w-0 truncate font-medium text-fg", { "max-sm:hidden": !!waited() }]}>{intent()}</span>
             </Show>
             <span class="shrink-0">{look().label}</span>
             <Show when={main()}>
               {/* Gives way before the intent does. */}
               <span
                 class={[
-                  "min-w-0 shrink-[9999] truncate font-mono text-xs",
-                  intent() ? "text-muted max-sm:hidden" : "text-fg",
+                  "min-w-0 shrink-[9999] truncate",
+                  { "font-mono text-xs": waited()?.command ?? true },
+                  !intent() ? "text-fg" : waited() ? "text-muted max-sm:text-fg" : "text-muted max-sm:hidden",
                 ]}
               >
                 {main()}
               </span>
             </Show>
+            <Show when={waited()?.more}>{more => <span class="shrink-0 text-xs">+{more()}</span>}</Show>
           </span>
           <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted">
             <Show when={stat()}>
@@ -128,6 +134,9 @@ export function ToolCard(props: {
                 )}
               </For>
             </ul>
+          </Show>
+          <Show when={waitsFor().length > 0}>
+            <WaitedJobs session={transcript.session} jobs={waitsFor()} over={!!result()} />
           </Show>
           <Input
             block={props.block}

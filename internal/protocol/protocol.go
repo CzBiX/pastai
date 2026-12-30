@@ -246,6 +246,8 @@ type Item struct {
 	TimedOut   bool  `json:"timedOut,omitempty"`
 	// Job is the background job the command went on as.
 	Job string `json:"job,omitempty"`
+	// WaitsFor is set on results of the wait tool, as the wait left the tasks.
+	WaitsFor []WaitedJob `json:"waitsFor,omitempty"`
 
 	// Label is the command of a shell item or the custom type of a custom one.
 	Label string `json:"label,omitempty"`
@@ -318,6 +320,28 @@ type ToolRun struct {
 	Text string `json:"text,omitempty"`
 	// Step grows when a bash command got further; session.command shows where it is.
 	Step int `json:"step,omitempty"`
+	// WaitsFor is set for the wait tool.
+	WaitsFor []WaitedJob `json:"waitsFor,omitempty"`
+}
+
+// WaitedJob is a background task or subagent that a call of the wait tool waits
+// for. The call has no arguments that name it. omp does not say when the wait is
+// for a service or a message.
+type WaitedJob struct {
+	// ID is that of the Job, or of the Subagent when Kind is "task".
+	ID string `json:"id"`
+	// Kind is the tool that started it.
+	Kind   string    `json:"kind"`
+	Status JobStatus `json:"status"`
+	// Title is what the agent says it is for.
+	Title string `json:"title,omitempty"`
+	// Command is the command line, or what else describes the job.
+	Command string `json:"command,omitempty"`
+	// Step is the part of the command that runs.
+	Step string `json:"step,omitempty"`
+	// StartedAt is set while both it and the wait go on, DurationMs otherwise.
+	StartedAt  int64 `json:"startedAt,omitempty"`
+	DurationMs int64 `json:"durationMs,omitempty"`
 }
 
 // Shell is a command the user runs with `!`. It goes away when the transcript has it.

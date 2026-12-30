@@ -292,6 +292,10 @@ export interface Item {
    */
   job?: string;
   /**
+   * WaitsFor is set on results of the wait tool, as the wait left the tasks.
+   */
+  waitsFor?: WaitedJob[];
+  /**
    * Label is the command of a shell item or the custom type of a custom one.
    */
   label?: string;
@@ -386,6 +390,43 @@ export interface ToolRun {
    * Step grows when a bash command got further; session.command shows where it is.
    */
   step?: number /* int */;
+  /**
+   * WaitsFor is set for the wait tool.
+   */
+  waitsFor?: WaitedJob[];
+}
+/**
+ * WaitedJob is a background task or subagent that a call of the wait tool waits
+ * for. The call has no arguments that name it. omp does not say when the wait is
+ * for a service or a message.
+ */
+export interface WaitedJob {
+  /**
+   * ID is that of the Job, or of the Subagent when Kind is "task".
+   */
+  id: string;
+  /**
+   * Kind is the tool that started it.
+   */
+  kind: string;
+  status: JobStatus;
+  /**
+   * Title is what the agent says it is for.
+   */
+  title?: string;
+  /**
+   * Command is the command line, or what else describes the job.
+   */
+  command?: string;
+  /**
+   * Step is the part of the command that runs.
+   */
+  step?: string;
+  /**
+   * StartedAt is set while both it and the wait go on, DurationMs otherwise.
+   */
+  startedAt?: number /* int64 */;
+  durationMs?: number /* int64 */;
 }
 /**
  * Shell is a command the user runs with `!`. It goes away when the transcript has it.

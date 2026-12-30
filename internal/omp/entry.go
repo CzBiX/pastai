@@ -328,6 +328,9 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 			e.shell = ParseShellRun(m.Details)
 			shellOutcome(item, m.Details)
 		}
+		if m.ToolName == "wait" {
+			item.WaitsFor = ParseWait(m.Details)
+		}
 	case "bashExecution", "pythonExecution":
 		item.Kind = protocol.ItemKindShell
 		item.Label = m.Command + m.Code
@@ -348,6 +351,43 @@ func (e *entry) message(m *rawMessage, item *protocol.Item) {
 		return
 	}
 	e.item = item
+}
+
+// ParseWait reads what a call of the wait tool waits for from the details of its
+// result or of its progress.
+func ParseWait(details json.RawMessage) []protocol.WaitedJob {
+	var raw struct {
+		Jobs []struct {
+			ID          string             `json:"id"`
+			AgentID     string             `json:"agentUrlId"`
+			Type        string             `json:"type"`
+			Status      protocol.JobStatus `json:"status"`
+			Intent      string             `json:"intent"`
+			Label       string             `json:"label"`
+			Step        string             `json:"step"`
+			StartedAtMs float64            `json:"startedAtMs"`
+			DurationMs  float64            `json:"durationMs"`
+		} `json:"jobs"`
+	}
+	_ = json.Unmarshal(details, &raw)
+	var jobs []protocol.WaitedJob
+	for _, job := range raw.Jobs {
+		waited := protocol.WaitedJob{ID: job.ID, Kind: job.Type, Status: job.Status, Title: job.Intent, Command: job.Label}
+		if job.Type == "task" && job.AgentID != "" {
+			waited.ID = job.AgentID
+		}
+		if job.Status == protocol.JobStatusRunning && job.Step != job.Label {
+			waited.Step = job.Step
+		}
+		// Only one of them, as the duration differs in every report.
+		if job.StartedAtMs > 0 {
+			waited.StartedAt = int64(job.StartedAtMs)
+		} else {
+			waited.DurationMs = int64(job.DurationMs)
+		}
+		jobs = append(jobs, waited)
+	}
+	return jobs
 }
 
 // shellOutcome moves what omp tells the model at the end of a bash result into

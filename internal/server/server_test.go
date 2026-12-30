@@ -2111,6 +2111,41 @@ func TestBackgroundJobs(t *testing.T) {
 	}
 }
 
+func TestWaitNamesJobs(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, `call: bash {"i":"Serving files","command":"(sleep 6; echo started) &"}`)
+	c.waitStatus(protocol.SessionStatusIdle)
+	c.prompt(id, `call: wait {"i":"Waiting for files"}`)
+	run := c.wait("what the wait is for", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeTool && len(ev.Tool.WaitsFor) > 0
+	}).Tool
+	job := run.WaitsFor[0]
+	if len(run.WaitsFor) != 1 || job.Title != "Serving files" || job.Kind != "bash" || job.Status != protocol.JobStatusRunning ||
+		!strings.Contains(job.Command, "sleep 6") || job.StartedAt == 0 || job.DurationMs != 0 {
+		t.Errorf("running wait: %+v", run)
+	}
+	h.restartDaemon(false)
+	c, _ = h.auth(c.credential)
+	if snap := c.subscribe(id, nil); len(snap.Tools) != 1 || !slices.Equal(snap.Tools[0].WaitsFor, run.WaitsFor) {
+		t.Errorf("after a restart: %+v, before: %+v", snap.Tools, run)
+	}
+	var result protocol.Item
+	c.wait("the result", func(ev protocol.SessionEvent) bool {
+		for _, item := range ev.Items {
+			if item.ToolName == "wait" {
+				result = item
+				return true
+			}
+		}
+		return false
+	})
+	if len(result.WaitsFor) != 1 || result.WaitsFor[0].ID != job.ID || result.WaitsFor[0].Title != job.Title || result.WaitsFor[0].DurationMs == 0 {
+		t.Errorf("result: %+v", result)
+	}
+}
+
 func (c *client) waitShell(what string, match func(protocol.Shell) bool) protocol.Shell {
 	c.t.Helper()
 	return *c.wait(what, func(ev protocol.SessionEvent) bool {

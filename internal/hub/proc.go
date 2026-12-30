@@ -775,8 +775,8 @@ func (p *proc) stream(event omprpc.AssistantMessageEventVariant) {
 	}
 }
 
-// toolOutput shows the end of a running tool's output and how far a command is,
-// at a limited rate.
+// toolOutput shows the end of a running tool's output, how far a command is and
+// what a wait is for, at a limited rate.
 func (p *proc) toolOutput(v omprpc.ToolExecutionUpdateEvent) {
 	if time.Since(p.toolSentAt[v.ToolCallID]) < toolInterval {
 		p.toolLate[v.ToolCallID] = v
@@ -805,6 +805,10 @@ func (p *proc) toolOutput(v omprpc.ToolExecutionUpdateEvent) {
 	if v.ToolName == "bash" {
 		run = omp.ParseShellRun(partial.Details)
 	}
+	var waitsFor []protocol.WaitedJob
+	if v.ToolName == "wait" {
+		waitsFor = omp.ParseWait(partial.Details)
+	}
 	s := p.session
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -814,11 +818,11 @@ func (p *proc) toolOutput(v omprpc.ToolExecutionUpdateEvent) {
 	}
 	tool := s.tools[at]
 	stepped := run.Trace != nil && !bytes.Equal(run.Trace, s.shells[v.ToolCallID].Trace)
-	if tool.Text == out && !stepped {
+	if tool.Text == out && !stepped && slices.Equal(tool.WaitsFor, waitsFor) {
 		return
 	}
 	p.toolSentAt[v.ToolCallID] = time.Now()
-	tool.Text = out
+	tool.Text, tool.WaitsFor = out, waitsFor
 	if stepped {
 		if s.shells == nil {
 			s.shells = map[string]omp.ShellRun{}
