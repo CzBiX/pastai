@@ -174,6 +174,8 @@ func serve(args []string) error {
 	api := server.New(server.Config{
 		Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: terminals,
 		Store: db, Web: web.FS(), Version: version, Log: log,
+		// Only `just build` sets a version.
+		Development: version == "dev",
 	})
 
 	meta := links{Public: strings.TrimRight(o.publicURL, "/"), Local: urls}

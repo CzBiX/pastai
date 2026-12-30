@@ -355,6 +355,21 @@ func TestSessionAddressServesPage(t *testing.T) {
 	}
 }
 
+func TestDevelopmentReplacesServiceWorker(t *testing.T) {
+	for _, development := range []bool{false, true} {
+		handler := server.New(server.Config{Web: fstest.MapFS{"sw.js": {Data: []byte("built")}}, Development: development}).Handler()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sw.js", nil))
+		if w.Code != http.StatusOK || (w.Body.String() != "built") != development {
+			t.Errorf("development %t: %d %q", development, w.Code, w.Body)
+		}
+		// Browsers refuse a worker of another type.
+		if kind := w.Header().Get("Content-Type"); !strings.HasPrefix(kind, "text/javascript") {
+			t.Errorf("development %t: Content-Type %q", development, kind)
+		}
+	}
+}
+
 func TestHostTitle(t *testing.T) {
 	h := newHost(t, "")
 	first, second := h.pair(), h.pair()

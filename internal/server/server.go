@@ -36,6 +36,9 @@ type Config struct {
 	// PairToken is the first pairing token; a random one by default. Whoever
 	// knows it gets a shell, so it must not be guessable.
 	PairToken string
+	// Development replaces the service worker with one that caches nothing, so
+	// that a reload shows the web app that was built last.
+	Development bool
 }
 
 type Server struct {
@@ -81,6 +84,9 @@ func (s *Server) tokenValid(token string) bool {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ws", s.serveWS)
+	if s.cfg.Development {
+		mux.HandleFunc("GET /sw.js", serveDevWorker)
+	}
 	mux.HandleFunc("GET /", s.serveWeb)
 	return mux
 }
@@ -100,6 +106,38 @@ func (s *Server) AdminHandler() http.Handler {
 // runs its own scripts.
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; " +
 	"connect-src *; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// devWorker takes over from the service worker of an earlier build, which would
+// go on serving its cached files if there was none to replace it, and reloads
+// the pages that came from them. It has no fetch handler; it stays registered
+// because Android needs it for notifications.
+const devWorker = `importScripts("/notifications.js");
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", event => event.waitUntil(dropCaches()));
+
+async function dropCaches() {
+  const names = await caches.keys();
+  if (!names.length) return;
+  await Promise.all(names.map(name => caches.delete(name)));
+  for (const page of await self.clients.matchAll({ type: "window" })) {
+    const url = new URL(page.url);
+    // A pair link, whose token the page took out of its address: going to it
+    // again would only change the fragment.
+    if (url.hash) url.searchParams.set("reload", "");
+    // Not awaited: a navigation waits for the activation to end.
+    void page.navigate(url.href);
+  }
+}
+`
+
+func serveDevWorker(w http.ResponseWriter, _ *http.Request) {
+	header := w.Header()
+	header.Set("Content-Type", "text/javascript; charset=utf-8")
+	header.Set("Content-Security-Policy", csp)
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Cache-Control", "no-cache")
+	_, _ = w.Write([]byte(devWorker))
+}
 
 func (s *Server) serveWeb(w http.ResponseWriter, r *http.Request) {
 	header := w.Header()

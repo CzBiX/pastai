@@ -95,6 +95,7 @@ func run(listen, root string, approve bool, logger *slog.Logger) error {
 	api := server.New(server.Config{
 		Hub: sessions, Files: files.New(files.Config{Git: repositories}), Git: repositories, Terminals: terminals,
 		Store: db, Web: web.FS(), Version: "devhost", Log: logger, PairToken: os.Getenv("PASTAI_PAIR_TOKEN"),
+		Development: true,
 	})
 	defer api.Close()
 	if err := sessions.AddWorkspace(project); err != nil {

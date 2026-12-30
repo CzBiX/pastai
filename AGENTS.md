@@ -91,6 +91,7 @@ just android    # Android app, bin/pastai.apk; `just android-install` also insta
 - `go run ./cmd/devhost --approve` asks before every tool call; `--dir <path>` keeps the data.
 - `just dev` hands a random `PASTAI_PAIR_TOKEN` to devhost and Vite, which puts it into the page. Never do this for `just run`: whoever can load the page gets the token. To see the unpaired page, open port 7718, which serves `web/dist`.
 - The Go binary serves whatever is in `web/dist`: rebuild the web app before judging UI through it.
+- Daemons built without a version (`just run`, `just dev`) replace the PWA's service worker with one that caches nothing (`devWorker` in `internal/server/server.go`). To test offline use or precaching, use `just build`.
 - Daemon settings: `--listen`/`PASTAI_LISTEN` (default `127.0.0.1:7717`, several separated by commas), `--public-url`/`PASTAI_PUBLIC_URL`, `--idle-timeout`, `PASTAI_HOME` (default `~/.pastai`). Flags come before the environment, then `config.json` in `PASTAI_HOME` (`cmd/pastai/config.go`), which every start of the daemon reads again.
 
 ## Working in a Checkout
