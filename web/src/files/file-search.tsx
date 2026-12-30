@@ -94,8 +94,10 @@ export function FileSearch(props: {
                       onClick={() => open(path)}
                     >
                       <span class="icon-[carbon--document] size-4 shrink-0 text-muted" aria-hidden="true" />
-                      <span class="max-w-full shrink-0 truncate">{path.slice(cut + 1)}</span>
-                      <span class="min-w-0 truncate text-xs text-muted">{path.slice(0, Math.max(0, cut))}</span>
+                      <span class="flex min-w-0 items-baseline gap-2">
+                        <span class="max-w-full shrink-0 truncate">{path.slice(cut + 1)}</span>
+                        <span class="min-w-0 truncate text-xs text-muted">{path.slice(0, Math.max(0, cut))}</span>
+                      </span>
                     </div>
                   );
                 }}

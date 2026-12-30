@@ -149,10 +149,12 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
             onClick={() => changePanel(state => void (state.view = "changes"))}
           >
             <span class="icon-[carbon--compare] size-4 shrink-0 @max-[245px]:hidden" aria-hidden="true" />
-            Changes
-            <Show when={current()?.status?.total}>
-              {total => <span class="text-xs font-normal tabular-nums">{total()}</span>}
-            </Show>
+            <span class="flex items-baseline gap-1.5">
+              Changes
+              <Show when={current()?.status?.total}>
+                {total => <span class="text-xs font-normal tabular-nums">{total()}</span>}
+              </Show>
+            </span>
           </button>
         </div>
         <IconButton

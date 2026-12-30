@@ -44,23 +44,25 @@ export function Changes(props: {
       <div class="shrink-0 border-b border-line px-3 pb-2">
         <p class="flex min-h-7 items-center gap-1.5">
           <span class="icon-[carbon--branch] size-4 shrink-0 text-muted" aria-hidden="true" />
-          <span class="min-w-0 truncate" title={props.status.upstream && `Upstream: ${props.status.upstream}`}>
-            {props.status.branch || `Detached at ${props.status.commit}`}
+          <span class="flex min-w-0 items-baseline gap-1.5">
+            <span class="min-w-0 truncate" title={props.status.upstream && `Upstream: ${props.status.upstream}`}>
+              {props.status.branch || `Detached at ${props.status.commit}`}
+            </span>
+            <Show when={props.status.ahead}>
+              {count => (
+                <span class="shrink-0 text-xs text-muted" title={`${count()} commits not in ${props.status.upstream}`}>
+                  ↑{count()}
+                </span>
+              )}
+            </Show>
+            <Show when={props.status.behind}>
+              {count => (
+                <span class="shrink-0 text-xs text-muted" title={`${count()} new commits in ${props.status.upstream}`}>
+                  ↓{count()}
+                </span>
+              )}
+            </Show>
           </span>
-          <Show when={props.status.ahead}>
-            {count => (
-              <span class="shrink-0 text-xs text-muted" title={`${count()} commits not in ${props.status.upstream}`}>
-                ↑{count()}
-              </span>
-            )}
-          </Show>
-          <Show when={props.status.behind}>
-            {count => (
-              <span class="shrink-0 text-xs text-muted" title={`${count()} new commits in ${props.status.upstream}`}>
-                ↓{count()}
-              </span>
-            )}
-          </Show>
         </p>
         <div class="flex min-h-7 items-center gap-2 text-xs text-muted touch:min-h-9">
           <Show when={props.status.defaultBranch} fallback={<span class="min-w-0 flex-1 truncate">{baseName()}</span>}>
@@ -200,7 +202,7 @@ function ChangeList(props: {
     return (
       <li
         class={[
-          "group flex items-center rounded-md pr-1",
+          "group flex items-center rounded-md",
           shown() ? "bg-control-strong/60 hover:bg-control-strong/80 active:bg-control-strong" : "hover:bg-hover",
         ]}
       >
@@ -219,27 +221,29 @@ function ChangeList(props: {
           }}
           onDblClick={() => keepTab(fileTab(props.host.id, props.cwd, path()))}
         >
-          <span class={["w-3 shrink-0 text-center text-xs", look().color]}>
-            <span aria-hidden="true">{look().letter}</span>
-            <span class="sr-only">{look().label}</span>
-          </span>
-          <span class={["min-w-0 truncate", { "line-through": change().kind === "deleted" }]}>
-            {change().path.slice(cut() + 1)}
-          </span>
-          <span class="min-w-0 flex-1 truncate text-xs text-muted">{change().path.slice(0, Math.max(0, cut()))}</span>
-          <span
-            class={[
-              "flex shrink-0",
-              // The actions take its place.
-              { "can-hover:group-hover:hidden can-hover:group-has-focus-visible:hidden": row().part !== undefined },
-            ]}
-          >
-            <Counts added={change().added} removed={change().removed} />
+          <span class="flex min-w-0 flex-1 items-baseline gap-2">
+            <span class={["w-3 shrink-0 text-center text-xs", look().color]}>
+              <span aria-hidden="true">{look().letter}</span>
+              <span class="sr-only">{look().label}</span>
+            </span>
+            <span class={["min-w-0 truncate", { "line-through": change().kind === "deleted" }]}>
+              {change().path.slice(cut() + 1)}
+            </span>
+            <span class="min-w-0 flex-1 truncate text-xs text-muted">{change().path.slice(0, Math.max(0, cut()))}</span>
+            <span
+              class={[
+                "flex shrink-0",
+                // The actions take its place.
+                { "can-hover:group-hover:hidden can-hover:group-has-focus-visible:hidden": row().part !== undefined },
+              ]}
+            >
+              <Counts added={change().added} removed={change().removed} />
+            </span>
           </span>
         </button>
         <Show when={row().part}>
           {part => (
-            <span class="flex shrink-0 can-hover:hidden can-hover:group-hover:flex can-hover:group-has-focus-visible:flex">
+            <span class="flex shrink-0 pr-1 can-hover:hidden can-hover:group-hover:flex can-hover:group-has-focus-visible:flex">
               <Show
                 when={part() === "staged"}
                 fallback={

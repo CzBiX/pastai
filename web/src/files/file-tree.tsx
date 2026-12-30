@@ -240,17 +240,23 @@ export function FileTree(props: {
                         ]}
                         aria-hidden="true"
                       />
-                      <span class="min-w-0 flex-1 truncate">{entry().name}</span>
-                      <Show when={entry().symlink}>
-                        <span class="icon-[carbon--link] size-3.5 shrink-0 text-muted" role="img" aria-label="Link" />
-                      </Show>
-                      <Show when={kind()}>
-                        {change => (
-                          <span class="w-3 shrink-0 text-center text-xs" title={CHANGE_LOOKS[change()].label}>
-                            {CHANGE_LOOKS[change()].letter}
-                          </span>
-                        )}
-                      </Show>
+                      <span class="flex min-w-0 flex-1 items-baseline gap-1.5">
+                        <span class="min-w-0 flex-1 truncate">{entry().name}</span>
+                        <Show when={entry().symlink}>
+                          <span
+                            class="icon-[carbon--link] size-3.5 shrink-0 self-center text-muted"
+                            role="img"
+                            aria-label="Link"
+                          />
+                        </Show>
+                        <Show when={kind()}>
+                          {change => (
+                            <span class="w-3 shrink-0 text-center text-xs" title={CHANGE_LOOKS[change()].label}>
+                              {CHANGE_LOOKS[change()].letter}
+                            </span>
+                          )}
+                        </Show>
+                      </span>
                     </div>
                   );
                 }}
