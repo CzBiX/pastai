@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { hosts } from "../state/app";
 import { inApp } from "../lib/android";
 import { canNotify, notificationsBlocked, notificationsOn, setNotifications } from "../state/notifications";
-import { setTheme, type Theme, theme } from "../state/ui";
+import { isMobile, setTheme, type Theme, theme } from "../state/ui";
 import { Button } from "../ui/button";
 import { statusText } from "./current-host";
 import { setDialog } from "./dialog-state";
@@ -39,14 +39,17 @@ export function Settings() {
       <Group title="Notifications">
         <Notifications />
       </Group>
-      <Group title="Keyboard">
-        <div class="rounded-lg border border-line p-1">
-          <OpenButton onClick={() => setDialog({ kind: "shortcuts" })}>Keyboard shortcuts</OpenButton>
-        </div>
-      </Group>
-      <Group title="Hosts">
-        <Hosts />
-      </Group>
+      {/* Elsewhere `SettingsNav` lists these. */}
+      <Show when={isMobile()}>
+        <Group title="Keyboard">
+          <div class="rounded-lg border border-line p-1">
+            <OpenButton onClick={() => setDialog({ kind: "shortcuts" })}>Keyboard shortcuts</OpenButton>
+          </div>
+        </Group>
+        <Group title="Hosts">
+          <Hosts />
+        </Group>
+      </Show>
     </div>
   );
 }
