@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: 26
+  PNPM_VERSION: 12
+  # Upgrade together with the omp-rpc SDK in go.mod.
+  OMP_VERSION: 19.9.0
+
+jobs:
+  check:
+    name: Build and check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: extractions/setup-just@v4
+      - run: just build
+      - name: Generated types are up to date
+        run: git diff --exit-code
+      - run: just check
+
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: extractions/setup-just@v4
+      # Without omp and zsh, the tests that need them skip silently.
+      - name: Install omp and zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+          mkdir -p ~/.local/bin
+          curl -fsSL --retry 3 -o ~/.local/bin/omp "https://github.com/can1357/oh-my-pi/releases/download/v$OMP_VERSION/omp-linux-x64"
+          chmod +x ~/.local/bin/omp
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          ~/.local/bin/omp --version
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: just test
+
+  android:
+    name: Android app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      # `just android` needs the `android` CLI; Gradle alone builds the same APK.
+      - run: pnpm install --frozen-lockfile && pnpm build:android
+        working-directory: web
+      - run: ./gradlew :app:assembleDebug
+        working-directory: web/android

@@ -1,0 +1,53 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    allow:
+      - dependency-type: direct
+      # go.mod lists the modules of `go tool` as indirect.
+      - dependency-name: github.com/gzuidhof/tygo
+      - dependency-name: honnef.co/go/tools
+    ignore:
+      # Upgraded by hand, together with omp.
+      - dependency-name: github.com/can1357/oh-my-pi/sdk/go/omp-rpc
+    groups:
+      go:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      web:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gradle
+    directory: /web/android
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      android:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

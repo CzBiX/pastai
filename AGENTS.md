@@ -198,4 +198,4 @@ cd web && pnpm vitest run src/lib/form.test.ts     # one web test file
 - **Fake model** (`internal/fakemodel/fakemodel.go`): the prompt picks the reply, e.g. `bash: <cmd>`, `write: <path>`, `ask: <html>`, `propose: <title>`, `call: <tool> <json>`, `steps: <n>`, `slow: <n>`, `think: <text>`, `markdown`, `fail`; anything else is echoed. The same prompts work in `just dev`.
 - **Go tests** use the standard library only. **Web tests** are flat Vitest `test(...)` calls next to the source, in happy-dom, for logic modules; there are no component tests.
 - DOMPurify does not work in happy-dom: check sanitization changes in a real browser. Check UI changes there too, at desktop and phone width.
-- There is no CI and no coverage threshold. Run `just check` and the affected tests before finishing.
+- CI (`.github/workflows/ci.yml`) runs `just build`, `just check`, `just test` and the Android build on Linux, with the omp version of `OMP_VERSION`: raise it together with the `omp-rpc` SDK. There is no coverage threshold. Run `just check` and the affected tests before finishing.
