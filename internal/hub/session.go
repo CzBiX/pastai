@@ -1070,7 +1070,7 @@ var tuiCommands = []string{
 }
 
 // switchingCommands may move the process to another session.
-var switchingCommands = []string{"handoff", "move", "cd", "wt", "worktree"}
+var switchingCommands = []string{"move", "cd", "wt", "worktree"}
 
 func (s *Session) Resume(ctx context.Context) error {
 	p, err := s.ensure(ctx)
