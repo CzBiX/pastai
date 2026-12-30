@@ -7,7 +7,7 @@ export default defineConfig({
   categories: { correctness: "error" },
   options: { typeAware: true, denyWarnings: true },
   settings: solid.settings,
-  ignorePatterns: ["dist", "src/protocol.gen.ts"],
+  ignorePatterns: ["dist", "dist-android", "android", "src/protocol.gen.ts"],
   rules: {
     // Also replaces no-unassigned-vars with a version that knows `ref={el}`.
     ...solid.rules,

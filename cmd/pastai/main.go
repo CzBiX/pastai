@@ -111,7 +111,7 @@ func parseOptions(args []string) (options, error) {
 		flags.PrintDefaults()
 	}
 	flags.StringVar(&o.listen, "listen", env("PASTAI_LISTEN", "127.0.0.1:7717"), "listen address (PASTAI_LISTEN)")
-	flags.StringVar(&o.publicURL, "public-url", env("PASTAI_PUBLIC_URL", ""), "HTTPS address of the reverse proxy, used in pairing links (PASTAI_PUBLIC_URL)")
+	flags.StringVar(&o.publicURL, "public-url", env("PASTAI_PUBLIC_URL", ""), "address other devices use, usually HTTPS of a reverse proxy; for pairing links (PASTAI_PUBLIC_URL)")
 	flags.DurationVar(&o.idle, "idle-timeout", 10*time.Minute, "how long a session is idle before its omp process stops")
 	_ = flags.Parse(args)
 	if flags.NArg() > 0 {

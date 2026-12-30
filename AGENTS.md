@@ -71,6 +71,7 @@ Invariants:
 | `web/src/files` | Files and changes panel, file tabs: editor, diff, sending code to a session |
 | `web/src/terminal` | xterm.js (`xterm.ts`), its tab and the phone's key bar |
 | `web/src/ui` | Shared primitives: `Button`, `Menu`, `Sheet`, `Toasts` |
+| `web/android` | Android app: the Gradle project of Capacitor, which `web/capacitor.config.ts` configures |
 
 ## Development Commands
 
@@ -83,6 +84,7 @@ just test       # go test ./... + vitest run
 just dev        # devhost on 127.0.0.1:7718 + Vite on localhost:5174; pages of the Vite URL pair by themselves
 just run        # real daemon on 127.0.0.1:7717 + Vite on localhost:5173: your omp config, models and sessions
 just restart    # rebuild and restart the daemon of `just run`; its sessions go on
+just android    # Android app, bin/pastai.apk; `just android-install` also installs it over adb
 ```
 
 - `just dev` needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). It does not touch your real omp sessions.
@@ -158,7 +160,8 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Icons are classes: `icon-[carbon--close]`.
 - Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
 - Never insert model output as HTML. Markdown goes through `lib/markdown.ts` (DOMPurify allowlist, no remote images); `ask` forms are parsed to data by `lib/form.ts`, whose semantics must match omp's parser.
-- The CSP forbids inline scripts, hence `web/public/theme.js`.
+- The CSP forbids inline scripts, hence `web/public/theme.js`. The Android build has a copy of the daemon's CSP in `vite.config.ts`: change both.
+- The Android app is the same web app, built with `vite build --mode android` (`docs/android.md`). `inApp` (`lib/android.ts`) is a build-time constant: use Capacitor only behind it, so that the build for browsers drops both. A WebView has no `Notification`, gives Back to the app (`closeOnBack` covers it), and refuses `clipboard.readText` (use `readClipboard`).
 
 ## Important Files
 

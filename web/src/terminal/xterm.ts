@@ -2,6 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { type IBufferRange, type IFunctionIdentifier, type ITheme, Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { readClipboard } from "../lib/clipboard";
 import type { TerminalSize } from "../state/terminals";
 import { isMac } from "../state/ui";
 import { type HelperKey, inputKind, keySequence, withCtrl } from "./keys";
@@ -158,8 +159,7 @@ export class Screen {
   }
 
   async paste(): Promise<void> {
-    if (!navigator.clipboard) throw new Error("The browser only lets a page paste over HTTPS");
-    this.#terminal.paste(await navigator.clipboard.readText());
+    this.#terminal.paste(await readClipboard());
   }
 
   /** Takes the colors of the page again. */

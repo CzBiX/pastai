@@ -2,5 +2,5 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 120,
   "arrowParens": "avoid",
-  "ignorePatterns": ["dist", "src/protocol.gen.ts"]
+  "ignorePatterns": ["dist", "dist-android", "android", "src/protocol.gen.ts"]
 }

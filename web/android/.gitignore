@@ -1,0 +1,11 @@
+.gradle/
+.idea/
+build/
+local.properties
+
+# Written by `cap sync`
+/capacitor-cordova-android-plugins/
+/capacitor.settings.gradle
+/app/capacitor.build.gradle
+/app/src/main/assets/
+/app/src/main/res/xml/config.xml

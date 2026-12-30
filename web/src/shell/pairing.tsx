@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { inApp } from "../lib/android";
 import { pair } from "../state/app";
 import type { Host } from "../state/host";
 import { Button } from "../ui/button";
@@ -12,12 +13,21 @@ import { deviceName, linkToken, parseLink, parseToken } from "./pair-link";
 export function Pairing(props: { revoked: boolean; onCancel?: () => void }) {
   return (
     <main class="flex h-full flex-col items-center overflow-y-auto p-6">
-      <PairForm class="my-auto w-full max-w-sm" url={location.origin} token={linkToken()} onCancel={props.onCancel}>
+      <PairForm
+        class="my-auto w-full max-w-sm"
+        // The app comes from no daemon, so the link has to say which one.
+        url={inApp ? undefined : location.origin}
+        token={linkToken()}
+        onCancel={props.onCancel}
+      >
         <div class="flex flex-col gap-2">
           <img src="/icon.svg" alt="" class="size-10 rounded-lg" />
           <h1 class="text-lg font-medium">{props.revoked ? "This device was revoked" : "Pair this device"}</h1>
           <p class="text-muted">
-            On the computer running pastai, run <PairCommand />, then open the link it prints or paste it here.
+            On the computer running pastai, run <PairCommand />, then{" "}
+            {inApp
+              ? "paste the link it prints here. This phone must be able to reach the address in the link."
+              : "open the link it prints or paste it here."}
           </p>
         </div>
       </PairForm>
@@ -68,7 +78,9 @@ interface PairFormProps {
 
 function PairForm(props: PairFormProps) {
   const [link, setLink] = createSignal(untrack(() => props.token ?? ""));
-  const [name, setName] = createSignal(deviceName(navigator.userAgent, navigator.maxTouchPoints));
+  const [name, setName] = createSignal(
+    inApp ? "Android app" : deviceName(navigator.userAgent, navigator.maxTouchPoints),
+  );
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const start = async (target: { url: string; token: string }, device: string) => {

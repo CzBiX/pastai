@@ -5,11 +5,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:android": "vite build --mode android && cap sync android",
     "check": "tsc --noEmit && oxlint && oxfmt --check",
     "format": "oxfmt",
     "test": "vitest run"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/clipboard": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/language-data": "^6.5.2",
@@ -29,6 +34,7 @@
     "solid-js": "^2.0.6"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@iconify-json/carbon": "^1.2.30",
     "@iconify/tailwind4": "^1.2.3",
     "@solidjs/vite-plugin": "^3.0.1",

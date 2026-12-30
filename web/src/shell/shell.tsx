@@ -1,6 +1,7 @@
 import { createEffect, Match, onSettled, Show, Switch } from "solid-js";
 import { createQuickOpen, FilesPanel } from "../files/files-panel";
 import { changePanel, MAX_WIDTH as MAX_FILES_WIDTH, MIN_WIDTH as MIN_FILES_WIDTH, panel } from "../files/panel-state";
+import { inApp } from "../lib/android";
 import { hosts, settleTerminalTab, staleTerminalTabs } from "../state/app";
 import type { Host } from "../state/host";
 import { copyTab, type TerminalTab } from "../state/layout";
@@ -10,6 +11,7 @@ import { isMobile } from "../state/ui";
 import { Button } from "../ui/button";
 import { ContextMenu } from "../ui/menu";
 import { createAddress } from "./address";
+import { createAndroid } from "./android";
 import { CloseForm } from "./close-form";
 import { ConnectionBanner } from "./connection-banner";
 import { currentHost, isRefused } from "./current-host";
@@ -29,6 +31,7 @@ import { focusedTab, tabInfo } from "./tab-info";
 export function Shell() {
   createPageMeta();
   createAddress();
+  if (inApp) createAndroid();
   createRead();
   /** The daemon this page came from; pair links lead to it. */
   const own = () =>
@@ -50,7 +53,11 @@ export function Shell() {
       <Match when={!linked() && outdated()}>
         <main class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
           <h1 class="text-lg font-medium">This page and pastai have different versions</h1>
-          <p class="text-muted">Reload the page. If this keeps happening, upgrade pastai on your computer.</p>
+          <p class="text-muted">
+            {inApp
+              ? "Upgrade the app or pastai on your computer, whichever is older, then reload."
+              : "Reload the page. If this keeps happening, upgrade pastai on your computer."}
+          </p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
           </Button>
@@ -98,7 +105,9 @@ function Workbench(props: { host: Host }) {
     },
   );
   return (
-    <div class="flex h-full flex-col pt-[env(safe-area-inset-top)]">
+    <div class="flex h-full flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+      {/* Under the phone's status bar, in the color of the header below it. */}
+      <div class="h-[env(safe-area-inset-top)] shrink-0 bg-sidebar" />
       <ConnectionBanner host={props.host} />
       <Show when={!isMobile()} fallback={<Phone host={props.host} />}>
         <div class="flex min-h-0 flex-1">

@@ -20,6 +20,7 @@ A web IDE for [omp (oh-my-pi)](https://github.com/can1357/oh-my-pi). A Go daemon
 - Automatic recovery after a disconnect, without losing messages
 - Running sessions and terminals go on while the daemon restarts, for example into a new version
 - Desktop and phone layouts, installable as a PWA
+- An Android app for hosts without HTTPS, such as those on your local network
 - Every session, file and terminal has its own address, with browser back and forward between them
 - Several hosts in one page: add them by their pairing links, name them, and see the sessions of all of them together
 - Per-device pairing, revocable at any time
@@ -48,16 +49,36 @@ A small supervisor process owns the omp processes and terminals and restarts the
 
 Run `bin/pastai pair` while the daemon is running and open the link it prints. Every device must be paired, including the local machine.
 
-For remote access, bring your own HTTPS reverse proxy and set its address with `--public-url`. To use several computers from one page, run pastai on each and add them under Settings → Hosts. A page opened over HTTPS can only connect to hosts with an HTTPS address of their own.
+For remote access, bring your own HTTPS reverse proxy and set its address with `--public-url`. To use several computers from one page, run pastai on each and add them under Settings → Hosts. A page opened over HTTPS can only connect to hosts with an HTTPS address of their own; the Android app connects to any.
 
 A paired device effectively has shell access to the machine, so keep pairing links private.
 
 | Option | Environment variable | Default | Description |
 |---|---|---|---|
 | `--listen` | `PASTAI_LISTEN` | `127.0.0.1:7717` | Address to listen on |
-| `--public-url` | `PASTAI_PUBLIC_URL` | | HTTPS address of the reverse proxy, used in pairing links |
+| `--public-url` | `PASTAI_PUBLIC_URL` | | Address other devices use, usually HTTPS of a reverse proxy; used in pairing links |
 | `--idle-timeout` | | `10m` | How long a session stays idle before its omp process stops |
 | | `PASTAI_HOME` | `~/.pastai` | Data directory |
+
+## Android app
+
+The app holds the web app and connects to your hosts directly, also at a plain `http://` address. It needs Android 8 and Android System WebView 126 or newer. There is no download yet; build it with a JDK (21 or newer) and the Android SDK, in `ANDROID_HOME` or where Android Studio puts it:
+
+```sh
+just android          # bin/pastai.apk
+just android-install  # the same, and installs it on the phone connected with adb
+```
+
+To reach a computer on your local network, let pastai listen there and print that address in pairing links:
+
+```sh
+bin/pastai daemon start --listen 0.0.0.0:7717 --public-url http://192.168.1.5:7717
+bin/pastai pair       # paste the first link into the app
+```
+
+Without HTTPS, everything including the credential of the phone crosses the network unencrypted: do this only in a network you trust.
+
+Notifications do not work in the app yet. The APK is signed with the debug key of the computer that built it; one from another computer installs only after removing the app, which forgets its hosts.
 
 ## Development
 

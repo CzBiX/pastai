@@ -14,6 +14,7 @@
 | PTY | `github.com/creack/pty` | |
 | SQLite | `modernc.org/sqlite` | 免 cgo，便于交叉编译 |
 | PWA | `vite-plugin-pwa` 2 | |
+| Android 应用 | Capacitor 9 | 见 [android.md](android.md) |
 | Web Push | `github.com/SherClockHolmes/webpush-go` | |
 
 Solid 2、Kobalte 弹窗、Tailwind 4 已一起构建，并在 Chromium 中验证可用。
