@@ -21,6 +21,7 @@ interface KeyBarProps {
   ctrl: boolean;
   onCtrl: () => void;
   onPress: (key: { key: HelperKey } | { text: string }) => void;
+  onSelect: () => void;
   onPaste: () => void;
 }
 
@@ -36,9 +37,41 @@ export function KeyBar(props: KeyBarProps) {
     </For>
   );
   return (
+    <Bar label="Terminal keys">
+      {keys(KEYS)}
+      <Key label="Ctrl" pressed={props.ctrl} onPress={() => props.onCtrl()}>
+        Ctl
+      </Key>
+      {keys(MORE_KEYS)}
+      <Key label="Select text" onPress={() => props.onSelect()}>
+        <span class="icon-[carbon--text-selection] size-4" aria-hidden="true" />
+      </Key>
+      <Key label="Paste" onPress={() => props.onPaste()}>
+        <span class="icon-[carbon--paste] size-4" aria-hidden="true" />
+      </Key>
+    </Bar>
+  );
+}
+
+/** Takes the place of the keys while text can be selected. As high as they are, so that the terminal keeps its size. */
+export function SelectBar(props: { onClose: () => void }) {
+  return (
+    <Bar label="Select text">
+      <p class="flex min-w-0 flex-1 items-center px-1.5 text-xs text-muted">
+        <span class="truncate">Press and hold the text to select it</span>
+      </p>
+      <Key label="Close" onPress={() => props.onClose()}>
+        <span class="icon-[carbon--close] size-4" aria-hidden="true" />
+      </Key>
+    </Bar>
+  );
+}
+
+function Bar(props: { label: string; children: JSX.Element }) {
+  return (
     <div
       role="group"
-      aria-label="Terminal keys"
+      aria-label={props.label}
       class={[
         "flex shrink-0 scrollbar-none gap-1 overflow-x-auto overscroll-x-contain border-t border-line bg-sidebar p-1",
         // Above the bar of the system, which the keyboard covers.
@@ -47,14 +80,7 @@ export function KeyBar(props: KeyBarProps) {
       // The keyboard stays open only while the terminal has the focus.
       onMouseDown={event => event.preventDefault()}
     >
-      {keys(KEYS)}
-      <Key label="Ctrl" pressed={props.ctrl} onPress={() => props.onCtrl()}>
-        Ctl
-      </Key>
-      {keys(MORE_KEYS)}
-      <Key label="Paste" onPress={() => props.onPaste()}>
-        <span class="icon-[carbon--paste] size-4" aria-hidden="true" />
-      </Key>
+      {props.children}
     </div>
   );
 }

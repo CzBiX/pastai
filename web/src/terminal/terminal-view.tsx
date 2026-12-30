@@ -18,8 +18,9 @@ import { isDark, isTouch, keyboardInset } from "../state/ui";
 import { Button } from "../ui/button";
 import { Sheet } from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
-import { KeyBar } from "./key-bar";
-import type { Screen } from "./xterm";
+import { KeyBar, SelectBar } from "./key-bar";
+import { SnapshotView } from "./snapshot-view";
+import type { Screen, Snapshot } from "./xterm";
 
 interface TerminalViewProps {
   host: Host;
@@ -85,6 +86,8 @@ function TerminalScreen(props: TerminalViewProps) {
   const [screen, setScreen] = createSignal<Screen>();
   const [failed, setFailed] = createSignal(false);
   const [ctrl, setCtrl] = createSignal(false);
+  /** Its text while the user selects in it. */
+  const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [link, setLink] = createSignal<string>();
   let frame!: HTMLDivElement;
   let element!: HTMLDivElement;
@@ -174,6 +177,8 @@ function TerminalScreen(props: TerminalViewProps) {
         if (disposed) return;
         opened = new Screen(element, {
           onInput: data => {
+            // What it does would stay hidden.
+            setSnapshot(undefined);
             use();
             send(BinaryTerminalInput, data);
           },
@@ -189,6 +194,7 @@ function TerminalScreen(props: TerminalViewProps) {
           },
           ctrl: () => untrack(ctrl),
           releaseCtrl: () => setCtrl(false),
+          onHold: y => setSnapshot(opened?.snapshot(y)),
         });
         setScreen(() => opened);
         // A menu that led here first gives the focus back to its button.
@@ -234,28 +240,37 @@ function TerminalScreen(props: TerminalViewProps) {
 
   return (
     <>
-      <div
-        ref={frame}
-        // A layer below the text is black, and shows at the edges.
-        class="relative min-h-0 flex-1 touch-none overflow-auto p-2 pr-0 [&_.xterm-viewport]:bg-transparent!"
-        onPointerDown={use}
-        onFocusIn={use}
-      >
-        <div ref={element} class="h-full w-full" />
-        <Show when={!screen()}>
-          <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-muted">
-            <Show when={failed()} fallback={<Spinner />}>
-              <p>The terminal could not be loaded. Pastai may have been updated.</p>
-              <Button onClick={() => location.reload()}>Reload</Button>
-            </Show>
-          </div>
+      <div class="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={frame}
+          // A layer below the text is black, and shows at the edges.
+          class="relative min-h-0 flex-1 touch-none overflow-auto p-2 pr-0 [&_.xterm-viewport]:bg-transparent!"
+          onPointerDown={use}
+          onFocusIn={use}
+        >
+          <div ref={element} class="h-full w-full" />
+          <Show when={!screen()}>
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-muted">
+              <Show when={failed()} fallback={<Spinner />}>
+                <p>The terminal could not be loaded. Pastai may have been updated.</p>
+                <Button onClick={() => location.reload()}>Reload</Button>
+              </Show>
+            </div>
+          </Show>
+        </div>
+        <Show when={snapshot()}>
+          {shot => <SnapshotView snapshot={shot()} onClose={() => setSnapshot(undefined)} />}
         </Show>
       </div>
-      <Show when={isTouch() && !info()?.exit}>
+      <Show when={snapshot()}>
+        <SelectBar onClose={() => setSnapshot(undefined)} />
+      </Show>
+      <Show when={isTouch() && !info()?.exit && !snapshot()}>
         <KeyBar
           ctrl={ctrl()}
           onCtrl={() => setCtrl(held => !held)}
           onPress={key => screen()?.press(key)}
+          onSelect={() => setSnapshot(screen()?.snapshot())}
           onPaste={() => void attempt(screen()?.paste() ?? Promise.resolve())}
         />
       </Show>

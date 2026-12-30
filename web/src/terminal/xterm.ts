@@ -6,7 +6,8 @@ import { readClipboard } from "../lib/clipboard";
 import type { TerminalSize } from "../state/terminals";
 import { isMac } from "../state/ui";
 import { type HelperKey, inputKind, keySequence, withCtrl } from "./keys";
-import { touchScroll } from "./touch-scroll";
+import { bufferText } from "./snapshot";
+import { touchGestures } from "./touch-gestures";
 import { WidthAddon } from "./width";
 
 // Loaded with import() when a terminal is first shown: xterm.js is large.
@@ -29,6 +30,20 @@ const COLOR_QUERIES = [4, 10, 11, 12];
 
 const COLORS = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const;
 
+const FONT_SIZE = 13;
+
+/** The text of a terminal at one moment, and what it takes to show it in the same place. */
+export interface Snapshot {
+  /** The text is split at a line whose place is known. */
+  before: string;
+  after: string;
+  /** Where that line is on the page, in pixels; above the terminal when it starts further up. */
+  top: number;
+  lineHeight: number;
+  fontSize: number;
+  cols: number;
+}
+
 interface ScreenOptions {
   /** What the user typed or pasted. */
   onInput: (data: Uint8Array) => void;
@@ -41,6 +56,8 @@ interface ScreenOptions {
   /** Whether Ctrl of the key bar is held; `releaseCtrl` lets go of it. */
   ctrl: () => boolean;
   releaseCtrl: () => void;
+  /** A finger rested on the terminal, at this height of the page. */
+  onHold: (y: number) => void;
 }
 
 /** A terminal on the page. */
@@ -66,7 +83,7 @@ export class Screen {
       allowProposedApi: true,
       cursorBlink: true,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"),
-      fontSize: 13,
+      fontSize: FONT_SIZE,
       lineHeight: 1.2,
       // Links whose text the program chose.
       linkHandler: {
@@ -102,11 +119,20 @@ export class Screen {
     terminal.onBinary(text => options.onInput(Uint8Array.from(text, char => char.charCodeAt(0))));
     terminal.open(element);
     terminal.textarea!.addEventListener("input", event => this.#onComposition(event as InputEvent));
-    this.#stopTouch = touchScroll(
+    this.#stopTouch = touchGestures(
       element,
-      () => terminal.element!.querySelector(".xterm-screen")!.clientHeight / terminal.rows,
+      () => this.#lineHeight,
       (lines, at) => this.#scroll(lines, at),
+      at => options.onHold(at.clientY),
     );
+  }
+
+  get #screen(): Element {
+    return this.#terminal.element!.querySelector(".xterm-screen")!;
+  }
+
+  get #lineHeight(): number {
+    return this.#screen.clientHeight / this.#terminal.rows;
   }
 
   get size(): TerminalSize {
@@ -160,6 +186,17 @@ export class Screen {
 
   async paste(): Promise<void> {
     this.#terminal.paste(await readClipboard());
+  }
+
+  /** The text with its history. What is at height `y` of the page stays there, by default the first line. */
+  snapshot(y?: number): Snapshot {
+    const { cols, rows, buffer } = this.#terminal;
+    const lineHeight = this.#lineHeight;
+    const { top } = this.#screen.getBoundingClientRect();
+    const { viewportY } = buffer.active;
+    const row = y === undefined ? 0 : Math.max(0, Math.min(rows - 1, Math.floor((y - top) / lineHeight)));
+    const { before, after, startRow } = bufferText(buffer.active, viewportY + row);
+    return { before, after, top: top + (startRow - viewportY) * lineHeight, lineHeight, fontSize: FONT_SIZE, cols };
   }
 
   /** Takes the colors of the page again. */
@@ -224,13 +261,13 @@ export class Screen {
   }
 
   #scroll(lines: number, at: Touch): void {
-    const { buffer, modes, element } = this.#terminal;
+    const { buffer, modes } = this.#terminal;
     if (buffer.active.type === "normal" && modes.mouseTrackingMode === "none") {
       this.#terminal.scrollLines(lines);
       return;
     }
     // The program scrolls: xterm.js tells it by mouse reports or arrow keys, one for each event.
-    const screen = element!.querySelector(".xterm-screen")!;
+    const screen = this.#screen;
     const { clientX, clientY } = at;
     const deltaY = Math.sign(lines);
     const deltaMode = WheelEvent.DOM_DELTA_LINE;

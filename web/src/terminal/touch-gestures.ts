@@ -3,11 +3,17 @@ const SLOWEST = 0.004;
 /** Share of the speed left after a millisecond. */
 const FRICTION = 0.997;
 
-/** Scrolls by lines with a finger, and goes on after a flick. Returns what stops listening. */
-export function touchScroll(
+/** How long a finger rests until it is a long press; systems take 500 ms. */
+const HOLD_MS = 400;
+/** Pixels that a resting finger may move. */
+const HOLD_SLOP = 8;
+
+/** Scrolls by lines with a finger, and goes on after a flick; also tells of a long press. Returns what stops listening. */
+export function touchGestures(
   element: HTMLElement,
   lineHeight: () => number,
   scroll: (lines: number, at: Touch) => void,
+  onHold: (at: Touch) => void,
 ): () => void {
   let last: Touch | undefined;
   let time = 0;
@@ -15,6 +21,11 @@ export function touchScroll(
   let speed = 0;
   let rest = 0;
   let frame = 0;
+  let holding: ReturnType<typeof setTimeout> | undefined;
+  let start: Touch | undefined;
+  /** The touch was a long press, and nothing else. */
+  let held = false;
+  let touching = false;
 
   const move = (lines: number, at: Touch) => {
     rest += lines;
@@ -27,10 +38,23 @@ export function touchScroll(
     last = event.touches.length === 1 ? event.touches[0] : undefined;
     time = event.timeStamp;
     speed = rest = 0;
+    clearTimeout(holding);
+    start = last;
+    held = false;
+    touching = true;
+    if (!start) return;
+    const at = start;
+    holding = setTimeout(() => {
+      held = true;
+      last = undefined;
+      onHold(at);
+    }, HOLD_MS);
   };
   const onMove = (event: TouchEvent) => {
     const touch = event.touches[0];
-    if (!last || !touch) return;
+    if (held) event.preventDefault();
+    if (!last || !start || !touch) return;
+    if (Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) > HOLD_SLOP) clearTimeout(holding);
     // Otherwise the page moves, and a click follows.
     event.preventDefault();
     const lines = (last.clientY - touch.clientY) / lineHeight();
@@ -43,6 +67,10 @@ export function touchScroll(
   const onEnd = (event: TouchEvent) => {
     const at = last;
     last = undefined;
+    clearTimeout(holding);
+    touching = event.touches.length > 0;
+    // Otherwise a click follows, which xterm.js would take or pass to the program.
+    if (held && event.cancelable) event.preventDefault();
     // The finger rested before it was lifted.
     if (!at || event.type === "touchcancel" || event.timeStamp - time > 60) return;
     let before = performance.now();
@@ -56,15 +84,24 @@ export function touchScroll(
     };
     frame = requestAnimationFrame(glide);
   };
+  /** xterm.js would select its hidden input for the menu of the system. */
+  const onContextMenu = (event: Event) => {
+    if (!touching) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   element.addEventListener("touchstart", onStart, { passive: true });
   element.addEventListener("touchmove", onMove, { passive: false });
-  element.addEventListener("touchend", onEnd);
+  element.addEventListener("touchend", onEnd, { passive: false });
   element.addEventListener("touchcancel", onEnd);
+  element.addEventListener("contextmenu", onContextMenu, { capture: true });
   return () => {
     cancelAnimationFrame(frame);
+    clearTimeout(holding);
     element.removeEventListener("touchstart", onStart);
     element.removeEventListener("touchmove", onMove);
     element.removeEventListener("touchend", onEnd);
     element.removeEventListener("touchcancel", onEnd);
+    element.removeEventListener("contextmenu", onContextMenu, { capture: true });
   };
 }
