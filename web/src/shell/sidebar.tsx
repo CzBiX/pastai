@@ -1,15 +1,17 @@
 import { createMemo, createSignal, For, mapArray, Show } from "solid-js";
 import type { SessionSummary } from "../protocol.gen";
-import { hosts, severalHosts } from "../state/app";
+import { findHost, hosts, severalHosts } from "../state/app";
 import type { Host } from "../state/host";
 import { IconButton } from "../ui/button";
 import { UsageSummary } from "./account-usage";
 import { setDialog } from "./dialog-state";
 import { HostGroup } from "./host-group";
+import { HostSwitch } from "./host-switch";
 import { groupSessions, inOrder, listSessions, type SessionGroups } from "./session-groups";
 import { type HostSession, SessionList } from "./session-row";
+import { sidebar } from "./sidebar-state";
 
-/** The sessions of all hosts; new ones start on `host`. `onCollapse` hides it, on a PC. */
+/** The sessions of the chosen host, and those of all hosts that need attention; new ones start on `host`. `onCollapse` hides it, on a PC. */
 export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   const [query, setQuery] = createSignal("");
   const [archived, setArchived] = createSignal(false);
@@ -36,6 +38,9 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
   const together = (pick: (groups: SessionGroups) => SessionSummary[]): HostSession[] =>
     views().flatMap(({ host, groups }) => pick(groups()).map(session => ({ host, session })));
   const searching = () => query().trim() !== "";
+  /** The host whose workspaces are listed. A search finds those of all hosts. */
+  const chosen = () => (sidebar.host ? findHost(sidebar.host) : undefined) ?? hosts()[0];
+  const listed = () => (searching() ? views() : views().filter(({ host }) => host === chosen()));
   const empty = () => views().every(({ groups }) => Object.values(groups()).every(group => group.length === 0));
   return (
     <nav class="flex min-h-0 flex-1 flex-col" aria-label="Sessions">
@@ -90,7 +95,8 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
           icon="icon-[carbon--contrast] text-status-working"
           sessions={together(groups => groups.working)}
         />
-        <For each={views()} keyed={view => view.host.id}>
+        <Show when={severalHosts() && !searching() && chosen()}>{host => <HostSwitch host={host()} />}</Show>
+        <For each={listed()} keyed={view => view.host.id}>
           {view => <HostGroup host={view().host} workspaces={view().groups().workspaces} searching={searching()} />}
         </For>
         <Show when={searching() && empty()}>
