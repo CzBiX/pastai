@@ -9,10 +9,14 @@ import { TranscriptContext } from "./context";
 /** How far a finger moves to the side to get to the next image. */
 const SWIPE = 50;
 
-/** An image shown large, and those one can go on to from it, each once. */
+/** How far a finger moves before its direction counts. */
+const SLOP = 8;
+
+/** The images of the viewer, each once, and which of them shows. */
 export interface Zoomed {
-  ref: string;
   refs: readonly string[];
+  /** Goes on beyond both ends of `refs`, which repeat: the first image follows the last. */
+  place: number;
 }
 
 export const imageRefs = (blocks: readonly Block[] | undefined): string[] =>
@@ -28,7 +32,10 @@ export function Images(props: { refs: string[]; gallery?: string[]; class?: stri
           {ref => (
             <Thumbnail
               image={ref}
-              onOpen={() => transcript.zoom({ ref, refs: [...new Set(props.gallery ?? props.refs)] })}
+              onOpen={() => {
+                const refs = [...new Set(props.gallery ?? props.refs)];
+                transcript.zoom({ refs, place: refs.indexOf(ref) });
+              }}
             />
           )}
         </For>
@@ -89,18 +96,34 @@ function Thumbnail(props: { image: string; onOpen: () => void }) {
 }
 
 /** Shows an image large. With several, the arrow keys, a swipe and the row of thumbnails change it. */
-export function ImageViewer(props: { zoomed: Zoomed | undefined; onShow: (ref: string) => void; onClose: () => void }) {
+export function ImageViewer(props: {
+  zoomed: Zoomed | undefined;
+  onShow: (place: number) => void;
+  onClose: () => void;
+}) {
   closeOnBack(
     () => props.zoomed !== undefined,
     () => props.onClose(),
   );
   const refs = () => props.zoomed?.refs ?? [];
   const several = () => refs().length > 1;
-  const index = () => refs().indexOf(props.zoomed?.ref ?? "");
+  const place = () => props.zoomed?.place ?? 0;
+  const indexOf = (at: number) => ((at % refs().length) + refs().length) % refs().length;
+  const index = () => indexOf(place());
   const position = () => (several() ? `Image ${index() + 1} of ${refs().length}` : "Image");
-  /** The first image follows the last. */
+  /** The places that are drawn: the neighbors come into view during a swipe. */
+  const slides = createMemo(() => {
+    if (!props.zoomed) return [];
+    return several() ? [place() - 1, place(), place() + 1] : [place()];
+  });
+  /** How far the images are from their place, in pixels, and whether they glide to where they belong. */
+  const [shift, setShift] = createSignal({ x: 0, glide: false });
+  const show = (at: number, glide = false) => {
+    setShift({ x: 0, glide });
+    props.onShow(at);
+  };
   const step = (by: number) => {
-    if (several()) props.onShow(refs()[(index() + by + refs().length) % refs().length]!);
+    if (several()) show(place() + by);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -108,18 +131,44 @@ export function ImageViewer(props: { zoomed: Zoomed | undefined; onShow: (ref: s
     event.preventDefault();
     step(by);
   };
-  let touch: { x: number; y: number } | undefined;
+  let strip!: HTMLDivElement;
+  /** `from`: the shift when the finger came down, as the images may still have been gliding. */
+  let touch: { x: number; y: number; from: number; sideways: boolean } | undefined;
+  const settle = () => {
+    touch = undefined;
+    setShift({ x: 0, glide: true });
+  };
   const onTouchStart = (event: TouchEvent) => {
-    const { clientX: x, clientY: y } = event.touches[0]!;
     // Two fingers zoom, and one moves around in what is zoomed.
-    touch = event.touches.length === 1 && (window.visualViewport?.scale ?? 1) <= 1.01 ? { x, y } : undefined;
+    if (!several() || event.touches.length > 1 || (window.visualViewport?.scale ?? 1) > 1.01) {
+      if (touch) settle();
+      return;
+    }
+    const { clientX: x, clientY: y } = event.touches[0]!;
+    const from =
+      strip.getBoundingClientRect().left -
+      strip.parentElement!.getBoundingClientRect().left +
+      place() * strip.offsetWidth;
+    touch = { x, y, from, sideways: false };
+    setShift({ x: from, glide: false });
+  };
+  const onTouchMove = (event: TouchEvent) => {
+    if (!touch) return;
+    const { clientX, clientY } = event.touches[0]!;
+    const [x, y] = [clientX - touch.x, clientY - touch.y];
+    if (!touch.sideways) {
+      if (Math.hypot(x, y) < SLOP) return;
+      if (Math.abs(x) <= Math.abs(y)) return settle();
+      touch.sideways = true;
+    }
+    setShift({ x: touch.from + x, glide: false });
   };
   const onTouchEnd = (event: TouchEvent) => {
     if (!touch) return;
-    const { clientX, clientY } = event.changedTouches[0]!;
-    const [x, y] = [clientX - touch.x, clientY - touch.y];
-    touch = undefined;
-    if (Math.abs(x) >= SWIPE && Math.abs(x) > Math.abs(y)) step(x < 0 ? 1 : -1);
+    const x = event.changedTouches[0]!.clientX - touch.x;
+    const { sideways } = touch;
+    settle();
+    if (sideways && Math.abs(x) >= SWIPE) show(place() + (x < 0 ? 1 : -1), true);
   };
   return (
     <Dialog open={props.zoomed !== undefined} onOpenChange={open => !open && props.onClose()}>
@@ -138,12 +187,30 @@ export function ImageViewer(props: { zoomed: Zoomed | undefined; onShow: (ref: s
           <div
             class="relative flex min-h-0 flex-1 items-center justify-center"
             onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
-            onTouchCancel={() => (touch = undefined)}
+            onTouchCancel={() => touch && settle()}
           >
-            <Show when={props.zoomed?.ref} keyed>
-              {ref => <LargeImage image={ref} label={position()} />}
-            </Show>
+            {/* As wide as the screen, so that images leave it at its edge. */}
+            <div class="absolute inset-y-0 -right-4 -left-4 overflow-x-clip">
+              <div
+                ref={strip}
+                class={["size-full", { "transition-transform duration-250 ease-out": shift().glide }]}
+                style={{ transform: `translateX(calc(${-100 * place()}% + ${shift().x}px))` }}
+              >
+                <For each={slides()}>
+                  {at => (
+                    <div
+                      class="absolute inset-y-0 flex w-full items-center justify-center px-4"
+                      style={{ left: `${100 * at}%` }}
+                      inert={at !== place()}
+                    >
+                      <LargeImage image={refs()[indexOf(at)]!} label={`Image ${indexOf(at) + 1}`} />
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
             <Show when={several()}>
               <IconButton
                 icon="icon-[carbon--chevron-left]"
@@ -166,8 +233,8 @@ export function ImageViewer(props: { zoomed: Zoomed | undefined; onShow: (ref: s
                   <GalleryThumbnail
                     image={ref}
                     label={`Image ${at() + 1}`}
-                    current={ref === props.zoomed?.ref}
-                    onSelect={() => props.onShow(ref)}
+                    current={at() === index()}
+                    onSelect={() => show(at())}
                   />
                 )}
               </For>

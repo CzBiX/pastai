@@ -246,7 +246,7 @@ function SessionTranscript(props: { session: Session }) {
         </Show>
         <ImageViewer
           zoomed={zoomed()}
-          onShow={ref => setZoomed(before => before && { ...before, ref })}
+          onShow={place => setZoomed(before => before && { ...before, place })}
           onClose={() => setZoomed(undefined)}
         />
       </div>
