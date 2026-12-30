@@ -25,7 +25,7 @@ export function Phone(props: { host: Host }) {
     <>
       <header class="flex h-12 shrink-0 items-center border-b border-line bg-sidebar px-1">
         <IconButton icon="icon-[carbon--menu]" label="Sessions" class="size-11" onClick={() => setDrawerOpen(true)} />
-        <Show when={focusedTab()} fallback={<span class="min-w-0 flex-1 px-1 font-medium">pastai</span>}>
+        <Show when={focusedTab()} fallback={<span class="min-w-0 flex-1 px-1 font-medium">Pastai</span>}>
           {tab => (
             <>
               <button

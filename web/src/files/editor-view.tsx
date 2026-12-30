@@ -96,7 +96,7 @@ export function EditorView(props: {
       <Show when={!editor()}>
         <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-muted">
           <Show when={failed()} fallback={<Spinner />}>
-            <p>The editor could not be loaded. pastai may have been updated.</p>
+            <p>The editor could not be loaded. Pastai may have been updated.</p>
             <Button onClick={() => location.reload()}>Reload page</Button>
           </Show>
         </div>

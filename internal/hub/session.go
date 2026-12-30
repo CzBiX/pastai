@@ -1328,7 +1328,7 @@ func (p *proc) runExtension(ctx context.Context, name, args string) error {
 			return err
 		}
 		if !slices.ContainsFunc(commands, func(command protocol.SlashCommand) bool { return command.Name == name }) {
-			return &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "The omp extension of pastai is not loaded"}
+			return &protocol.Error{Code: protocol.ErrorCodeInternal, Message: "The omp extension of Pastai is not loaded"}
 		}
 		p.extended.Store(true)
 	}

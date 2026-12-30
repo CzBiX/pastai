@@ -61,8 +61,8 @@ export default defineConfig(({ mode }) => ({
       includeAssets: ["icon.svg", "icon-192.png"],
       manifest: {
         id: "/",
-        name: "pastai",
-        short_name: "pastai",
+        name: "Pastai",
+        short_name: "Pastai",
         description: "Use omp in the browser",
         lang: "en",
         start_url: "/",

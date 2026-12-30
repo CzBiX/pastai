@@ -65,7 +65,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
   ];
   const detail = () =>
     props.session.unsupported
-      ? "Created by a newer omp, upgrade pastai"
+      ? "Created by a newer omp, upgrade Pastai"
       : props.mixed
         ? [baseName(props.session.cwd), severalHosts() ? props.host.name() : ""].filter(Boolean).join(" · ")
         : "";

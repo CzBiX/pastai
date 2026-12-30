@@ -24,7 +24,7 @@ export function Pairing(props: { revoked: boolean; onCancel?: () => void }) {
           <img src="/icon.svg" alt="" class="size-10 rounded-lg" />
           <h1 class="text-lg font-medium">{props.revoked ? "This device was revoked" : "Pair this device"}</h1>
           <p class="text-muted">
-            On the computer running pastai, run <PairCommand />, then{" "}
+            On the computer running Pastai, run <PairCommand />, then{" "}
             {inApp
               ? "paste the link it prints here. This phone must be able to reach the address in the link."
               : "open the link it prints or paste it here."}

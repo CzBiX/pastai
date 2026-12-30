@@ -34,7 +34,7 @@ export function createPageMeta(): void {
   const title = createMemo(() => {
     const tab = hosts().length > 0 ? focusedTab() : undefined;
     const { waiting } = overview();
-    return `${waiting > 0 ? `(${waiting}) ` : ""}${tab ? `${tabInfo(tab).title} · ` : ""}pastai`;
+    return `${waiting > 0 ? `(${waiting}) ` : ""}${tab ? `${tabInfo(tab).title} · ` : ""}Pastai`;
   });
   createEffect(title, value => void (document.title = value));
 

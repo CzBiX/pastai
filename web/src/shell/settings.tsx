@@ -99,10 +99,10 @@ function Notifications() {
           {inApp
             ? "Not available in the Android app yet."
             : !canNotify
-              ? "Needs HTTPS or localhost. On iPhone and iPad, add pastai to the Home Screen first."
+              ? "Needs HTTPS or localhost. On iPhone and iPad, add Pastai to the Home Screen first."
               : blocked()
                 ? "Blocked for this site. Allow notifications in the browser's site settings, then turn this on."
-                : "For sessions open in a tab, while pastai is open but not in front."}
+                : "For sessions open in a tab, while Pastai is open but not in front."}
         </span>
       </span>
     </label>

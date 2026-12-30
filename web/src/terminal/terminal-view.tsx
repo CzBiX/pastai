@@ -53,7 +53,7 @@ export function TerminalView(props: TerminalViewProps) {
       when={!props.host.terminals.isGone(props.terminalId)}
       fallback={
         <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-muted">
-          <p>This terminal no longer exists. It was closed, or pastai was stopped.</p>
+          <p>This terminal no longer exists. It was closed, or Pastai was stopped.</p>
           <div class="flex gap-2">{actions()}</div>
         </div>
       }
@@ -245,7 +245,7 @@ function TerminalScreen(props: TerminalViewProps) {
         <Show when={!screen()}>
           <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-muted">
             <Show when={failed()} fallback={<Spinner />}>
-              <p>The terminal could not be loaded. pastai may have been updated.</p>
+              <p>The terminal could not be loaded. Pastai may have been updated.</p>
               <Button onClick={() => location.reload()}>Reload</Button>
             </Show>
           </div>

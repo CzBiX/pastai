@@ -15,7 +15,7 @@ import (
 type UnsupportedError struct{ Version int }
 
 func (e *UnsupportedError) Error() string {
-	return fmt.Sprintf("The session file has version %d, but pastai supports only up to %d. Upgrade pastai", e.Version, SessionVersion)
+	return fmt.Sprintf("The session file has version %d, but Pastai supports only up to %d. Upgrade Pastai", e.Version, SessionVersion)
 }
 
 // Meta is what the active branch says about the session.

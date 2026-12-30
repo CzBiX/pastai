@@ -52,11 +52,11 @@ export function Shell() {
     >
       <Match when={!linked() && outdated()}>
         <main class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-medium">This page and pastai have different versions</h1>
+          <h1 class="text-lg font-medium">This page and Pastai have different versions</h1>
           <p class="text-muted">
             {inApp
-              ? "Upgrade the app or pastai on your computer, whichever is older, then reload."
-              : "Reload the page. If this keeps happening, upgrade pastai on your computer."}
+              ? "Upgrade the app or Pastai on your computer, whichever is older, then reload."
+              : "Reload the page. If this keeps happening, upgrade Pastai on your computer."}
           </p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload

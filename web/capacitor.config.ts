@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 export default {
   appId: "com.czbix.pastai",
-  appName: "pastai",
+  appName: "Pastai",
   // Built by `vite build --mode android`; the daemon serves the one in dist.
   webDir: "dist-android",
   server: {

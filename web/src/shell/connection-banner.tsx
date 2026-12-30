@@ -46,7 +46,7 @@ export function ConnectionBanner(props: { host: Host }) {
             </Match>
             <Match when={status() === "incompatible"}>
               <span class="min-w-0 truncate">
-                {props.host.name()} runs another version of pastai. Upgrade it, then reload the page.
+                {props.host.name()} runs another version of Pastai. Upgrade it, then reload the page.
               </span>
             </Match>
           </Switch>
