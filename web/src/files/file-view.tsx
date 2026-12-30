@@ -1,6 +1,5 @@
-import { createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
+import { createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import type { ReadOnly } from "../protocol.gen";
-import { Markdown } from "../session/transcript/markdown";
 import { keepTab, setFileView } from "../state/app";
 import type { FileDocument } from "../state/document";
 import { copyTab, type FileTab, type FileView as View } from "../state/layout";
@@ -17,6 +16,7 @@ import { ImageView } from "./image-view";
 import { hasModifier, shortcut } from "./keys";
 import { changePanel, panel } from "./panel-state";
 import type { CodeSelection } from "./reference";
+import { Preview, previewKind } from "./preview";
 import { createRefresh } from "./refresh";
 import { SendBar } from "./send-bar";
 import { createSend } from "./send";
@@ -30,11 +30,11 @@ const READ_ONLY: Record<ReadOnly, string> = {
 const VIEW =
   "inline-flex h-7 items-center rounded-md px-2 text-muted hover:bg-control hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
 
-/** A file as text, as rendered markdown or as its diff. */
+/** A file as text, as what it looks like or as its diff. */
 export function FileView(props: { tab: FileTab; document: FileDocument }) {
   const state = () => props.document.state;
   const name = () => baseName(props.document.path);
-  const isMarkdown = () => /\.(?:md|markdown|mdown)$/i.test(name());
+  const kind = () => previewKind(name());
   const [selection, setSelection] = createSignal<CodeSelection>();
   const [editor, setEditor] = createSignal<CodeEditor>();
   /** On touch a file opens to be read: a tap would bring up the keyboard. */
@@ -84,7 +84,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
       <div class="flex min-h-10 shrink-0 items-center gap-1 border-b border-line px-2 touch:min-h-12 touch:px-1">
         <div class="flex shrink-0 gap-0.5" role="group" aria-label="View">
           {view("File", undefined)}
-          <Show when={isMarkdown()}>{view("Preview", "preview")}</Show>
+          <Show when={kind()}>{view("Preview", "preview")}</Show>
           {view("Diff", "diff")}
         </div>
         <span
@@ -186,8 +186,8 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
           <Match when={state().gone && !state().unsaved}>
             <Message text="The file does not exist any more." />
           </Match>
-          <Match when={isText() && props.tab.view === "preview" && isMarkdown()}>
-            <Preview document={props.document} />
+          <Match when={isText() && props.tab.view === "preview" && kind()}>
+            {shown => <Preview document={props.document} name={name()} kind={shown()} />}
           </Match>
           <Match when={isText()}>
             <EditorView
@@ -231,17 +231,3 @@ const megabytes = (size: number): string => `${(size / 1024 / 1024).toFixed(1)} 
 function Message(props: { text: string }) {
   return <p class="p-6 text-center text-muted">{props.text}</p>;
 }
-
-/** Rendered markdown, of the text being edited. */
-function Preview(props: { document: FileDocument }) {
-  const text = createMemo(() =>
-    props.document.state.unsaved ? props.document.text() : (props.document.state.content?.text ?? ""),
-  );
-  return (
-    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain" tabindex="0" role="region" aria-label="Preview">
-      <Markdown text={withoutFrontMatter(text())} class="mx-auto max-w-chat px-4 py-4" />
-    </div>
-  );
-}
-
-const withoutFrontMatter = (text: string): string => text.replace(/^\uFEFF?---\n[\s\S]*?\n---\n/, "");

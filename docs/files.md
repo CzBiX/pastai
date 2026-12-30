@@ -13,7 +13,12 @@ A paired device is equivalent to a shell, so paths are not sandboxed, but nothin
 
 ## File tabs
 
-- Opened from the file tree, the search, the list of changes or a tool card, a file is a preview at first and is kept once editing starts. A file has only one tab. Each tab can switch between File, Diff and (for Markdown) Preview; opened from the list of changes, it shows Diff first.
+- Opened from the file tree, the search, the list of changes or a tool card, a file is a preview at first and is kept once editing starts. A file has only one tab. Each tab can switch between File, Diff and, for some formats, Preview; opened from the list of changes, it shows Diff first.
+- Preview shows the text being edited, also when it is not saved:
+  - Markdown is rendered as in the conversation.
+  - CSV and TSV are a table whose first record is the header. The delimiter of a `.csv` file (comma, semicolon, tab or `|`) is detected from its first line. "Wrap long lines" also applies to the cells. At most 200 columns are shown.
+  - SVG is drawn as an image, so its scripts do not run.
+  - HTML is a static page in a sandboxed frame: scripts do not run, only images embedded as `data:` are loaded, and links open in a new tab.
 - Unsaved text is stored locally in the browser, survives reloading or closing the page, and is marked on the tab; when it does not fit there, the user is asked before the page closes. When several windows have the same file open, each stores its own copy without affecting the others; what a closed window leaves behind is taken over by the next one that opens the file. Closing the tab asks whether to save or discard.
 - When the file changes on disk and there are no unsaved edits, it is updated directly without moving the visible lines; otherwise a conflict is reported.
 - On phones a file opens read-only, and typing is possible only after tapping Edit; otherwise selecting text would bring up the keyboard.

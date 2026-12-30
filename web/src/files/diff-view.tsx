@@ -128,7 +128,7 @@ const keepSelected =
   };
 
 /** Shown width of a text in characters; those of East Asian scripts take two. */
-function widthOf(text: string): number {
+export function widthOf(text: string): number {
   const cut = text.slice(0, MAX_LINE);
   const wide = cut.match(
     /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\u{1f300}-\u{1faff}]/gu,
