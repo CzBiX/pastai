@@ -80,7 +80,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
     </button>
   );
   return (
-    <div ref={root} class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={root} class="flex min-h-0 min-w-0 flex-1 flex-col select-text">
       <div class="flex min-h-10 shrink-0 items-center gap-1 border-b border-line px-2 touch:min-h-12 touch:px-1">
         <div class="flex shrink-0 gap-0.5" role="group" aria-label="View">
           {view("File", undefined)}

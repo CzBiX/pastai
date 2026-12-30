@@ -30,7 +30,7 @@ export function PlanRequest(props: RequestProps) {
         <span class="icon-[carbon--maximize] size-4" aria-hidden="true" />
         Expand plan
       </Button>
-      <Sheet open={open()} onOpenChange={setOpen} title="Plan" class="w-[860px]!">
+      <Sheet open={open()} onOpenChange={setOpen} title="Plan" class="w-[860px]!" selectable>
         <Show when={open()}>
           <Markdown text={props.request.plan ?? ""} />
         </Show>

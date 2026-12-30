@@ -165,7 +165,10 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void }) {
             }
           >
             {last => (
-              <Show when={last().status} fallback={<p class="p-6 text-center text-danger">{last().error}</p>}>
+              <Show
+                when={last().status}
+                fallback={<p class="p-6 text-center text-danger select-text">{last().error}</p>}
+              >
                 {status => (
                   <Changes
                     host={props.host}

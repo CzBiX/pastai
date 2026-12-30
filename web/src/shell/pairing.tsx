@@ -57,7 +57,7 @@ export function PairHostForm(props: { host?: Host }) {
 }
 
 function PairCommand() {
-  return <code class="rounded-sm bg-control px-1 py-0.5 font-mono text-fg">pastai pair</code>;
+  return <code class="rounded-sm bg-control px-1 py-0.5 font-mono text-fg select-text">pastai pair</code>;
 }
 
 /** A page on HTTPS may only connect to HTTPS and to its own computer. */

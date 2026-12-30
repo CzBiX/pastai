@@ -161,6 +161,7 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - Shortcuts check `hasModifier` (`files/keys.ts`), which leaves Ctrl to a focused terminal.
 - Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Icons are classes: `icon-[carbon--close]`.
 - Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
+- Text cannot be selected by default (`styles.css`). Whatever shows content the user may copy takes `select-text`, or `selectable` on a `Sheet`; `role="alert"` has it already.
 - Never insert model output as HTML. Markdown goes through `lib/markdown.ts` (DOMPurify allowlist, no remote images); `ask` forms are parsed to data by `lib/form.ts`, whose semantics must match omp's parser.
 - The CSP forbids inline scripts, hence `web/public/theme.js`. The Android build has a copy of the daemon's CSP in `vite.config.ts`: change both.
 - The Android app is the same web app, built with `vite build --mode android` (`docs/android.md`). `inApp` (`lib/android.ts`) is a build-time constant: use Capacitor only behind it, so that the build for browsers drops both. A WebView has no `Notification`, gives Back to the app (`closeOnBack` covers it), and refuses `clipboard.readText` (use `readClipboard`).

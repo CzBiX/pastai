@@ -12,6 +12,8 @@ interface SheetProps {
   title: string;
   /** Extra classes of the panel, e.g. a width. */
   class?: string;
+  /** Whether it shows content whose text can be selected, rather than controls. */
+  selectable?: boolean;
   children: JSX.Element;
 }
 
@@ -51,7 +53,9 @@ function CenteredDialog(props: SheetProps) {
               <Dialog.Title class="min-w-0 flex-1 truncate text-base font-medium">{props.title}</Dialog.Title>
               <IconButton icon="icon-[carbon--close]" label="Close" onClick={() => props.onOpenChange(false)} />
             </header>
-            <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{props.children}</div>
+            <div class={["min-h-0 flex-1 overflow-y-auto px-4 pb-4", { "select-text": props.selectable === true }]}>
+              {props.children}
+            </div>
           </Dialog.Content>
         </div>
       </Dialog.Portal>
@@ -71,7 +75,9 @@ function BottomSheet(props: SheetProps) {
         <Drawer.Content class="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-xl bg-raised pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200">
           <div class="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-control-strong" />
           <Drawer.Title class="shrink-0 truncate px-4 py-2 text-base font-medium">{props.title}</Drawer.Title>
-          <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{props.children}</div>
+          <div class={["min-h-0 flex-1 overflow-y-auto px-4 pb-4", { "select-text": props.selectable === true }]}>
+            {props.children}
+          </div>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer>

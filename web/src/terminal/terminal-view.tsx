@@ -64,7 +64,7 @@ export function TerminalView(props: TerminalViewProps) {
         <Show when={exit()}>
           {ended => (
             <div class="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-raised px-3 py-2 pb-[max(8px,env(safe-area-inset-bottom))]">
-              <p class="min-w-0 flex-1 basis-40 break-words" role="status">
+              <p class={["min-w-0 flex-1 basis-40 break-words", { "select-text": !!ended().error }]} role="status">
                 {describeExit(ended())}
               </p>
               {actions()}
@@ -276,7 +276,7 @@ function TerminalScreen(props: TerminalViewProps) {
       </Show>
       <Sheet open={link() !== undefined} onOpenChange={open => !open && setLink(undefined)} title="Open link">
         <div class="flex flex-col gap-4">
-          <p class="wrap-anywhere">{link()}</p>
+          <p class="wrap-anywhere select-text">{link()}</p>
           <div class="flex justify-end gap-2">
             <Button onClick={() => setLink(undefined)}>Cancel</Button>
             <Button

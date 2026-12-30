@@ -101,6 +101,11 @@
     font-family: var(--font-sans);
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
+    /* Only content can be selected (select-text), so that "Select all" of the system leaves out the rest. */
+    user-select: none;
+  }
+  [role="alert"] {
+    user-select: text;
   }
   button:not(:disabled),
   [role="button"],

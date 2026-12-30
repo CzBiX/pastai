@@ -124,6 +124,7 @@ function WorkSheet(props: { session: Session }) {
       }}
       title={title()}
       class={agent() ? "w-[860px]" : "w-[640px]"}
+      selectable
     >
       <Switch>
         <Match when={panel()?.kind === "jobs"}>
