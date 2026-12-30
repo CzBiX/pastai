@@ -120,17 +120,22 @@ export function Sidebar(props: { host: Host; onCollapse?: () => void }) {
           icon="icon-[carbon--contrast] text-status-working"
           sessions={together(groups => groups.working)}
         />
-        <For each={workspaces()} keyed={({ host, group }) => `${host.id}:${group.path}`}>
-          {workspace => (
-            <WorkspaceGroup
-              host={workspace().host}
-              group={workspace().group}
-              searching={searching()}
-              named={workspace().named}
-              located={workspace().located}
-            />
-          )}
-        </For>
+        <Show when={workspaces().length > 0}>
+          <section class="mt-3 border-t border-line pt-2 first:mt-0 first:border-t-0 first:pt-0" aria-label="History">
+            <SectionTitle title="History" icon="icon-[carbon--recently-viewed]" />
+            <For each={workspaces()} keyed={({ host, group }) => `${host.id}:${group.path}`}>
+              {workspace => (
+                <WorkspaceGroup
+                  host={workspace().host}
+                  group={workspace().group}
+                  searching={searching()}
+                  named={workspace().named}
+                  located={workspace().located}
+                />
+              )}
+            </For>
+          </section>
+        </Show>
         <Show when={empty()}>
           <Show
             when={!loading()}
@@ -196,13 +201,19 @@ function Section(props: { title: string; icon: string; sessions: HostSession[] }
   return (
     <Show when={sessions().length > 0}>
       <section class="mt-2 first:mt-0" aria-label={props.title}>
-        <h2 class="flex h-7 items-center gap-2 px-2 text-[13px]/5 font-medium text-muted touch:text-sm">
-          <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
-          {props.title}
-          <span class="text-xs font-normal">{sessions().length}</span>
-        </h2>
+        <SectionTitle title={props.title} icon={props.icon} count={sessions().length} />
         <SessionList sessions={sessions()} first={10} mixed keep />
       </section>
     </Show>
+  );
+}
+
+function SectionTitle(props: { title: string; icon: string; count?: number }) {
+  return (
+    <h2 class="flex h-7 items-center gap-2 px-2 text-[13px]/5 font-medium text-muted touch:text-sm">
+      <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
+      {props.title}
+      <Show when={props.count}>{count => <span class="text-xs font-normal">{count()}</span>}</Show>
+    </h2>
   );
 }

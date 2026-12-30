@@ -43,7 +43,7 @@ export function WorkspaceGroup(props: {
   };
   return (
     <section
-      class="mt-3"
+      class="mt-3 first-of-type:mt-0"
       aria-label={[baseName(props.group.path), props.named ? props.host.name() : ""].filter(Boolean).join(" · ")}
     >
       <div class="flex items-center">
