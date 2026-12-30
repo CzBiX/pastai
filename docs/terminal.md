@@ -13,7 +13,7 @@
 - After the program exits, the tab shows the exit code and offers to restart or close; the same goes for terminals the daemon no longer knows. Terminals that have exited are not kept across daemon restarts.
 - When the text of a link in the output differs from its address, clicking it shows the address first and asks for confirmation; hovering shows the address too.
 - Copy and paste: Cmd+C / Cmd+V on macOS, Ctrl+Shift+C / Ctrl+Shift+V on other systems; Ctrl+C always goes to the program. While a terminal has the focus, shortcuts with Ctrl (such as Ctrl+P) belong to the program and do not open the file search.
-- Phone: above the keyboard are Esc, Tab, Ctrl (one press applies to the next key), arrow keys, common symbols and paste; swiping scrolls. Selecting text by touch is not supported.
+- Phone: above the keyboard are Esc, Tab, Ctl (Ctrl; one press applies to the next key), arrow keys, common symbols and paste; swiping scrolls. Selecting text by touch is not supported.
 - Like CodeMirror, xterm.js is loaded only on first use and is not part of the PWA's precache.
 - Character widths go by Unicode grapheme clusters (`@xterm/addon-unicode-graphemes`), the same as omp: `⚠️`, flags and combined emoji all take two cells. Its table only reaches Unicode 13; `terminal/width.ts` adds newer emoji from the browser's data.
 

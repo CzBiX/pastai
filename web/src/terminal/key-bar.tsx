@@ -49,7 +49,7 @@ export function KeyBar(props: KeyBarProps) {
     >
       {keys(KEYS)}
       <Key label="Ctrl" pressed={props.ctrl} onPress={() => props.onCtrl()}>
-        Ctrl
+        Ctl
       </Key>
       {keys(MORE_KEYS)}
       <Key label="Paste" onPress={() => props.onPaste()}>
