@@ -9,13 +9,12 @@ const KEYS: { label: string; icon?: string; press: { key: HelperKey } | { text: 
 ];
 const MORE_KEYS: typeof KEYS = [
   { label: "Left", icon: "icon-[carbon--arrow-left]", press: { key: "ArrowLeft" } },
-  { label: "Up", icon: "icon-[carbon--arrow-up]", press: { key: "ArrowUp" } },
   { label: "Down", icon: "icon-[carbon--arrow-down]", press: { key: "ArrowDown" } },
+  { label: "Up", icon: "icon-[carbon--arrow-up]", press: { key: "ArrowUp" } },
   { label: "Right", icon: "icon-[carbon--arrow-right]", press: { key: "ArrowRight" } },
   { label: "|", press: { text: "|" } },
   { label: "/", press: { text: "/" } },
   { label: "~", press: { text: "~" } },
-  { label: "-", press: { text: "-" } },
 ];
 
 interface KeyBarProps {
