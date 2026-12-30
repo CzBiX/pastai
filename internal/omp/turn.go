@@ -1,6 +1,10 @@
 package omp
 
-import "pastai/internal/protocol"
+import (
+	"slices"
+
+	"pastai/internal/protocol"
+)
 
 // reply is how long one answer of the model took.
 type reply struct {
@@ -49,6 +53,21 @@ func addUsage(sum *protocol.Usage, u *rawUsage) {
 	sum.CacheRead += u.CacheRead
 	sum.CacheWrite += u.CacheWrite
 	sum.Cost += u.Cost.Total
+}
+
+// StartsTurn reports whether the agent begins a turn with this item.
+func StartsTurn(item *protocol.Item) bool {
+	return item.Kind == protocol.ItemKindUser || item.Kind == protocol.ItemKindContinue
+}
+
+// TurnStart is when the last turn of the branch began, 0 without one.
+func (t *Transcript) TurnStart() int64 {
+	for _, item := range slices.Backward(t.items) {
+		if item.Turn != nil {
+			return item.Turn.StartedAt
+		}
+	}
+	return 0
 }
 
 // takeTurn sets the turn of an entry from that of its parent, and shows it on

@@ -185,6 +185,14 @@ func (s *Session) unused() bool {
 	return s.proc == nil && s.spare == nil && s.terminal == nil && !s.booting && len(s.subs) == 0 && time.Since(s.usedAt) > after
 }
 
+// fed reports whether an omp process of this daemon tells about the session, so
+// that its file is not needed.
+func (s *Session) fed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.proc != nil
+}
+
 // describe overlays what only the live session knows on its list row. It
 // reports false when the session has nothing to list: before the first message
 // it is a draft, also when omp already runs for completions or a model choice.
@@ -198,6 +206,9 @@ func (s *Session) describe(sum *protocol.SessionSummary) bool {
 		sum.Status = state.Status
 		if state.Title != "" {
 			sum.Title = state.Title
+		}
+		if s.working && sum.Status == protocol.SessionStatusWorking {
+			sum.TurnStartedAt = s.tr.TurnStart()
 		}
 	} else if s.terminal != nil {
 		sum.Status = s.terminalStatus(sum.Status)
@@ -344,6 +355,10 @@ func (s *Session) publishChange(change omp.Change) {
 	items := make([]protocol.Item, len(change.Appended))
 	for i, item := range change.Appended {
 		items[i] = s.tr.Show(item)
+		if omp.StartsTurn(item) {
+			// The list shows how long the turn takes.
+			s.hub.touch()
+		}
 	}
 	s.publish(protocol.SessionEvent{Type: protocol.SessionEventTypeItems, Items: items})
 }

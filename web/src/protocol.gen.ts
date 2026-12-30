@@ -209,6 +209,11 @@ export interface SessionSummary {
    */
   modifiedAt: number /* int64 */;
   status: SessionStatus;
+  /**
+   * TurnStartedAt is when the agent got the message it is working on. Only set
+   * while it works.
+   */
+  turnStartedAt?: number /* int64 */;
   pinned?: boolean;
   unread?: boolean;
   archived?: boolean;

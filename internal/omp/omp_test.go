@@ -262,6 +262,40 @@ func TestLastMessageTime(t *testing.T) {
 	}
 }
 
+func TestTurnStart(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "p"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "p", "s.jsonl")
+	message := func(second int, message string) string {
+		at := time.Unix(int64(second), 0).UTC().Format(time.RFC3339)
+		return fmt.Sprintf(`{"type":"message","id":"m%d","timestamp":"%s","message":{%s}}`, second, at, message) + "\n"
+	}
+	reply := message(15, `"role":"assistant","content":[{"type":"text","text":"`+strings.Repeat("x", 5*suffixBytes)+`"}]`)
+	next := message(30, `"role":"user","content":"next"`)
+	lister := NewLister(Dirs{Sessions: dir})
+	for _, step := range []struct {
+		name, added string
+		want        int64
+	}{
+		{"no message", sessionHead, 0},
+		{"a turn longer than the suffix", message(10, `"role":"user","content":"x"`) + reply, 10_000},
+		{"the turn goes on", reply + message(20, `"role":"user","synthetic":true,"content":"x"`), 10_000},
+		{"half a message", next[:40], 10_000},
+		{"the rest of it", next[40:], 30_000},
+		{"continued", message(40, `"role":"developer","userInitiated":true,"content":"x"`) + reply, 40_000},
+	} {
+		appendTo(t, path, step.added)
+		if _, err := lister.List(); err != nil {
+			t.Fatal(err)
+		}
+		if got := lister.TurnStart(path); got != step.want {
+			t.Errorf("%s: %d, want %d", step.name, got, step.want)
+		}
+	}
+}
+
 func TestListOrder(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "p"), 0o700); err != nil {

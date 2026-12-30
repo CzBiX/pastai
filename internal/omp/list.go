@@ -79,6 +79,12 @@ type scanned struct {
 	mtime time.Time
 	size  int64
 	info  *Info
+	turn  turnScan
+}
+
+// turnScan is when the last turn in the first offset bytes of a file began.
+type turnScan struct {
+	offset, startedAt int64
 }
 
 // Lister lists session files, rereading only those that changed.
@@ -156,7 +162,7 @@ func (l *Lister) List() ([]*Info, error) {
 	}
 	group.Wait()
 	for i, j := range stale {
-		next[j.path] = scanned{j.stat.ModTime(), j.stat.Size(), infos[i]}
+		next[j.path] = scanned{j.stat.ModTime(), j.stat.Size(), infos[i], l.cache[j.path].turn}
 	}
 	l.cache = next
 
@@ -173,6 +179,66 @@ func (l *Lister) List() ([]*Info, error) {
 		return strings.Compare(b.Path, a.Path)
 	})
 	return list, nil
+}
+
+// TurnStart is when the last turn in a listed file began, 0 when unknown. It is
+// not part of Info, because a turn can be long and few sessions are at work.
+func (l *Lister) TurnStart(path string) int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	known, ok := l.cache[path]
+	if !ok {
+		return 0
+	}
+	known.turn = scanTurn(path, known.size, known.turn)
+	l.cache[path] = known
+	return known.turn.startedAt
+}
+
+// scanTurn reads what was added to a file since the last scan, from the end back
+// to the message that began the turn.
+func scanTurn(path string, size int64, last turnScan) turnScan {
+	if size < last.offset {
+		last = turnScan{}
+	}
+	if size == last.offset {
+		return last
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return last
+	}
+	defer file.Close()
+	for length := int64(suffixBytes); ; length *= 4 {
+		start := max(last.offset, size-length)
+		tail := make([]byte, size-start)
+		if _, err := file.ReadAt(tail, start); err != nil {
+			return last
+		}
+		// An unfinished last line is left for the next scan.
+		tail = tail[:bytes.LastIndexByte(tail, '\n')+1]
+		for _, line := range slices.Backward(bytes.Split(tail, []byte("\n"))) {
+			if at := turnStart(line); at > 0 {
+				return turnScan{start + int64(len(tail)), at}
+			}
+		}
+		if start == last.offset {
+			return turnScan{start + int64(len(tail)), last.startedAt}
+		}
+	}
+}
+
+// turnStart is when the message in line began a turn, 0 when it did not.
+func turnStart(line []byte) int64 {
+	if !bytes.Contains(line, []byte(`"role":"user"`)) && !bytes.Contains(line, []byte(`"skill-prompt"`)) &&
+		!bytes.Contains(line, []byte(`"userInitiated":true`)) {
+		return 0
+	}
+	e := parseEntry(line)
+	if e.item == nil || !StartsTurn(e.item) {
+		return 0
+	}
+	return e.recordedAt
 }
 
 // empty mirrors omp's isEmptySession: never answered and nothing to name it by.

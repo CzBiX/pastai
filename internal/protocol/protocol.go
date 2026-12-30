@@ -179,9 +179,12 @@ type SessionSummary struct {
 	// ModifiedAt is the time of the last message, not of the last write to the file.
 	ModifiedAt int64         `json:"modifiedAt"`
 	Status     SessionStatus `json:"status"`
-	Pinned     bool          `json:"pinned,omitempty"`
-	Unread     bool          `json:"unread,omitempty"`
-	Archived   bool          `json:"archived,omitempty"`
+	// TurnStartedAt is when the agent got the message it is working on. Only set
+	// while it works.
+	TurnStartedAt int64 `json:"turnStartedAt,omitempty"`
+	Pinned        bool  `json:"pinned,omitempty"`
+	Unread        bool  `json:"unread,omitempty"`
+	Archived      bool  `json:"archived,omitempty"`
 	// Folded counts older copies of the same conversation this row stands for.
 	Folded int `json:"folded,omitempty"`
 	// Unsupported: the file has a session version this daemon cannot read.

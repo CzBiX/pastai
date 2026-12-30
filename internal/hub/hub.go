@@ -280,11 +280,15 @@ func (h *Hub) refresh() {
 			CreatedAt: row.Created.UnixMilli(), ModifiedAt: row.Active().UnixMilli(),
 			Status: summaryStatus(row.Status), Folded: row.Hidden, Unsupported: row.Version > omp.SessionVersion,
 		}
-		if s := live[row.ID]; s != nil {
+		s := live[row.ID]
+		if s != nil {
 			s.describe(&sum)
 		} else if held[row.ID] && sum.Status == protocol.SessionStatusInterrupted {
 			// Not cut off: another omp is in the middle of the turn.
 			sum.Status = protocol.SessionStatusWorking
+		}
+		if sum.Status == protocol.SessionStatusWorking && (s == nil || !s.fed()) {
+			sum.TurnStartedAt = h.lister.TurnStart(row.Path)
 		}
 		finish(sum, row.LastMessage)
 	}

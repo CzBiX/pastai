@@ -3,6 +3,7 @@ import type { SessionSummary } from "../protocol.gen";
 import { isShown, keepTab, sessionTitle, severalHosts } from "../state/app";
 import type { Host } from "../state/host";
 import { sessionTab } from "../state/layout";
+import { Elapsed } from "../session/transcript/parts";
 import { Menu, openContextMenu } from "../ui/menu";
 import { copyActions, sessionActions } from "./session-actions";
 import { goTo } from "./sidebar-state";
@@ -66,6 +67,8 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
     ...copyActions(sessionTab(props.host.id, props.session.id)),
   ];
   const keep = () => keepTab(sessionTab(props.host.id, props.session.id));
+  /** Set while the agent works. */
+  const turnStartedAt = () => (props.session.status === "working" ? props.session.turnStartedAt : undefined);
   const detail = () =>
     props.session.unsupported
       ? "Created by a newer omp, upgrade Pastai"
@@ -121,7 +124,9 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
           <Show when={props.session.archived}>
             <span class="icon-[carbon--archive] size-3.5" role="img" aria-label="Archived" />
           </Show>
-          {timeAgo(props.session.modifiedAt)}
+          <Show when={turnStartedAt()} fallback={timeAgo(props.session.modifiedAt)}>
+            {since => <Elapsed since={since()} />}
+          </Show>
           <Show when={props.session.unread}>
             <span class="size-2 rounded-full bg-status-ready" role="img" aria-label="Unread" />
           </Show>

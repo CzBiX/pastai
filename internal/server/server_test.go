@@ -1594,6 +1594,37 @@ func TestSessionInUseElsewhere(t *testing.T) {
 	}
 }
 
+// The list tells how long the turn takes, from its own message on.
+func TestListedTurn(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	listed := func() protocol.SessionSummary {
+		t.Helper()
+		var list protocol.SessionList
+		c.must("sessions.watch", nil, &list)
+		at := slices.IndexFunc(list.Sessions, func(s protocol.SessionSummary) bool { return s.ID == id })
+		if at < 0 {
+			t.Fatal("the session is not listed")
+		}
+		return list.Sessions[at]
+	}
+	c.say(id, "hello")
+	if row := listed(); row.TurnStartedAt != 0 {
+		t.Errorf("after the turn: %+v", row)
+	}
+	c.prompt(id, "bash: sleep 2")
+	started := c.waitText(protocol.ItemKindUser, "sleep").Turn.StartedAt
+	c.wait("the command", func(ev protocol.SessionEvent) bool { return ev.Type == protocol.SessionEventTypeTool })
+	if row := listed(); row.Status != protocol.SessionStatusWorking || row.TurnStartedAt != started {
+		t.Errorf("during the turn: %+v, want the start %d", row, started)
+	}
+	c.waitStatus(protocol.SessionStatusIdle)
+	if row := listed(); row.TurnStartedAt != 0 {
+		t.Errorf("after the second turn: %+v", row)
+	}
+}
+
 func TestImages(t *testing.T) {
 	h := newHost(t, "")
 	c := h.pair()
