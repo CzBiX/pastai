@@ -3,6 +3,7 @@ import { shellDraft } from "../lib/shell";
 import { closeTab, layout, openTerminalUI, showTerminalUI, tabOf } from "../state/app";
 import type { Session } from "../state/host";
 import { tabKey, terminalTab } from "../state/layout";
+import { rememberCommand } from "../state/recent-commands";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import { isTouch } from "../state/ui";
@@ -171,6 +172,7 @@ function Editor(props: { session: Session }) {
       return;
     }
     if (command) {
+      rememberCommand(command);
       props.session.setDraft("");
       if (command === "/btw") setBrowsingBtw(true);
       else closeTab(tabOf(props.session));
@@ -179,6 +181,7 @@ function Editor(props: { session: Session }) {
     const reason = blocked();
     if (reason) showToast("warning", reason);
     else {
+      rememberCommand(props.session.draft());
       const columns = shell() ? Math.floor((input.offsetWidth - OUTPUT_SPACE) / OUTPUT_CHARACTER) : undefined;
       void sendDraft(props.session, followUp && working(), columns);
     }

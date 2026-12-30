@@ -3,6 +3,7 @@ import { mentionQuery, SCOPES } from "../../lib/mention";
 import { type ShellDraft, shellDraft } from "../../lib/shell";
 import type { CommandsResult, SlashCommand } from "../../protocol.gen";
 import type { Session } from "../../state/host";
+import { byLastUse } from "../../state/recent-commands";
 import { closeOnBack } from "../../ui/close-on-back";
 import { Spinner } from "../../ui/spinner";
 import { createMentions } from "./mentions";
@@ -138,7 +139,7 @@ export function createCompletion(session: () => Session, box: TextBox): Completi
     const typed = query();
     if (!typed) return [];
     if (typed.sub === undefined) {
-      return search(commands() ?? [], namesOf, typed.name).map(entry => ({
+      return search(byLastUse(commands() ?? [], namesOf), namesOf, typed.name).map(entry => ({
         label: `/${entry.name}`,
         detail: [...(entry.aliases ?? []).map(alias => `/${alias}`), entry.hint].filter(Boolean).join(" "),
         description: entry.description,
