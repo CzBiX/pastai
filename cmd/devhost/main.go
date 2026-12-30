@@ -4,8 +4,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -32,12 +30,14 @@ func main() {
 	approve := flag.Bool("approve", false, "ask before every tool call")
 	dir := flag.String("dir", "", "directory to keep data in; a temporary one by default")
 	flag.Parse()
-	if err := run(*listen, *dir, *approve); err != nil {
-		log.Fatal(err)
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if err := run(*listen, *dir, *approve, logger); err != nil {
+		logger.Error("devhost failed", "err", err)
+		os.Exit(1)
 	}
 }
 
-func run(listen, root string, approve bool) error {
+func run(listen, root string, approve bool, logger *slog.Logger) error {
 	if root == "" {
 		temp, err := os.MkdirTemp("", "pastai-dev-")
 		if err != nil {
@@ -76,7 +76,6 @@ func run(listen, root string, approve bool) error {
 		return err
 	}
 	defer db.Close()
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	keeper := supervisor.NewKeeper()
 	defer keeper.Close()
 	processes, err := keeper.Connect()
@@ -102,11 +101,12 @@ func run(listen, root string, approve bool) error {
 		return err
 	}
 
-	fmt.Printf("project: %s\npair: http://%s/#pair=%s\n", project, listen, api.PairToken())
+	logger.Info("devhost is starting", "project", project, "pair", "http://"+listen+"/#pair="+api.PairToken())
+	webServer := &http.Server{Addr: listen, Handler: api.Handler(), ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError)}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	failed := make(chan error, 1)
-	go func() { failed <- http.ListenAndServe(listen, api.Handler()) }()
+	go func() { failed <- webServer.ListenAndServe() }()
 	select {
 	case <-stop:
 		return nil

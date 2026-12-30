@@ -72,7 +72,12 @@ func main() {
 		err = fmt.Errorf("unknown command: %s", command)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "pastai:", err)
+		if command == "serve" || command == daemonCommand {
+			// Their output is the log; that of other commands is for the user.
+			slog.New(slog.NewTextHandler(os.Stderr, nil)).Error("pastai failed", "err", err)
+		} else {
+			fmt.Fprintln(os.Stderr, "pastai:", err)
+		}
 		os.Exit(1)
 	}
 }
@@ -175,15 +180,16 @@ func serve(args []string) error {
 	adminMux := http.NewServeMux()
 	adminMux.Handle("/token", api.AdminHandler())
 	adminMux.HandleFunc("GET /links", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(meta) })
-	adminServer := &http.Server{Handler: adminMux}
-	webServer := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	errorLog := slog.NewLogLogger(log.Handler(), slog.LevelError)
+	adminServer := &http.Server{Handler: adminMux, ErrorLog: errorLog}
+	webServer := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second, ErrorLog: errorLog}
 	failed := make(chan error, 1+len(listeners))
 	go func() { failed <- adminServer.Serve(admin) }()
 	for _, listener := range listeners {
 		go func() { failed <- webServer.Serve(listener) }()
 	}
 
-	fmt.Printf("pastai is listening on %s\n", strings.Join(urls, ", "))
+	log.Info("pastai is listening", "urls", strings.Join(urls, ", "))
 	processes.Ready(supervisor.Info{Version: version, URL: urls[0], Others: urls[1:]})
 
 	select {

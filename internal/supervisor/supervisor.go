@@ -92,7 +92,7 @@ func Run(ctx context.Context, cfg Config) error {
 	ctx, quit := context.WithCancel(ctx)
 	defer quit()
 	s := &supervisor{cfg: cfg, keeper: NewKeeper(), startedAt: time.Now(), quit: quit, restarts: make(chan chan error)}
-	control := &http.Server{Handler: s.handler()}
+	control := &http.Server{Handler: s.handler(), ErrorLog: slog.NewLogLogger(cfg.Log.Handler(), slog.LevelError)}
 	go func() { _ = control.Serve(listener) }()
 	defer control.Close()
 	defer s.keeper.Close()

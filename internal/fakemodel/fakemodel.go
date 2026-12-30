@@ -24,6 +24,7 @@ package fakemodel
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -88,14 +89,18 @@ var Predictions = []string{"run the tests", "run the linter", "commit this"}
 // title generation).
 const Title = "Fake generated title"
 
-// Handler serves /v1/chat/completions.
+// Handler serves /v1/chat/completions. It logs requests when FAKEMODEL_LOG is set.
 func Handler() http.Handler {
+	log := slog.New(slog.DiscardHandler)
+	if os.Getenv("FAKEMODEL_LOG") != "" {
+		log = slog.New(slog.NewTextHandler(os.Stderr, nil))
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/chat/completions", serve)
+	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { serve(w, r, log) })
 	return mux
 }
 
-func serve(w http.ResponseWriter, r *http.Request) {
+func serve(w http.ResponseWriter, r *http.Request, log *slog.Logger) {
 	var req request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -116,9 +121,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	text := prompt(last)
-	if os.Getenv("FAKEMODEL_LOG") != "" {
-		fmt.Fprintf(os.Stderr, "fakemodel: %s tools=%d stream=%v %.300q\n", last.Role, len(req.Tools), req.Stream, text)
-	}
+	log.Info("fakemodel request", "role", last.Role, "tools", len(req.Tools), "stream", req.Stream, "text", fmt.Sprintf("%.300s", text))
 	s := &stream{w: w, on: req.Stream}
 	switch {
 	case strings.Contains(last.text(), "<composer-prediction>"):
