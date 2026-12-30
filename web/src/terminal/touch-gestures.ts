@@ -52,6 +52,12 @@ export function touchGestures(
   };
   const onMove = (event: TouchEvent) => {
     const touch = event.touches[0];
+    // The finger pulls in a drawer.
+    if (event.defaultPrevented) {
+      clearTimeout(holding);
+      last = undefined;
+      return;
+    }
     if (held) event.preventDefault();
     if (!last || !start || !touch) return;
     if (Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) > HOLD_SLOP) clearTimeout(holding);

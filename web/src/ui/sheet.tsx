@@ -1,7 +1,7 @@
 import { Dialog } from "@kobalte/core/dialog";
-import { Drawer } from "@kobalte/core/drawer";
+import { Drawer, type DrawerSize } from "@kobalte/core/drawer";
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 import { isMobile } from "../state/ui";
 import { IconButton } from "./button";
 import { closeOnBack } from "./close-on-back";
@@ -84,17 +84,40 @@ function BottomSheet(props: SheetProps) {
   );
 }
 
+interface SideDrawerProps extends Omit<SheetProps, "class"> {
+  side?: "left" | "right";
+  /** How many pixels of it a finger has pulled in, while one does. */
+  pulled?: number | undefined;
+}
+
 /** A panel sliding in from a side of a phone's screen, the left one by default. */
-export function SideDrawer(props: Omit<SheetProps, "class"> & { side?: "left" | "right" }) {
+export function SideDrawer(props: SideDrawerProps) {
+  let panel: HTMLElement | undefined;
+  /** Where Kobalte wants it: 1 is open, 0 is closed. A finger goes before. */
+  const [place, setPlace] = createSignal<DrawerSize>(untrack(() => (props.open ? 1 : 0)));
+  const pulling = () => props.pulled !== undefined;
+  /** It keeps up with the finger. */
+  const pace = () => (pulling() ? { "transition-duration": "0ms" } : {});
   closeOnBack(
     () => props.open,
     () => props.onOpenChange(false),
   );
   return (
-    <Drawer open={props.open} onOpenChange={props.onOpenChange} side={props.side ?? "left"} dampFunction={noOverdrag}>
+    <Drawer
+      open={props.open || pulling()}
+      onOpenChange={props.onOpenChange}
+      side={props.side ?? "left"}
+      dampFunction={noOverdrag}
+      activeSnapPoint={
+        props.pulled === undefined ? place() : `${Math.min(props.pulled, panel?.offsetWidth ?? props.pulled)}px`
+      }
+      onActiveSnapPointChange={setPlace}
+    >
       <Drawer.Portal>
-        <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} />
+        <Drawer.Overlay class={[OVERLAY, "transition-opacity duration-200"]} style={pace()} />
         <Drawer.Content
+          ref={element => (panel = element)}
+          style={pace()}
           class={[
             "fixed inset-y-0 z-50 flex w-[min(320px,85vw)] flex-col bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none data-transitioning:transition-transform data-transitioning:duration-200",
             props.side === "right" ? "right-0" : "left-0",
