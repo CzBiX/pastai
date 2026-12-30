@@ -45,7 +45,7 @@ export function ToolGroup(props: { pieces: Piece[]; latest: boolean; gallery: st
         </Toggle>
       </Show>
       <Show when={open()}>
-        <div class={["flex flex-col gap-1", { "ml-2 border-l border-line pl-4": grouped() }]}>
+        <div class={["flex flex-col", { "ml-2 border-l border-line pl-4": grouped() }]}>
           <For each={props.pieces} keyed={false}>
             {piece => (
               <Show when={piece().block.type === "tool"} fallback={<Thinking piece={piece()} />}>

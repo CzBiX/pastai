@@ -210,7 +210,7 @@ export function estimateRow(row: Row | undefined, width: number): number {
     case "user":
       return 76 + 21 * Math.min(12, lines(blockText(item)));
     case "assistant": {
-      let height = row.last ? 40 : 8;
+      let height = row.last ? 40 : 0;
       for (const [piece] of buildParts(row.messages, message => shownBlocks(message.item?.blocks)))
         height += piece!.block.type === "text" ? 23 * lines(piece!.block.text) + 8 : 32;
       return height;

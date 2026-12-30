@@ -262,7 +262,7 @@ function RowView(props: { rowKey: string; rows: Map<string, Row> }) {
     <div
       class={[
         "mx-auto max-w-chat px-3",
-        kind() === "user" ? "pt-5 pb-1" : row().first || kind() !== "assistant" ? "py-1.5" : "py-0.5",
+        kind() === "user" ? "pt-5 pb-1" : kind() !== "assistant" ? "py-1.5" : row().first && "pt-1.5",
       ]}
     >
       <Switch

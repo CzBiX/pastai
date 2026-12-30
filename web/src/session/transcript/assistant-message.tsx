@@ -28,7 +28,7 @@ export function AssistantMessage(props: { row: Row }) {
         imageRefs(block.type === "tool" ? transcript.session.data.results[id]?.blocks : [block]),
       );
   return (
-    <div class="flex flex-col gap-1">
+    <div class="flex flex-col">
       <For each={parts()} keyed={false}>
         {part => (
           <Switch fallback={<ToolGroup pieces={part()} latest={props.row.latest} gallery={gallery()} />}>
@@ -37,14 +37,14 @@ export function AssistantMessage(props: { row: Row }) {
               <Rest piece={part()[0]!} />
             </Match>
             <Match when={part()[0]!.block.type === "image"}>
-              <Images refs={imageRefs([part()[0]!.block])} gallery={gallery()} />
+              <Images refs={imageRefs([part()[0]!.block])} gallery={gallery()} class="py-1" />
             </Match>
           </Switch>
         )}
       </For>
       <Show when={props.row.item}>{item => <Outcome item={item()} />}</Show>
       <Show when={ended() || props.row.forks.length > 0}>
-        <div class="flex items-center text-xs text-muted touch:-my-1">
+        <div class="flex items-center mt-1 text-xs text-muted touch:mt-0 touch:-mb-1">
           <Show when={ended()}>
             <Show when={props.row.answer}>
               {answer => (
