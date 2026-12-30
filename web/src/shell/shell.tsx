@@ -18,6 +18,7 @@ import { currentHost, isRefused } from "./current-host";
 import { closeDialog } from "./dialog-state";
 import { Dialogs } from "./dialogs";
 import { createPageMeta } from "./page-meta";
+import { createPageUpdate } from "./page-update";
 import { forgetLinkToken, linkToken } from "./pair-link";
 import { Pairing } from "./pairing";
 import { Panes } from "./panes";
@@ -39,6 +40,7 @@ export function Shell() {
     hosts()
       .find(host => host.record.url === location.origin)
       ?.connection.status();
+  createPageUpdate(own);
   // A paired browser has no use for a pair link; keeping it would undo a later revocation.
   createEffect(own, value => {
     if (value === "online") forgetLinkToken();

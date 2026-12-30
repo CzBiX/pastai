@@ -19,6 +19,12 @@
 
 Solid 2, Kobalte dialogs and Tailwind 4 were built together and verified to work in Chromium.
 
+## Page updates
+
+- The Service Worker of a new build takes over by itself (`registerType: "autoUpdate"`), so any reload shows the new version. Open pages are not reloaded; they show a prompt with a Reload button that stays until it is used or closed.
+- Besides the check of the browser on every page load, the page looks for a new version when the daemon it came from answers again, which covers an upgrade followed by `pastai daemon restart`.
+- There is no prompt in the Android app, whose files come with it, nor without HTTPS or localhost, where browsers offer no Service Worker.
+
 ## Virtual list
 
 | Option | Solid 2 | Chat stream support |

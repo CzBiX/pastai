@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { dismissToast, toasts } from "../state/toast";
-import { IconButton } from "./button";
+import { Button, IconButton } from "./button";
 
 const ICONS = {
   info: "icon-[carbon--information] text-info",
@@ -30,6 +30,9 @@ export function Toasts() {
                 )}
               </Show>
             </p>
+            <Show when={toast().action}>
+              {action => <Button onClick={() => action().run()}>{action().label}</Button>}
+            </Show>
             <IconButton icon="icon-[carbon--close]" label="Close" onClick={() => dismissToast(toast().id)} />
           </div>
         )}
