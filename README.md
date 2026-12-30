@@ -34,7 +34,7 @@ Runs on Linux and macOS. `omp` must be on your `PATH`.
 ```sh
 just build              # needs the tools listed under Development
 bin/pastai daemon start # run in the background, on 127.0.0.1:7717 by default
-bin/pastai pair         # show the pairing link; --new replaces it
+bin/pastai pair         # show the pairing links and token; --new replaces the token
 ```
 
 | Command | Description |
@@ -48,11 +48,11 @@ bin/pastai pair         # show the pairing link; --new replaces it
 
 A small supervisor process owns the omp processes and terminals and restarts the daemon when it crashes. To upgrade, replace the binary and run `pastai daemon restart`; the supervisor itself and omp processes that are already running stay at their old version until `daemon stop` and `daemon start`. When the new daemon says that the running supervisor is of another version, those two commands are needed; they end running sessions and terminals.
 
-Run `bin/pastai pair` while the daemon is running and open the link it prints. Every device must be paired, including the local machine.
+Run `bin/pastai pair` while the daemon is running and open a link it prints. At an address it does not list, such as that of a reverse proxy without `publicUrl`, open the page and enter the token instead: a pasted link pairs with the address in the link. Every device must be paired, including the local machine.
 
 For remote access, bring your own HTTPS reverse proxy and set its address as `publicUrl`. To use several computers from one page, run pastai on each and add them under Settings → Hosts. A page opened over HTTPS can only connect to hosts with an HTTPS address of their own; the Android app connects to any.
 
-A paired device effectively has shell access to the machine, so keep pairing links private.
+A paired device effectively has shell access to the machine, so keep pairing links and tokens private.
 
 ### Configuration
 

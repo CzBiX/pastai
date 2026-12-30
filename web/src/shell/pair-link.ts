@@ -1,17 +1,23 @@
 import { createSignal } from "solid-js";
 
-/** The token in what the user pasted: a whole pair link or the token itself. */
-export function parseToken(text: string): string {
-  const [, linked] = /[#&?]pair=([^&\s]*)/.exec(text) ?? [];
-  return decodeURIComponent(linked ?? text.trim());
+export interface PairTarget {
+  url: string;
+  token: string;
 }
 
 /** The address and token of a whole pair link; undefined when it is something else. */
-export function parseLink(text: string): { url: string; token: string } | undefined {
+export function parseLink(text: string): PairTarget | undefined {
   const link = URL.parse(text.trim());
-  const token = link && parseToken(link.hash);
+  const token = link && new URLSearchParams(link.hash.slice(1)).get("pair");
   if (!token || !/^https?:$/.test(link.protocol)) return undefined;
   return { url: link.origin, token };
+}
+
+/** What the pasted text pairs with: a link with the address in it, a token alone with the daemon at `url`. */
+export function parseTarget(text: string, url?: string): PairTarget | undefined {
+  const token = text.trim();
+  // An incomplete link is no token: it would go to another daemon than the link says.
+  return parseLink(text) ?? (url && /^[^\s/#?]+$/.test(token) ? { url, token } : undefined);
 }
 
 /** Takes the token out of the address, where it must not stay. */

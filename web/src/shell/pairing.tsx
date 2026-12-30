@@ -1,13 +1,14 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { inApp } from "../lib/android";
+import { RequestError } from "../lib/connection";
 import { pair } from "../state/app";
 import type { Host } from "../state/host";
 import { Button } from "../ui/button";
 import { FIELD } from "../ui/field";
 import { Spinner } from "../ui/spinner";
 import { closeDialog } from "./dialog-state";
-import { deviceName, linkToken, parseLink, parseToken } from "./pair-link";
+import { deviceName, forgetLinkToken, linkToken, type PairTarget, parseTarget } from "./pair-link";
 
 /** The page of a browser that is not paired; a pair link does so by itself. */
 export function Pairing(props: { revoked: boolean; onCancel?: () => void }) {
@@ -18,6 +19,8 @@ export function Pairing(props: { revoked: boolean; onCancel?: () => void }) {
         // The app comes from no daemon, so the link has to say which one.
         url={inApp ? undefined : location.origin}
         token={linkToken()}
+        // Also when it paired with another daemon than the one of the page.
+        onPaired={forgetLinkToken}
         onCancel={props.onCancel}
       >
         <div class="flex flex-col gap-2">
@@ -25,9 +28,7 @@ export function Pairing(props: { revoked: boolean; onCancel?: () => void }) {
           <h1 class="text-lg font-medium">{props.revoked ? "This device was revoked" : "Pair this device"}</h1>
           <p class="text-muted">
             On the computer running Pastai, run <PairCommand />, then{" "}
-            {inApp
-              ? "paste the link it prints here. This phone must be able to reach the address in the link."
-              : "open the link it prints or paste it here."}
+            {inApp ? "paste a link this phone can reach." : "open the link or paste the token here."}
           </p>
         </div>
       </PairForm>
@@ -44,12 +45,11 @@ export function PairHostForm(props: { host?: Host }) {
           when={props.host}
           fallback={
             <>
-              On the other computer, run <PairCommand /> and paste the link it prints. This device must be able to reach
-              the address in the link.
+              On the other computer, run <PairCommand /> and paste a link this device can reach.
             </>
           }
         >
-          On that computer, run <PairCommand /> and paste the link it prints.
+          On that computer, run <PairCommand /> and paste the token.
         </Show>
       </p>
     </PairForm>
@@ -65,7 +65,7 @@ const isBlocked = (url: string): boolean =>
   location.protocol === "https:" && /^http:\/\/(?!(?:localhost|127\.0\.0\.1|\[::1\])(?::|$))/.test(url);
 
 interface PairFormProps {
-  /** The address of the daemon; without it, the link has to say it. */
+  /** The address of the daemon a token alone is for; without it, only a link will do. */
   url?: string;
   /** Pairs with it at once. */
   token?: string;
@@ -83,23 +83,30 @@ function PairForm(props: PairFormProps) {
   );
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
-  const start = async (target: { url: string; token: string }, device: string) => {
+  /** How to pair with the daemon of this form after its link led elsewhere. */
+  const hint = (url: string) =>
+    props.url && url !== props.url ? ` To pair with ${props.url}, paste only the token.` : "";
+  const start = async (target: PairTarget, device: string) => {
     setBusy(true);
     setError("");
     try {
       await pair(target.url, target.token, device.trim());
       props.onPaired?.();
     } catch (failure) {
-      setError((failure as Error).message);
+      const lost = failure instanceof RequestError && failure.code === "disconnected";
+      setError(lost ? `Could not connect to ${target.url}.${hint(target.url)}` : (failure as Error).message);
     } finally {
       setBusy(false);
     }
   };
   const submit = () => {
-    const target = props.url ? { url: props.url, token: parseToken(link()) } : parseLink(link());
-    if (!target) setError("Paste the whole link, like https://host.example.com/#pair=…");
+    const target = parseTarget(link(), props.url);
+    if (!target)
+      setError(`Paste the whole link, like https://host.example.com/#pair=…${props.url ? ", or only the token." : ""}`);
     else if (isBlocked(target.url))
-      setError("This page uses HTTPS, so the browser only lets it connect to hosts with an HTTPS address.");
+      setError(
+        `This page uses HTTPS, so the browser only lets it connect to hosts with an HTTPS address.${hint(target.url)}`,
+      );
     else void start(target, name());
   };
   createEffect(

@@ -4,8 +4,8 @@ The daemon is equivalent to a remote shell. Apart from static files and pairing 
 
 ## Pairing
 
-1. On every start the daemon generates a random pairing token (UUID v4, 122 random bits). The startup output has only the listening URLs, not the token. `pastai pair` prints a link that can be opened directly, `https://<host>/#pair=<token>`. The token comes after the `#`, so it does not end up in proxy logs.
-2. The new device opens the link, or the token is entered by hand.
+1. On every start the daemon generates a random pairing token (UUID v4, 122 random bits). The startup output has only the listening URLs, not the token. `pastai pair` prints links that can be opened directly, `https://<host>/#pair=<token>`, and the token alone. The token comes after the `#`, so it does not end up in proxy logs.
+2. The new device opens a link, or the link or the token is entered by hand. A link always pairs with the address in it, whatever page it is pasted into. The token alone pairs with the host of the page, or with the known host that is paired again; this is the way when the daemon does not know its address, such as behind a reverse proxy without a public URL. Adding a host needs a link.
 3. The daemon verifies it and issues a long-lived credential for this device only, which the browser stores.
 4. Later connections use only the device credential; a daemon restart does not require pairing again.
 

@@ -247,6 +247,8 @@ func (l links) print(token string) {
 	for _, url := range l.Local {
 		fmt.Printf("  %s/#pair=%s\n", url, token)
 	}
+	fmt.Println("\nOr open Pastai at any other address and enter the token:")
+	fmt.Printf("  %s\n", token)
 }
 
 func pair(args []string) error {
