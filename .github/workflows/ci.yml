@@ -14,7 +14,8 @@ concurrency:
 
 env:
   NODE_VERSION: 26
-  PNPM_VERSION: 12
+  # Exact: for a range, the action keeps its bundled pnpm, which may be too old for pnpm-workspace.yaml.
+  PNPM_VERSION: 12.30.1
   # Upgrade together with the omp-rpc SDK in go.mod.
   OMP_VERSION: 19.9.0
 
