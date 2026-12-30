@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Only this directory has class names. Without `source`, every file in web/ that git does not ignore is scanned and watched. */
+@import "tailwindcss" source("./");
 @plugin "@iconify/tailwind4";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));

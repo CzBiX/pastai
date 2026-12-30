@@ -109,6 +109,10 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  server: { proxy: { "/ws": { target: `http://${process.env.PASTAI_DAEMON ?? "127.0.0.1:7717"}`, ws: true } } },
+  server: {
+    proxy: { "/ws": { target: `http://${process.env.PASTAI_DAEMON ?? "127.0.0.1:7717"}`, ws: true } },
+    // Vite reloads the page for any changed HTML file below its root, also for the copies in the Android build.
+    watch: { ignored: ["**/web/android/**", "**/web/dist-android/**"] },
+  },
   test: { environment: "happy-dom" },
 }));
