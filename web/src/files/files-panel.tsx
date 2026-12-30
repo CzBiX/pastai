@@ -131,7 +131,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
 
   return (
     <>
-      <div class="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
+      <div class="@container flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
         <div class="flex min-w-0 flex-1 gap-1" role="group" aria-label="View">
           <button
             type="button"
@@ -139,6 +139,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
             aria-pressed={panel.view === "files" ? "true" : "false"}
             onClick={() => changePanel(state => void (state.view = "files"))}
           >
+            <span class="icon-[carbon--folder-tree] size-4 shrink-0 @max-[245px]:hidden" aria-hidden="true" />
             Files
           </button>
           <button
@@ -147,6 +148,7 @@ function Contents(props: { host: Host; cwd: string; onOpen: () => void; onClose:
             aria-pressed={panel.view === "changes" ? "true" : "false"}
             onClick={() => changePanel(state => void (state.view = "changes"))}
           >
+            <span class="icon-[carbon--compare] size-4 shrink-0 @max-[245px]:hidden" aria-hidden="true" />
             Changes
             <Show when={current()?.status?.total}>
               {total => <span class="text-xs font-normal tabular-nums">{total()}</span>}
