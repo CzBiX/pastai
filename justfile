@@ -32,10 +32,13 @@ test:
     go test ./...
     cd web && pnpm test
 
+# The daemon and Vite of just dev listen on free ports, so that several checkouts can run at once; Vite prints the address to open.
+
 # Run the web app with hot reload on a daemon with a scripted fake model; its pages pair by themselves.
 dev $PASTAI_PAIR_TOKEN=("dev-" + uuid()):
     go build -o bin/pastai-devhost ./cmd/devhost
-    bin/pastai-devhost --listen 127.0.0.1:7718 & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:7718 VITE_CACHE_DIR=node_modules/.vite-dev pnpm dev --port 5174 --strictPort
+    port=$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'); \
+    bin/pastai-devhost --listen 127.0.0.1:$port & trap "kill $!" EXIT; cd web && PASTAI_DAEMON=127.0.0.1:$port VITE_CACHE_DIR=node_modules/.vite-dev pnpm dev --port 0
 
 # Run the web app with hot reload on a real daemon: your omp config, models and sessions.
 run:

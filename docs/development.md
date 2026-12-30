@@ -4,9 +4,10 @@ Commands and code style are in [AGENTS.md](../AGENTS.md), the settings of the da
 
 ## Dev daemons
 
-- `just dev` runs `cmd/devhost` on `127.0.0.1:7718`: a scripted fake model and a throwaway agent directory. It needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). `go run ./cmd/devhost --approve` asks before every tool call; `--dir <path>` keeps the data.
+- `just dev` runs `cmd/devhost`: a scripted fake model and a throwaway agent directory. It needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). `go run ./cmd/devhost --approve` asks before every tool call; `--dir <path>` keeps the data.
+- `just dev` takes a free port for devhost and one for Vite, so that several checkouts can run at once. Open the `Local:` address that Vite prints; it changes with every start.
 - `just run` runs the real daemon on `127.0.0.1:7717`.
-- `just dev` hands a random `PASTAI_PAIR_TOKEN` to devhost and Vite, which puts it into the page. Never do this for `just run`: whoever can load the page gets the token. To see the unpaired page, open port 7718, which serves `web/dist`.
+- `just dev` hands a random `PASTAI_PAIR_TOKEN` to devhost and Vite, which puts it into the page. Never do this for `just run`: whoever can load the page gets the token. To see the unpaired page, open the address in the `pair=` link that devhost logs, without its `#pair=…`: devhost serves `web/dist`.
 - Daemons built without a version (`just run`, `just dev`) replace the PWA's service worker with one that caches nothing (`devWorker` in `internal/server/server.go`). To test offline use or precaching, use `just build`.
 - For the Android app, use the `android` CLI for SDK, emulators and devices.
 

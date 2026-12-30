@@ -110,7 +110,7 @@ cd web && pnpm install
 Common commands, run from the repository root:
 
 ```sh
-just dev        # daemon with a fake model + Vite with hot reload, on localhost:5174
+just dev        # daemon with a fake model + Vite with hot reload, on a free port
 just run        # daemon with your real omp config and sessions + Vite with hot reload, on localhost:5173
 just restart    # rebuild the daemon of just run and restart it, keeping its sessions running
 just build      # generate types, build the web app, output bin/pastai
@@ -120,7 +120,7 @@ just check      # formatting, go vet, staticcheck, tsc, oxlint
 just test       # all Go and web tests
 ```
 
-`just dev` needs no model provider and does not touch your real omp sessions. Open http://localhost:5174: it pairs by itself, also after a restart.
+`just dev` needs no model provider and does not touch your real omp sessions. Open the `Local:` address that Vite prints: it pairs by itself. Every start takes free ports, so several checkouts can run side by side.
 
 Run a single test:
 

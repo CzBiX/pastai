@@ -77,7 +77,7 @@ just format     # gofmt + oxfmt; do not align or wrap by hand
 just check      # formatting, go vet, staticcheck, tsc, oxlint
 just test       # go test ./... + vitest run
 just build      # web app and bin/pastai
-just dev        # fake model, throwaway data: localhost:5174, pairs by itself
+just dev        # fake model, throwaway data: free ports, prints its address, pairs by itself
 just run        # your real omp config and sessions: localhost:5173
 just restart    # rebuild and restart the daemon of `just run`; its sessions go on
 
