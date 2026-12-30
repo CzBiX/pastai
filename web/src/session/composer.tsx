@@ -384,11 +384,9 @@ function Editor(props: { session: Session }) {
           <span class="flex-1" />
           <Show when={state().usage?.cost}>
             {cost => (
+              // As large as the model's name, or their baselines differ. Narrow composers have it only behind the ring.
               <span
-                class={[
-                  "shrink-0 px-1 text-[10px]/3 whitespace-nowrap text-muted tabular-nums @max-[340px]:hidden @min-[520px]:text-xs",
-                  { "@max-[420px]:hidden": working() && hasContent() },
-                ]}
+                class="hidden shrink-0 px-1 whitespace-nowrap text-muted tabular-nums @min-[520px]:inline"
                 title="Cost at list prices, including subagents"
               >
                 <span class="sr-only">Cost </span>

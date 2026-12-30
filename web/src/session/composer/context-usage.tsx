@@ -38,7 +38,7 @@ export function ContextUsage(props: {
         aria-label={label()}
         title={label()}
         class={[
-          "inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs tabular-nums hover:bg-control touch:h-11 touch:min-w-11",
+          "inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 tabular-nums hover:bg-control touch:h-11 touch:min-w-11",
           levelColor(used() ?? 0, "text-muted"),
           props.class,
         ]}
