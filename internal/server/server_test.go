@@ -1383,9 +1383,16 @@ func TestInterruptedSessionContinues(t *testing.T) {
 		t.Fatalf("after the daemon stopped: %+v", snap.State)
 	}
 	c.must("session.resume", protocol.SessionParams{SessionID: id}, nil)
-	c.wait("continuation", func(ev protocol.SessionEvent) bool {
-		return ev.Type == protocol.SessionEventTypeItems && ev.Items[0].Kind == protocol.ItemKindContinue
+	// omp tells the model to go on, or runs the turn again when it ended before it had
+	// recorded the call that nobody approved.
+	ev := c.wait("continuation", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeRequest ||
+			ev.Type == protocol.SessionEventTypeItems && ev.Items[0].Kind == protocol.ItemKindContinue
 	})
+	if ev.Request != nil {
+		c.must("session.answer", protocol.AnswerParams{SessionID: id, RequestID: ev.Request.ID, Value: ptr("Approve")}, nil)
+		c.waitText(protocol.ItemKindAssistant, "tool said")
+	}
 	c.waitStatus(protocol.SessionStatusIdle)
 }
 
