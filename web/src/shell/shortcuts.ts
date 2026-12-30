@@ -29,8 +29,11 @@ export function createTabShortcuts(current: () => Host): void {
   /** What a shortcut does; undefined leaves the key to the browser. */
   const actionOf = (event: KeyboardEvent): (() => void) | undefined => {
     // A key held down would close one tab after the other, and then the window.
-    // Kobalte sets this style while a modal is open: the tabs behind it are then to stay.
-    const blocked = event.repeat || document.body.style.pointerEvents === "none";
+    // Behind a dialog or menu the tabs are to stay: Kobalte sets this style for modal ones, which context menus are not.
+    const blocked =
+      event.repeat ||
+      document.body.style.pointerEvents === "none" ||
+      document.querySelector("[role=menu][data-expanded]") !== null;
     const unlessBlocked = (action: () => void) => (blocked ? ignore : action);
     if (event.shiftKey) {
       if (event.code === "BracketLeft") return unlessBlocked(() => step(-1));
