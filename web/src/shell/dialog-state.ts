@@ -8,6 +8,7 @@ export type DialogState =
   | { kind: "session"; host: Host }
   | { kind: "workspace"; host: Host }
   | { kind: "settings" }
+  | { kind: "shortcuts" }
   /** The settings of a host. */
   | { kind: "host"; host: Host }
   /** Adds a host, or pairs `host` again. */

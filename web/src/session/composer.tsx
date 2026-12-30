@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, Match, onSettled, Show, Switch 
 import { shellDraft } from "../lib/shell";
 import { closeTab, layout, openTerminalUI, showTerminalUI, tabOf } from "../state/app";
 import type { Session } from "../state/host";
+import { altShortcut } from "../files/keys";
 import { tabKey, terminalTab } from "../state/layout";
 import { rememberCommand } from "../state/recent-commands";
 import { isBusy } from "../state/session-data";
@@ -410,7 +411,7 @@ function Editor(props: { session: Session }) {
                 variant="ghost"
                 // As high as the icon buttons, or the toolbar grows once something is typed.
                 class="h-7! px-2! font-normal touch:h-9!"
-                title="Send after the current turn ends (Alt+Enter)"
+                title={`Send after the current turn ends (${altShortcut("Enter")})`}
                 disabled={unsendable() !== undefined}
                 onClick={() => sendByButton(true)}
               >

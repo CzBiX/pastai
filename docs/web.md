@@ -10,7 +10,7 @@ Rules for the code in `web/`, besides the code style in [AGENTS.md](../AGENTS.md
 - Kept tabs are open on all devices ([Tab synchronization](sessions.md#tab-synchronization)): `changeLayout` compares the layout with `Layout.shared`, what the daemon had last, and sends the difference (`state/tab-sync.ts`).
 - A new kind of tab: a member of `Tab` in `state/layout.ts` with its case in `tabKey` and `isSound`, its fields in `protocol.OpenTab`, then a case in `losesInput`/`release` (`state/app.ts`), `tabPath`/`parsePath` (`state/route.ts`), `tabInfo`, `tabActions` and `PaneContent`.
 - Data that agents change loads through `createRefresh` (`files/refresh.ts`), which follows `Host.changes`, the visibility of the page and a slow poll.
-- Shortcuts check `hasModifier` (`files/keys.ts`), which leaves Ctrl to a focused terminal.
+- Shortcuts check `hasModifier` (`files/keys.ts`), which leaves Ctrl to a focused terminal. List a new one in `shell/shortcut-list.tsx`.
 
 ## Security and bundling
 

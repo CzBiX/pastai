@@ -15,6 +15,8 @@ Follows paseo.
   | Ctrl/Cmd+1…9 | Show the tab at that position |
   | Ctrl/Cmd+Shift+[ and ] | Show the previous or next tab, wrapping around |
 
+  The settings have a page that lists all keyboard shortcuts, written as the platform does, and says when those for tabs do not work.
+
 - **omp features**: approvals, `ask` forms, plan confirmation, todo, subagents, queued messages, model and thinking level, context usage, `/` commands.
 - **Model status**: the composer toolbar shows model and thinking level in the style of the TUI's status bar, such as `Opus 5.6 · ◒ high`: the model name without the `Claude ` prefix, the thinking level as an icon and abbreviation (`min`, `med`). Both are in one button, which opens the model window, where both are set. The window does not close after selecting a model, so that the thinking level of the new model can be chosen next; selecting the current model again closes it.
 - **advisor**: after the model button in the composer toolbar is a separate eye button (in the TUI it directly follows the model name); clicking it toggles the advisor, the same as `/advisor on` and `/advisor off`. When off it is a gray crossed-out eye, and it is not shown while omp is not running. The switch applies only to the current omp process; after omp restarts, `advisor.enabled` of the configuration applies again. The colors follow the TUI: green is normal, red is an error, yellow is quota exhausted, gray is no advisor available; hovering shows the name, state and model of each advisor. The TUI changes to a closed eye when a review is finished; the RPC does not provide this state, so the page makes no distinction.

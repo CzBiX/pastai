@@ -11,3 +11,6 @@ const isForTerminal = (event: KeyboardEvent): boolean =>
 /** A shortcut as the platform writes it. */
 export const shortcut = (key: string, shift = false): string =>
   isMac ? `${shift ? "⇧" : ""}⌘${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`;
+
+export const shiftShortcut = (key: string): string => (isMac ? `⇧${key}` : `Shift+${key}`);
+export const altShortcut = (key: string): string => (isMac ? `⌥${key}` : `Alt+${key}`);

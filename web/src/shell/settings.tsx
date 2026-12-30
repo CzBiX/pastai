@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { createSignal, For } from "solid-js";
 import { hosts } from "../state/app";
 import { inApp } from "../lib/android";
@@ -38,10 +39,29 @@ export function Settings() {
       <Group title="Notifications">
         <Notifications />
       </Group>
+      <Group title="Keyboard">
+        <div class="rounded-lg border border-line p-1">
+          <OpenButton onClick={() => setDialog({ kind: "shortcuts" })}>Keyboard shortcuts</OpenButton>
+        </div>
+      </Group>
       <Group title="Hosts">
         <Hosts />
       </Group>
     </div>
+  );
+}
+
+/** Opens a dialog of its own. */
+function OpenButton(props: { onClick: () => void; children: JSX.Element }) {
+  return (
+    <button
+      type="button"
+      class="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-hover"
+      onClick={() => props.onClick()}
+    >
+      <span class="min-w-0 flex-1">{props.children}</span>
+      <span class="icon-[carbon--chevron-right] size-4 shrink-0 text-muted" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -53,19 +73,12 @@ function Hosts() {
         <For each={hosts()} keyed={host => host.id}>
           {host => (
             <li class="p-1">
-              <button
-                type="button"
-                class="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-hover"
-                onClick={() => setDialog({ kind: "host", host: host() })}
-              >
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate">{host().name()}</span>
-                  <span class="block truncate text-xs text-muted">
-                    {statusText(host())} · {host().record.url}
-                  </span>
+              <OpenButton onClick={() => setDialog({ kind: "host", host: host() })}>
+                <span class="block truncate">{host().name()}</span>
+                <span class="block truncate text-xs text-muted">
+                  {statusText(host())} · {host().record.url}
                 </span>
-                <span class="icon-[carbon--chevron-right] size-4 shrink-0 text-muted" aria-hidden="true" />
-              </button>
+              </OpenButton>
             </li>
           )}
         </For>
