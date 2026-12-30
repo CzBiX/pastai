@@ -62,11 +62,11 @@ A paired device effectively has shell access to the machine, so keep pairing lin
 
 ## Android app
 
-The app holds the web app and connects to your hosts directly, also at a plain `http://` address. It needs Android 8 and Android System WebView 126 or newer. There is no download yet; build it with a JDK (21 or newer) and the Android SDK, in `ANDROID_HOME` or where Android Studio puts it:
+The app holds the web app and connects to your hosts directly, also at a plain `http://` address. It needs Android 8 and Android System WebView 126 or newer. There is no download yet; build it with a JDK (21 or newer), the [Android CLI](https://developer.android.com/tools/agents/android-cli) and the Android SDK, which the CLI finds or installs:
 
 ```sh
 just android          # bin/pastai.apk
-just android-install  # the same, and installs it on the phone connected with adb
+just android-install  # the same, and installs it on the connected phone
 ```
 
 To reach a computer on your local network, let pastai listen there and print that address in pairing links:

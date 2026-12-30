@@ -84,7 +84,7 @@ just test       # go test ./... + vitest run
 just dev        # devhost on 127.0.0.1:7718 + Vite on localhost:5174; pages of the Vite URL pair by themselves
 just run        # real daemon on 127.0.0.1:7717 + Vite on localhost:5173: your omp config, models and sessions
 just restart    # rebuild and restart the daemon of `just run`; its sessions go on
-just android    # Android app, bin/pastai.apk; `just android-install` also installs it over adb
+just android    # Android app, bin/pastai.apk; `just android-install` also installs it. Use the `android` CLI for SDK, emulators and devices
 ```
 
 - `just dev` needs `omp` on `PATH` and installed web dependencies (`cd web && pnpm install`). It does not touch your real omp sessions.

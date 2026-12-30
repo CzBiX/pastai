@@ -11,9 +11,6 @@ build: web
 web: generate
     cd web && pnpm install --frozen-lockfile && pnpm build
 
-# Where Android Studio puts the SDK, unless told otherwise.
-android_home := env("ANDROID_HOME", home_directory() / if os() == "macos" { "Library/Android/sdk" } else { "Android/Sdk" })
-
 # Generate the TypeScript types of internal/protocol.
 generate:
     go tool tygo generate
@@ -50,12 +47,13 @@ restart:
     go build -o bin/pastai-dev ./cmd/pastai
     bin/pastai-dev daemon restart
 
-# Build the Android app, bin/pastai.apk. Needs a JDK (21 or newer) and the Android SDK.
+# Build the Android app
 android: generate
     cd web && pnpm install --frozen-lockfile && pnpm build:android
-    cd web/android && ANDROID_HOME={{ quote(android_home) }} ./gradlew assembleDebug -PappVersion={{ version }}
+    cd web/android && { test -f local.properties || { sdk=$(android info sdk) && echo "sdk.dir=$sdk" > local.properties; }; }
+    cd web/android && android build :app@debug -- -PappVersion={{ version }}
     mkdir -p bin && cp web/android/app/build/outputs/apk/debug/app-debug.apk bin/pastai.apk
 
 # Build the Android app and install it on the connected phone.
 android-install: android
-    {{ quote(android_home / "platform-tools/adb") }} install -r bin/pastai.apk
+    android install bin/pastai.apk
