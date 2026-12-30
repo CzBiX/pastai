@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Service } from "../../protocol.gen";
-import { countLabel, isRunning, serviceFacts, serviceStatus, tasksLabel } from "./work";
+import { countLabel, isRunning, serviceFacts, serviceStatus, tasksLabel, waitedServices } from "./work";
 
 const service = (extra: Partial<Service>): Service => ({
   id: "1",
@@ -27,6 +27,17 @@ test("the button counts only tasks, and names the session's own services when th
   expect(tasksLabel([], [])).toBeUndefined();
   expect(tasksLabel([], [], "Can't read services")).toBe("Services unavailable");
   expect(tasksLabel([{ status: "completed" }], [], "Can't read services")).toBe("1 background task");
+});
+
+test("a wait is for the services of the session itself that ran when it began", () => {
+  const own = service({ id: "own", owner: "s", status: "ready" });
+  const others = [
+    service({ id: "ended", owner: "s", status: "exited", endedAt: 9 }),
+    service({ id: "source", owner: "forked from" }),
+    service({ id: "unknown" }),
+  ];
+  const stopped = service({ id: "stopped", owner: "s", status: "exited", endedAt: 11 });
+  expect(waitedServices([...others, own, stopped], "s", 10)).toEqual([own, stopped]);
 });
 
 test("a service is live until it exited or failed", () => {

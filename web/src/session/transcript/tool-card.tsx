@@ -16,7 +16,8 @@ import { IconButton } from "../../ui/button";
 import { Menu } from "../../ui/menu";
 import { Spinner } from "../../ui/spinner";
 import { AgentRow } from "../work/agent-row";
-import { WaitedJobs } from "../work/waited-jobs";
+import { WaitedJobs, WaitedServices } from "../work/waited-jobs";
+import { waitedServices } from "../work/work";
 import { Command } from "./command";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
@@ -56,7 +57,13 @@ export function ToolCard(props: {
   const look = () => toolLook(props.block.toolName ?? "");
   const intent = () => props.block.intent || (typeof args().i === "string" ? (args().i as string) : "");
   const waitsFor = () => (result() ?? run())?.waitsFor ?? [];
-  const waited = createMemo(() => waitedLabel(waitsFor(), !!result()));
+  /** Known only while it waits: the result does not name them. */
+  const services = createMemo(() =>
+    props.block.toolName === "wait" && state() === "running" && waitsFor().length === 0
+      ? waitedServices(data().services, transcript.session.id, run()?.startedAt ?? 0)
+      : [],
+  );
+  const waited = createMemo(() => waitedLabel(waitsFor(), !!result(), services()));
   const main = () => (waited()?.text ?? look().main(args())).replaceAll(`${data().state.cwd}/`, "").trim();
   const stat = () => (result()?.diff ? diffStat(result()!.diff!) : undefined);
   /** The subagents this call started. */
@@ -135,6 +142,9 @@ export function ToolCard(props: {
           </Show>
           <Show when={waitsFor().length > 0}>
             <WaitedJobs session={transcript.session} jobs={waitsFor()} over={!!result()} />
+          </Show>
+          <Show when={services().length > 0}>
+            <WaitedServices session={transcript.session} services={services()} />
           </Show>
           <Input
             block={props.block}

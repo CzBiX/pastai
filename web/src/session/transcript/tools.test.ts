@@ -46,4 +46,7 @@ test("a wait names what still runs or what ended it, by its purpose or else its 
   expect(waitedLabel([tests], true)?.text).toBe("go test \\ ./...");
   expect(waitedLabel([job("Docs", { kind: "task" })], false)).toEqual({ text: "Docs", command: false, more: 0 });
   expect(waitedLabel([], false)).toBeUndefined();
+  const services = [{ name: "web" }, { name: "api" }];
+  expect(waitedLabel([], false, services)).toEqual({ text: "service web", command: false, more: 1 });
+  expect(waitedLabel([tests], false, services)?.text).toBe("go test \\ ./...");
 });

@@ -36,6 +36,14 @@ export function tasksLabel(
   return servicesError ? "Services unavailable" : undefined;
 }
 
+/**
+ * The services that a call of the wait tool, running since `since`, waits for when it names no tasks: omp does not
+ * report them, but takes those that this very session started, ready or not. One that ended meanwhile stays: omp may
+ * go on waiting after it was stopped from outside.
+ */
+export const waitedServices = (services: readonly Service[], sessionId: string, since: number): Service[] =>
+  services.filter(service => service.owner === sessionId && (isRunning(service) || (service.endedAt ?? 0) >= since));
+
 /** The status to show of a service: one that exited with an error has failed. */
 export const serviceStatus = ({ status, exitCode }: Pick<Service, "status" | "exitCode">): Service["status"] =>
   status === "exited" && exitCode ? "failed" : status;

@@ -1,10 +1,11 @@
 import { For, Show } from "solid-js";
-import type { WaitedJob } from "../../protocol.gen";
+import type { Service, WaitedJob } from "../../protocol.gen";
 import type { Session } from "../../state/host";
 import { Elapsed } from "../transcript/parts";
 import { took } from "../transcript/text";
 import { AgentRow } from "./agent-row";
-import { WorkStatus } from "./status";
+import { WorkStatus, WorkTime } from "./status";
+import { serviceStatus } from "./work";
 
 /** What a call of the wait tool waits for. `over`: the wait ended, and this is how it left them. */
 export function WaitedJobs(props: { session: Session; jobs: readonly WaitedJob[]; over: boolean }) {
@@ -23,6 +24,37 @@ export function WaitedJobs(props: { session: Session; jobs: readonly WaitedJob[]
                 />
               )}
             </Show>
+          </li>
+        )}
+      </For>
+    </ul>
+  );
+}
+
+/** The services a call of the wait tool waits for; they open in the list of background work, with their output. */
+export function WaitedServices(props: { session: Session; services: readonly Service[] }) {
+  return (
+    <ul role="list" class="max-h-80 overflow-y-auto p-1" aria-label="Waits for services">
+      <For each={props.services} keyed={service => service.id}>
+        {service => (
+          <li>
+            <button
+              type="button"
+              class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover touch:min-h-9"
+              onClick={() => props.session.showPanel({ kind: "jobs" })}
+            >
+              <WorkStatus status={serviceStatus(service())} />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate font-medium">{service().name}</span>
+                <Show when={service().command}>
+                  <span class="line-clamp-3 font-mono text-xs [overflow-wrap:anywhere] text-muted">
+                    {service().command}
+                  </span>
+                </Show>
+              </span>
+              <WorkTime of={service()} />
+              <span class="mt-0.5 icon-[carbon--chevron-right] size-4 shrink-0 text-muted" aria-hidden="true" />
+            </button>
           </li>
         )}
       </For>
