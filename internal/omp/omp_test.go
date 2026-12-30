@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +147,45 @@ func TestBranches(t *testing.T) {
 	appendTo(t, path, user("g", "b", "g"))
 	if change := load(); !change.Reset || branches() != "a= b=b,c,d g=e,g" || tr.Picked() != "" {
 		t.Fatalf("new entry: %+v %s", change, branches())
+	}
+}
+
+func TestImages(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	message := func(id, parent, rest string) string {
+		return fmt.Sprintf(`{"type":"message","id":%q,"parentId":%q,"timestamp":"2026-07-21T00:00:01.000Z","message":{%s}}`+"\n", id, parent, rest)
+	}
+	image := func(ref string) string {
+		return fmt.Sprintf(`{"type":"image","mimeType":"image/png","data":"blob:sha256:%s"}`, ref)
+	}
+	appendTo(t, path, sessionHead)
+	appendTo(t, path, message("u", "", `"role":"user","content":[{"type":"text","text":"look"},`+image("one")+`]`))
+	appendTo(t, path, message("a", "u", `"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"read","intent":"Reading the logo","arguments":{}},{"type":"toolCall","id":"c2","name":"eval","arguments":{}}]`))
+	appendTo(t, path, message("r1", "a", `"role":"toolResult","toolCallId":"c1","toolName":"read","content":[`+image("two")+`,`+image("one")+`]`))
+	appendTo(t, path, message("r2", "r1", `"role":"toolResult","toolCallId":"c2","toolName":"eval","content":[{"type":"text","text":"none"}]`))
+	// Another branch, and a result whose call is missing.
+	appendTo(t, path, message("other", "u", `"role":"user","content":[`+image("hidden")+`]`))
+	appendTo(t, path, message("r3", "r2", `"role":"toolResult","toolCallId":"gone","toolName":"read","content":[`+image("three")+`]`))
+	tr := NewTranscript("")
+	if _, err := tr.Load(path); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, i := range tr.Images() {
+		got = append(got, strings.Join([]string{i.Ref, i.ItemID, string(i.Kind), i.ToolCallID, i.ToolName, i.Intent}, "|"))
+	}
+	want := []string{"one|u|user|||", "two|a|tool_result|c1|read|Reading the logo", "one|a|tool_result|c1|read|Reading the logo"}
+	if !slices.Equal(got, want) {
+		t.Errorf("images %q, want %q", got, want)
+	}
+
+	if page, ok := tr.Span("a", "r2"); !ok || len(page.Items) != 2 || page.Items[0].ID != "a" || !page.HasMore {
+		t.Errorf("span: %v %+v", ok, page)
+	}
+	for _, ids := range [][2]string{{"r2", "a"}, {"other", "r2"}, {"a", "other"}} {
+		if _, ok := tr.Span(ids[0], ids[1]); ok {
+			t.Errorf("span from %s to %s", ids[0], ids[1])
+		}
 	}
 }
 

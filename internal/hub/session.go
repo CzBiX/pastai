@@ -579,13 +579,25 @@ func (s *Session) setHeld(held bool) {
 	}
 }
 
-func (s *Session) History(before string, limit int) protocol.Page {
+func (s *Session) History(p protocol.HistoryParams) protocol.Page {
+	limit := p.Limit
 	if limit <= 0 || limit > maxPageSize {
 		limit = pageSize
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.tr.Page(before, limit)
+	if p.From != "" {
+		if page, ok := s.tr.Span(p.From, p.Before); ok {
+			return page
+		}
+	}
+	return s.tr.Page(p.Before, limit)
+}
+
+func (s *Session) Images() protocol.ImagesResult {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return protocol.ImagesResult{Images: s.tr.Images()}
 }
 
 func (s *Session) Item(id string) (*protocol.Item, error) {

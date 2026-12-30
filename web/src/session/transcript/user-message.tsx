@@ -18,7 +18,7 @@ export function UserMessage(props: { row: Row }) {
   const open = () => transcript.isOpen(item().id);
   return (
     <div class="group/user flex flex-col items-end gap-1">
-      <Images refs={imageRefs(item().blocks)} class="max-w-[85%] justify-end" />
+      <Images refs={imageRefs(item().blocks)} source={item().id} class="max-w-[85%] justify-end" />
       <Show when={text()}>
         <div class="flex max-w-[85%] flex-col items-start rounded-xl bg-control px-3 py-2 text-base">
           <p class={["w-full [overflow-wrap:anywhere] whitespace-pre-wrap", { "line-clamp-12": long() && !open() }]}>

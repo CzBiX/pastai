@@ -17,6 +17,7 @@ import { ConnectionBanner } from "./connection-banner";
 import { currentHost, isRefused } from "./current-host";
 import { closeDialog } from "./dialog-state";
 import { Dialogs } from "./dialogs";
+import { Gallery } from "./gallery";
 import { createPageMeta } from "./page-meta";
 import { createPageUpdate } from "./page-update";
 import { forgetLinkToken, linkToken } from "./pair-link";
@@ -141,6 +142,7 @@ function Workbench(props: { host: Host }) {
         </div>
       </Show>
       <Dialogs />
+      <Gallery />
       <CloseForm />
       <ContextMenu />
     </div>

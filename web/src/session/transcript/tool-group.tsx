@@ -7,13 +7,14 @@ import type { Piece } from "./rows";
 import { ToolCard } from "./tool-card";
 import { summarize } from "./tools";
 
-const groupId = (piece: Piece) => `group:${piece.id}`;
+/** Names a group by its first piece. */
+export const groupId = (piece: Piece) => `group:${piece.id}`;
 
 /**
  * Tool calls in a row, with the thoughts among them, below a line that sums them up;
  * a single one stands alone. `latest`: the calls may still run.
  */
-export function ToolGroup(props: { pieces: Piece[]; latest: boolean; gallery: string[] }) {
+export function ToolGroup(props: { pieces: Piece[]; latest: boolean }) {
   const transcript = useContext(TranscriptContext);
   const grouped = () => props.pieces.length > 1;
   /** Open for the newest call, and for whatever was opened in it. */
@@ -49,12 +50,7 @@ export function ToolGroup(props: { pieces: Piece[]; latest: boolean; gallery: st
           <For each={props.pieces} keyed={false}>
             {piece => (
               <Show when={piece().block.type === "tool"} fallback={<Thinking piece={piece()} />}>
-                <ToolCard
-                  block={piece().block}
-                  itemId={piece().message.item?.id}
-                  latest={props.latest}
-                  gallery={props.gallery}
-                />
+                <ToolCard block={piece().block} itemId={piece().message.item?.id} latest={props.latest} />
               </Show>
             )}
           </For>

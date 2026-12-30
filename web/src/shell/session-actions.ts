@@ -17,14 +17,22 @@ import { attempt, showToast } from "../state/toast";
 import { isRunning } from "../session/work/work";
 import type { MenuItem } from "../ui/menu";
 import { setDialog } from "./dialog-state";
+import { setGallery } from "./gallery-state";
 import { setDrawerOpen, startTerminal } from "./sidebar-state";
 import { tabInfo, TERMINAL_UI_ICON } from "./tab-info";
 
 /** Lets the menu give the focus back first, so that the dialog can return it there too. */
 const afterMenu = (open: () => void) => setTimeout(open, 50);
 
-/** What can be done with a session, for its menus. A tab leaves out `newTerminal`: the tab bar has a button for it. */
-export function sessionActions(host: Host, sessionId: string, options: { newTerminal?: boolean } = {}): MenuItem[] {
+/**
+ * What can be done with a session, for its menus. A tab leaves out `newTerminal`: the tab bar has a button for it.
+ * Only a tab has the `gallery`, which leads to places in what it shows.
+ */
+export function sessionActions(
+  host: Host,
+  sessionId: string,
+  options: { newTerminal?: boolean; gallery?: boolean } = {},
+): MenuItem[] {
   const summary = host.list.sessions[sessionId];
   const tab = sessionTab(host.id, sessionId);
   const info = tabInfo(tab);
@@ -65,6 +73,15 @@ export function sessionActions(host: Host, sessionId: string, options: { newTerm
       },
     },
     ...terminalUIActions(host, sessionId),
+    ...(options.gallery
+      ? [
+          {
+            label: "Gallery",
+            icon: "icon-[carbon--image]",
+            onSelect: () => afterMenu(() => setGallery({ session: host.session(sessionId) })),
+          },
+        ]
+      : []),
     ...(options.newTerminal ? terminalActions(host, info.cwd) : []),
     ...(summary && !summary.unread
       ? [
@@ -158,7 +175,7 @@ export function tabActions(tab: Tab): MenuItem[] {
   if (tab.kind === "file") return fileActions(tab);
   const host = findHost(tab.hostId);
   if (!host) return [];
-  if (tab.kind === "session") return [...sessionActions(host, tab.sessionId), ...copyActions(tab)];
+  if (tab.kind === "session") return [...sessionActions(host, tab.sessionId, { gallery: true }), ...copyActions(tab)];
   return copyDirectory(tabInfo(tab).cwd);
 }
 

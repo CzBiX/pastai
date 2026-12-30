@@ -216,7 +216,7 @@ function Custom(props: { item: Item }) {
       <Show when={open()}>
         <div class="my-1 flex flex-col overflow-hidden rounded-lg border border-line bg-raised">
           <Output label="Content" text={text()} />
-          <Images refs={imageRefs(props.item.blocks)} class="p-3" />
+          <Images refs={imageRefs(props.item.blocks)} source={props.item.id} class="p-3" />
           <div class="flex px-3">
             <ShowAll itemId={props.item.id} cut={isCut(props.item)} />
           </div>

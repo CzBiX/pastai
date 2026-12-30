@@ -35,8 +35,6 @@ export function ToolCard(props: {
   block: Block;
   /** Absent while the message streams. */ itemId?: string;
   latest: boolean;
-  /** The images of all calls around this one. */
-  gallery: string[];
 }) {
   const transcript = useContext(TranscriptContext);
   const id = () => props.block.toolCallId ?? "";
@@ -158,7 +156,7 @@ export function ToolCard(props: {
                 <Show when={(!item().diff || item().isError) && plainText(blockText(item())).trimEnd()}>
                   {text => <Output text={text()} danger={item().isError} />}
                 </Show>
-                <Images refs={imageRefs(item().blocks)} gallery={props.gallery} class="p-3" />
+                <Images refs={imageRefs(item().blocks)} source={id()} class="p-3" />
                 <Show when={isCut(item())}>
                   <div class="flex px-3">
                     <ShowAll itemId={item().id} cut />

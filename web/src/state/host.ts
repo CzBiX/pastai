@@ -1,4 +1,4 @@
-import { createSignal, createStore, type Store, untrack } from "solid-js";
+import { createSignal, createStore, flush, type Store, untrack } from "solid-js";
 import { Connection, fitsMessage, RequestError } from "../lib/connection";
 import type {
   Hello,
@@ -6,6 +6,7 @@ import type {
   Page,
   PromptResult,
   SessionEvent,
+  SessionImage,
   SessionList,
   SessionListChange,
   SessionParams,
@@ -317,9 +318,13 @@ export class Session {
   readonly #setSending: (sending: Sending | undefined) => void;
   readonly #setTerminalOnly: (reason: string | undefined) => void;
   readonly #setLoadingMore: (loading: boolean) => void;
+  /** The image to scroll to, until the conversation did. */
+  readonly target: () => SessionImage | undefined;
+  readonly goTo: (image: SessionImage | undefined) => void;
   /** Plain copies: a signal shows a write only after the next flush. */
   #cursorLost = false;
-  #isLoadingMore = false;
+  /** Older messages on their way; never rejects. */
+  #loading: Promise<void> | undefined;
   #subscribing = 0;
   #disposed = false;
   #checkedUnsent = false;
@@ -356,6 +361,9 @@ export class Session {
     const [loadingMore, setLoadingMore] = createSignal(false);
     this.loadingMore = loadingMore;
     this.#setLoadingMore = value => setLoadingMore(value);
+    const [target, setTarget] = createSignal<SessionImage>();
+    this.target = target;
+    this.goTo = value => setTarget(() => value);
     const [panel, setPanel] = createSignal<WorkPanel>();
     this.panel = panel;
     this.showPanel = value => setPanel(value);
@@ -513,22 +521,45 @@ export class Session {
 
   /** Loads the page before the oldest item. */
   async loadMore(): Promise<void> {
-    const before = this.data.items[0]?.id;
-    if (this.#isLoadingMore || !this.data.hasMore || !before) return;
-    this.#isLoadingMore = true;
-    this.#setLoadingMore(true);
+    if (this.#loading) return;
     try {
-      const page = await this.call<Page>("history", { before });
-      this.#setData(data => {
-        if (data.items[0]?.id === before) prependPage(data, page);
-      });
+      await this.#load();
     } catch (error) {
       if (!(error instanceof RequestError && error.code === "disconnected"))
         showToast("error", (error as Error).message);
-    } finally {
-      this.#isLoadingMore = false;
-      this.#setLoadingMore(false);
     }
+  }
+
+  /** Loads what is missing back to an item, if it is older than what is here. */
+  async loadBackTo(itemId: string): Promise<void> {
+    for (;;) {
+      // The store shows the last page only then, which can also start loading the next one.
+      flush();
+      if (this.data.items.some(({ id }) => id === itemId)) return;
+      if (!this.#loading) break;
+      await this.#loading;
+    }
+    await this.#load(itemId);
+    flush();
+  }
+
+  /** Loads the page before the oldest item, or all from the item `from` on. */
+  #load(from?: string): Promise<void> {
+    const before = this.data.items[0]?.id;
+    if (!this.data.hasMore || !before) return Promise.resolve();
+    this.#setLoadingMore(true);
+    const loading = this.call<Page>("history", { before, from })
+      .then(page =>
+        this.#setData(data => {
+          if (data.items[0]?.id === before) prependPage(data, page);
+        }),
+      )
+      .finally(() => {
+        this.#loading = undefined;
+        this.#setLoadingMore(false);
+      });
+    this.#loading = loading.catch(() => {});
+    return loading;
   }
 
   /** Object URL of an image block (`ref`) or of an image file a form shows (`path`). */

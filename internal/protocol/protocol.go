@@ -844,6 +844,27 @@ type HistoryParams struct {
 	// Before is the id of the oldest item the client has.
 	Before string `json:"before"`
 	Limit  int    `json:"limit,omitempty"`
+	// From is the id of an older item: the page then starts there, whatever Limit is.
+	From string `json:"from,omitempty"`
+}
+
+// ImagesResult lists the images of the shown branch, oldest first.
+type ImagesResult struct {
+	Images []SessionImage `json:"images"`
+}
+
+// SessionImage is an image and where the conversation shows it.
+type SessionImage struct {
+	// Ref is passed to blob.get.
+	Ref string `json:"ref"`
+	// ItemID is the message with the image; for a tool result, the one with the call.
+	ItemID string   `json:"itemId"`
+	Kind   ItemKind `json:"kind"`
+	Time   int64    `json:"time"`
+	// Images of tool results.
+	ToolCallID string `json:"toolCallId,omitempty"`
+	ToolName   string `json:"toolName,omitempty"`
+	Intent     string `json:"intent,omitempty"`
 }
 
 type ItemParams struct {

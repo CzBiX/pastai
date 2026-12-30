@@ -1,20 +1,43 @@
-import { createMemo, createSignal, createStore, flush, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  flush,
+  For,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import { createVirtualizer, type VirtualOptions } from "../lib/virtual";
-import type { Block, Item } from "../protocol.gen";
+import type { Block, Item, SessionImage } from "../protocol.gen";
 import type { Session } from "../state/host";
 import { isBusy, isReadOnly } from "../state/session-data";
-import { attempt } from "../state/toast";
+import { attempt, showToast } from "../state/toast";
 import { Spinner } from "../ui/spinner";
 import { BranchSwitches } from "./transcript/branch-switch";
 import { AssistantMessage } from "./transcript/assistant-message";
 import { TranscriptContext, type TranscriptState } from "./transcript/context";
-import { ImageViewer, type Zoomed } from "./transcript/images";
 import { Note, RunningShell } from "./transcript/notes";
-import { buildRows, estimateRow, lastCall, type Row, sameRow, shellRows, shownBlocks } from "./transcript/rows";
+import {
+  buildParts,
+  buildRows,
+  estimateRow,
+  lastCall,
+  type Row,
+  sameRow,
+  shellRows,
+  shownBlocks,
+} from "./transcript/rows";
+import { groupId } from "./transcript/tool-group";
 import { UserMessage } from "./transcript/user-message";
 
 /** Distance from the end within which new content is followed. */
 const END = 4;
+/** Where the header of a tool call goes when its image is looked up. */
+const TARGET_TOP = 24;
 /** Older messages are loaded this far before the reader gets to them. */
 const PRELOAD = 1500;
 
@@ -33,7 +56,6 @@ function SessionTranscript(props: { session: Session }) {
   let scroller!: HTMLDivElement;
 
   const [revealed, setRevealed] = createSignal<string>();
-  const [zoomed, setZoomed] = createSignal<Zoomed>();
   const [away, setAway] = createSignal(false);
   const [opened, setOpened] = createStore<Record<string, boolean>>({});
   const [full, setFull] = createStore<Record<string, Item>>({});
@@ -139,17 +161,23 @@ function SessionTranscript(props: { session: Session }) {
   }
 
   const [switching, setSwitching] = createSignal(false);
-  /** The branch switch to keep at this height while the branch behind it is replaced. */
-  let placing: { id: string; top: number } | undefined;
+  /** What to keep at a height while the rows around it change. */
+  interface Placing {
+    find: () => HTMLElement | null;
+    /** Its row, for when it is not on the page. */
+    isIn: (row: Row) => boolean;
+    top: number;
+  }
+  let placing: Placing | undefined;
   const branchSwitch = (id: string) => scroller.querySelector<HTMLElement>(`[data-branch="${CSS.escape(id)}"]`);
   const heightOf = (element: Element) => element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-  function place({ id, top }: { id: string; top: number }): void {
-    const shown = branchSwitch(id);
+  function place({ find, isIn, top }: Placing): void {
+    const shown = find();
     if (shown) {
       scroller.scrollTop += heightOf(shown) - top;
       return;
     }
-    const index = rows().findIndex(row => row.forks.some(item => item.id === id));
+    const index = rows().findIndex(isIn);
     const start = index < 0 ? undefined : virtualizer.getOffsetForIndex(index, "start")?.[0];
     if (start !== undefined) scroller.scrollTop = start - top;
   }
@@ -159,7 +187,11 @@ function SessionTranscript(props: { session: Session }) {
     if (placing) return;
     const focused = document.activeElement === button;
     const label = button.ariaLabel;
-    placing = { id: itemId, top: heightOf(button.closest("[data-branch]")!) };
+    placing = {
+      find: () => branchSwitch(itemId),
+      isIn: row => row.forks.some(item => item.id === itemId),
+      top: heightOf(button.closest("[data-branch]")!),
+    };
     setSwitching(true);
     await attempt(session.call("switchBranch", { itemId }));
     // The new rows are measured first.
@@ -172,6 +204,61 @@ function SessionTranscript(props: { session: Session }) {
     const controls = [...(branchSwitch(itemId)?.querySelectorAll("button") ?? [])].filter(control => !control.disabled);
     (controls.find(control => control.ariaLabel === label) ?? controls[0])?.focus({ preventScroll: true });
   }
+
+  /** Scrolls to the tool call or message with an image, and opens what hides it. */
+  async function showImage({ itemId, toolCallId, kind }: SessionImage, isCurrent: () => boolean): Promise<void> {
+    await nextFrame();
+    await attempt(session.loadBackTo(itemId));
+    if (!isCurrent()) return;
+    const at = data.items.findIndex(item => item.id === itemId);
+    if (at < 0) {
+      if (!data.hasMore) showToast("warning", "The image is no longer in the conversation");
+      return;
+    }
+    const clear = data.items.findLast((item, index) => item.kind === "clear" && index > at);
+    if (clear) setRevealed(data.items.findLast(item => item.kind === "clear")!.id);
+    flush();
+    const isIn = (row: Row) => row.item?.id === itemId || row.messages.some(({ item }) => item?.id === itemId);
+    const row = rows().find(isIn);
+    if (!row) return;
+    setOpened(draft => {
+      if (kind === "custom") draft[itemId] = true;
+      if (!toolCallId) return;
+      draft[toolCallId] = true;
+      const parts = buildParts(row.messages, ({ item }) => shownBlocks(item?.blocks));
+      const group = parts.find(part => part.some(({ id }) => id === toolCallId));
+      if (group) draft[groupId(group[0]!)] = true;
+    });
+    const find = () =>
+      scroller.querySelector<HTMLElement>(
+        toolCallId ? `[data-call="${CSS.escape(toolCallId)}"]` : `[data-index="${rows().findIndex(isIn)}"]`,
+      );
+    const mine: Placing = { find, isIn, top: TARGET_TOP };
+    placing = mine;
+    // Rows get their real height only on the page, which moves what is below them.
+    let before: number | undefined;
+    for (let still = 0, frames = 0; still < 3 && frames < 60 && isCurrent() && placing === mine; frames++) {
+      place(mine);
+      await nextFrame();
+      const shown = find();
+      const now = shown ? heightOf(shown) : undefined;
+      still = now !== undefined && now === before ? still + 1 : 0;
+      before = now;
+    }
+    if (placing !== mine) return;
+    placing = undefined;
+    const shown = find();
+    (toolCallId ? shown?.firstElementChild : shown)?.animate(
+      [{ backgroundColor: "var(--color-selection)", borderRadius: "6px" }, { borderRadius: "6px" }],
+      { duration: 2000, easing: "ease-in" },
+    );
+  }
+  createEffect(session.target, target => {
+    if (!target) return;
+    let current = true;
+    void showImage(target, () => current).then(() => current && session.goTo(undefined));
+    return () => (current = false);
+  });
 
   const state: TranscriptState = {
     session,
@@ -197,7 +284,6 @@ function SessionTranscript(props: { session: Session }) {
       const item = await attempt(session.call<Item>("item", { itemId }));
       if (item) keepInPlace(anchor, () => setFull(draft => void (draft[itemId] = item)));
     },
-    zoom: image => setZoomed(image),
     revealed: () => revealed() !== undefined,
     reveal: id => setRevealed(id),
     switching,
@@ -244,11 +330,6 @@ function SessionTranscript(props: { session: Session }) {
             Jump to latest
           </button>
         </Show>
-        <ImageViewer
-          zoomed={zoomed()}
-          onShow={place => setZoomed(before => before && { ...before, place })}
-          onClose={() => setZoomed(undefined)}
-        />
       </div>
     </TranscriptContext>
   );

@@ -78,7 +78,15 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			if err != nil {
 				return nil, err
 			}
-			return s.History(p.Before, p.Limit), nil
+			return s.History(p), nil
+		})
+	case "session.images":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.Images(), nil
 		})
 	case "session.item":
 		handle(c, frame, func(p protocol.ItemParams) (any, error) {

@@ -357,11 +357,57 @@ func (t *Transcript) Page(before string, limit int) protocol.Page {
 			break
 		}
 	}
+	return t.page(start, end)
+}
+
+func (t *Transcript) page(start, end int) protocol.Page {
 	page := protocol.Page{Items: make([]protocol.Item, 0, end-start), HasMore: start > 0}
 	for _, item := range t.items[start:end] {
 		page.Items = append(page.Items, t.Show(item))
 	}
 	return page
+}
+
+// Span returns the items from the one with id from up to the one before before,
+// also across a /clear; false when the branch does not have them in that order.
+func (t *Transcript) Span(from, before string) (protocol.Page, bool) {
+	index := func(id string) int {
+		return slices.IndexFunc(t.items, func(item *protocol.Item) bool { return item.ID == id })
+	}
+	start, end := index(from), index(before)
+	if start < 0 || end < start {
+		return protocol.Page{}, false
+	}
+	return t.page(start, end), true
+}
+
+// Images lists the images of the branch, oldest first.
+func (t *Transcript) Images() []protocol.SessionImage {
+	images := []protocol.SessionImage{}
+	type call struct{ itemID, intent string }
+	calls := map[string]call{}
+	for _, item := range t.items {
+		at := protocol.SessionImage{ItemID: item.ID, Kind: item.Kind, Time: item.Time}
+		if item.Kind == protocol.ItemKindToolResult {
+			from, ok := calls[item.ToolCallID]
+			if !ok {
+				// The conversation shows a result only with its call.
+				continue
+			}
+			at.ItemID, at.Intent = from.itemID, from.intent
+			at.ToolCallID, at.ToolName = item.ToolCallID, item.ToolName
+		}
+		for _, block := range item.Blocks {
+			switch {
+			case block.Type == protocol.BlockTypeTool:
+				calls[block.ToolCallID] = call{item.ID, block.Intent}
+			case block.Type == protocol.BlockTypeImage && block.Ref != "":
+				at.Ref = block.Ref
+				images = append(images, at)
+			}
+		}
+	}
+	return images
 }
 
 // PageFrom is the last page, made longer when needed to reach back to the item

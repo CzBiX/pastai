@@ -1,6 +1,9 @@
 import { Dialog } from "@kobalte/core/dialog";
-import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import type { Block } from "../../protocol.gen";
+import { setGallery } from "../../shell/gallery-state";
+import type { Session } from "../../state/host";
 import { IconButton } from "../../ui/button";
 import { closeOnBack } from "../../ui/close-on-back";
 import { Spinner } from "../../ui/spinner";
@@ -12,18 +15,26 @@ const SWIPE = 50;
 /** How far a finger moves before its direction counts. */
 const SLOP = 8;
 
-/** The images of the viewer, each once, and which of them shows. */
+export interface Shot {
+  ref: string;
+  /** What the image comes from: the id of a tool call, or of the item for other images. */
+  source: string;
+}
+
+/** The images of the viewer, those of a source next to each other, and which of them shows. */
 export interface Zoomed {
-  refs: readonly string[];
-  /** Goes on beyond both ends of `refs`, which repeat: the first image follows the last. */
+  images: readonly Shot[];
+  /** Index of the image at place 0. */
+  start: number;
+  /** Goes on beyond both ends of `images`, which repeat: the first image follows the last. */
   place: number;
 }
 
 export const imageRefs = (blocks: readonly Block[] | undefined): string[] =>
   (blocks ?? []).flatMap(block => (block.type === "image" && block.ref ? [block.ref] : []));
 
-/** `gallery`: the images to go through once one is enlarged, when there are more than these. */
-export function Images(props: { refs: string[]; gallery?: string[]; class?: string }) {
+/** Images from `source`; enlarging one opens all of the session. */
+export function Images(props: { refs: string[]; source: string; class?: string }) {
   const transcript = useContext(TranscriptContext);
   return (
     <Show when={props.refs.length > 0}>
@@ -31,11 +42,9 @@ export function Images(props: { refs: string[]; gallery?: string[]; class?: stri
         <For each={props.refs}>
           {ref => (
             <Thumbnail
+              session={transcript.session}
               image={ref}
-              onOpen={() => {
-                const refs = [...new Set(props.gallery ?? props.refs)];
-                transcript.zoom({ refs, place: refs.indexOf(ref) });
-              }}
+              onOpen={() => setGallery({ session: transcript.session, from: { ref, source: props.source } })}
             />
           )}
         </For>
@@ -44,19 +53,34 @@ export function Images(props: { refs: string[]; gallery?: string[]; class?: stri
   );
 }
 
-/** Loads an image, again when the connection is back. */
-function createImage(ref: () => string) {
-  const transcript = useContext(TranscriptContext);
+/** Whether an element has been in view: a gallery can have more images than should be loaded at once. */
+function createSeen(element: () => Element): () => boolean {
+  const [seen, setSeen] = createSignal(false);
+  onSettled(() => {
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      setSeen(true);
+      observer.disconnect();
+    });
+    observer.observe(element());
+    return () => observer.disconnect();
+  });
+  return seen;
+}
+
+/** Loads an image once there is a `ref`, again when the connection is back. */
+function createImage(session: () => Session, ref: () => string | undefined) {
   const [url, setUrl] = createSignal<string>();
   const [failed, setFailed] = createSignal(false);
   const [tries, setTries] = createSignal(0);
-  const online = createMemo(() => transcript.session.host.connection.status() === "online");
+  const online = createMemo(() => session().host.connection.status() === "online");
   createEffect(
-    () => ({ ref: ref(), online: online(), tries: tries() }),
+    () => ({ session: session(), ref: ref(), online: online(), tries: tries() }),
     source => {
+      if (!source.ref) return;
       let current = true;
       setFailed(false);
-      transcript.session.image({ ref: source.ref }).then(
+      source.session.image({ ref: source.ref }).then(
         value => current && setUrl(value),
         () => current && setFailed(true),
       );
@@ -66,11 +90,16 @@ function createImage(ref: () => string) {
   return { url, failed, retry: () => setTries(count => count + 1) };
 }
 
-function Thumbnail(props: { image: string; onOpen: () => void }) {
-  const { url, failed, retry } = createImage(() => props.image);
-  // A fixed size, so loading moves nothing.
+function Thumbnail(props: { session: Session; image: string; onOpen: () => void }) {
+  let button!: HTMLButtonElement;
+  const seen = createSeen(() => button);
+  const { url, failed, retry } = createImage(
+    () => props.session,
+    () => (seen() ? props.image : undefined),
+  );
   return (
     <button
+      ref={button}
       type="button"
       aria-label={failed() ? "Reload image" : "Enlarge image"}
       disabled={!url() && !failed()}
@@ -97,23 +126,35 @@ function Thumbnail(props: { image: string; onOpen: () => void }) {
 
 /** Shows an image large. With several, the arrow keys, a swipe and the row of thumbnails change it. */
 export function ImageViewer(props: {
+  /** Set while `zoomed` is. */
+  session: Session | undefined;
   zoomed: Zoomed | undefined;
+  /** More images are on their way: what they add below has its room already. */
+  loading?: boolean;
+  /** What stands below the image at an index of the images. */
+  caption: (index: number) => JSX.Element;
   onShow: (place: number) => void;
   onClose: () => void;
+  /** Shows while there are no images. */
+  children: JSX.Element;
 }) {
   closeOnBack(
     () => props.zoomed !== undefined,
     () => props.onClose(),
   );
-  const refs = () => props.zoomed?.refs ?? [];
-  const several = () => refs().length > 1;
+  const images = () => props.zoomed?.images ?? [];
+  const several = () => images().length > 1;
   const place = () => props.zoomed?.place ?? 0;
-  const indexOf = (at: number) => ((at % refs().length) + refs().length) % refs().length;
+  const indexOf = (at: number) => {
+    const { length } = images();
+    return (((at + (props.zoomed?.start ?? 0)) % length) + length) % length;
+  };
   const index = () => indexOf(place());
-  const position = () => (several() ? `Image ${index() + 1} of ${refs().length}` : "Image");
+  const position = () =>
+    several() ? `Image ${index() + 1} of ${images().length}` : images().length === 1 ? "Image" : "Gallery";
   /** The places that are drawn: the neighbors come into view during a swipe. */
   const slides = createMemo(() => {
-    if (!props.zoomed) return [];
+    if (images().length === 0) return [];
     return several() ? [place() - 1, place(), place() + 1] : [place()];
   });
   /** How far the images are from their place, in pixels, and whether they glide to where they belong. */
@@ -173,8 +214,13 @@ export function ImageViewer(props: {
   return (
     <Dialog open={props.zoomed !== undefined} onOpenChange={open => !open && props.onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay class="fixed inset-0 z-40 bg-black/80" />
+        <Dialog.Overlay class="fixed inset-0 z-50 bg-black/80" />
+        {/* Takes the focus itself: the buttons can be replaced as the images arrive, before one would get it. */}
         <Dialog.Content
+          onOpenAutoFocus={event => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
           class="fixed inset-0 z-50 flex flex-col gap-3 p-4 pb-[max(16px,env(safe-area-inset-bottom))] outline-none"
           onKeyDown={onKeyDown}
           onClick={event => {
@@ -205,12 +251,19 @@ export function ImageViewer(props: {
                       style={{ left: `${100 * at}%` }}
                       inert={at !== place()}
                     >
-                      <LargeImage image={refs()[indexOf(at)]!} label={`Image ${indexOf(at) + 1}`} />
+                      <LargeImage
+                        session={props.session!}
+                        image={images()[indexOf(at)]!.ref}
+                        label={`Image ${indexOf(at) + 1}`}
+                      />
                     </div>
                   )}
                 </For>
               </div>
             </div>
+            <Show when={props.zoomed && images().length === 0}>
+              <div class="relative">{props.children}</div>
+            </Show>
             <Show when={several()}>
               <IconButton
                 icon="icon-[carbon--chevron-left]"
@@ -226,15 +279,20 @@ export function ImageViewer(props: {
               />
             </Show>
           </div>
-          <Show when={several()}>
-            <ul class="mx-auto flex max-w-full shrink-0 gap-2 overflow-x-auto p-1" aria-label="Images">
-              <For each={refs()}>
-                {(ref, at) => (
+          <Show when={images().length > 0}>
+            <div class="flex min-h-8 shrink-0 justify-center touch:min-h-10">{props.caption(index())}</div>
+          </Show>
+          <Show when={several() || props.loading}>
+            <ul class="mx-auto flex h-16 max-w-full shrink-0 gap-2 overflow-x-auto p-1" aria-label="Images">
+              <For each={images()}>
+                {(shot, at) => (
                   <GalleryThumbnail
-                    image={ref}
+                    session={props.session!}
+                    image={shot.ref}
+                    apart={at() > 0 && images()[at() - 1]!.source !== shot.source}
                     label={`Image ${at() + 1}`}
                     current={at() === index()}
-                    onSelect={() => show(at())}
+                    onSelect={() => show(at() - props.zoomed!.start)}
                   />
                 )}
               </For>
@@ -252,8 +310,11 @@ export function ImageViewer(props: {
   );
 }
 
-function LargeImage(props: { image: string; label: string }) {
-  const { url, failed, retry } = createImage(() => props.image);
+function LargeImage(props: { session: Session; image: string; label: string }) {
+  const { url, failed, retry } = createImage(
+    () => props.session,
+    () => props.image,
+  );
   return (
     <Show
       when={url()}
@@ -272,9 +333,21 @@ function LargeImage(props: { image: string; label: string }) {
   );
 }
 
-function GalleryThumbnail(props: { image: string; label: string; current: boolean; onSelect: () => void }) {
+function GalleryThumbnail(props: {
+  session: Session;
+  image: string;
+  label: string;
+  current: boolean;
+  /** Comes from something else than the image before it. */
+  apart: boolean;
+  onSelect: () => void;
+}) {
   let button!: HTMLButtonElement;
-  const { url, failed } = createImage(() => props.image);
+  const seen = createSeen(() => button);
+  const { url, failed } = createImage(
+    () => props.session,
+    () => (seen() ? props.image : undefined),
+  );
   createEffect(
     () => props.current,
     current => {
@@ -282,7 +355,7 @@ function GalleryThumbnail(props: { image: string; label: string; current: boolea
     },
   );
   return (
-    <li class="shrink-0">
+    <li class={["shrink-0", { "ml-1 border-l-2 border-white/40 pl-3": props.apart }]}>
       <button
         ref={button}
         type="button"

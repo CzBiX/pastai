@@ -1067,6 +1067,37 @@ export interface HistoryParams {
    */
   before: string;
   limit?: number /* int */;
+  /**
+   * From is the id of an older item: the page then starts there, whatever Limit is.
+   */
+  from?: string;
+}
+/**
+ * ImagesResult lists the images of the shown branch, oldest first.
+ */
+export interface ImagesResult {
+  images: SessionImage[];
+}
+/**
+ * SessionImage is an image and where the conversation shows it.
+ */
+export interface SessionImage {
+  /**
+   * Ref is passed to blob.get.
+   */
+  ref: string;
+  /**
+   * ItemID is the message with the image; for a tool result, the one with the call.
+   */
+  itemId: string;
+  kind: ItemKind;
+  time: number /* int64 */;
+  /**
+   * Images of tool results.
+   */
+  toolCallId?: string;
+  toolName?: string;
+  intent?: string;
 }
 export interface ItemParams {
   sessionId: string;
