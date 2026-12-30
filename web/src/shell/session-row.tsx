@@ -60,7 +60,7 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
   const [menuUsed, setMenuUsed] = createSignal(false);
   const shown = () => isShown(sessionTab(props.host.id, props.session.id));
   const actions = () => [
-    ...sessionActions(props.host, props.session.id),
+    ...sessionActions(props.host, props.session.id, { newTerminal: true }),
     ...copyActions(sessionTab(props.host.id, props.session.id)),
   ];
   const detail = () =>

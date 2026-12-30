@@ -243,15 +243,11 @@ export function TabBar(props: TabBarProps) {
             </span>
           }
         >
-          <IconButton
-            icon="icon-[carbon--add]"
-            label={props.newSession.label()}
-            onClick={() => void props.newSession.start()}
-          />
+          <IconButton icon="icon-[carbon--add]" label="New session" onClick={() => void props.newSession.start()} />
         </Show>
         <IconButton
           icon="icon-[carbon--terminal]"
-          label={props.newTerminal.label()}
+          label="New terminal"
           disabled={props.newTerminal.starting()}
           onClick={() => void props.newTerminal.start()}
         />

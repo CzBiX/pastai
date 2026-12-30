@@ -23,8 +23,8 @@ import { tabInfo, TERMINAL_UI_ICON } from "./tab-info";
 /** Lets the menu give the focus back first, so that the dialog can return it there too. */
 const afterMenu = (open: () => void) => setTimeout(open, 50);
 
-/** What can be done with a session, for its menus. */
-export function sessionActions(host: Host, sessionId: string): MenuItem[] {
+/** What can be done with a session, for its menus. A tab leaves out `newTerminal`: the tab bar has a button for it. */
+export function sessionActions(host: Host, sessionId: string, options: { newTerminal?: boolean } = {}): MenuItem[] {
   const summary = host.list.sessions[sessionId];
   const tab = sessionTab(host.id, sessionId);
   const info = tabInfo(tab);
@@ -65,7 +65,7 @@ export function sessionActions(host: Host, sessionId: string): MenuItem[] {
       },
     },
     ...terminalUIActions(host, sessionId),
-    ...terminalActions(host, info.cwd),
+    ...(options.newTerminal ? terminalActions(host, info.cwd) : []),
     ...(summary && !summary.unread
       ? [
           {
@@ -159,8 +159,7 @@ export function tabActions(tab: Tab): MenuItem[] {
   const host = findHost(tab.hostId);
   if (!host) return [];
   if (tab.kind === "session") return [...sessionActions(host, tab.sessionId), ...copyActions(tab)];
-  const { cwd } = tabInfo(tab);
-  return [...terminalActions(host, cwd), ...copyDirectory(cwd)];
+  return copyDirectory(tabInfo(tab).cwd);
 }
 
 const copy = (text: string) =>
@@ -199,7 +198,6 @@ function copyDirectory(cwd: string): MenuItem[] {
       label: "Copy directory path",
       description: cwd,
       icon: "icon-[carbon--folder]",
-      separated: true,
       onSelect: () => copy(cwd),
     },
   ];
@@ -209,7 +207,7 @@ function copyDirectory(cwd: string): MenuItem[] {
 export function copyActions(tab: SessionTab): MenuItem[] {
   const { cwd } = tabInfo(tab);
   return [
-    ...copyDirectory(cwd),
+    ...copyDirectory(cwd).map(item => ({ ...item, separated: true })),
     {
       label: "Copy session ID",
       icon: "icon-[carbon--copy]",

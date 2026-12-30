@@ -6,7 +6,6 @@ import { attempt } from "../state/toast";
 import { setDialog } from "./dialog-state";
 import { startSession, startTerminal } from "./sidebar-state";
 import { tabInfo } from "./tab-info";
-import { baseName } from "./text";
 
 const hostOf = (tab: Tab | undefined): Host | undefined => tab && findHost(tab.hostId);
 
@@ -20,7 +19,6 @@ export function createNewSession(current: () => Host, tab: () => Tab | undefined
   const cwd = () => directoryOf(host(), tab());
   return {
     starting,
-    label: () => (cwd() ? `New session in ${baseName(cwd())}` : "New session"),
     start: async (): Promise<void> => {
       if (!cwd()) {
         setDialog({ kind: "session", host: host() });
@@ -42,7 +40,6 @@ export function createNewTerminal(current: () => Host, tab: () => Tab | undefine
   const cwd = () => directoryOf(host(), tab());
   return {
     starting,
-    label: () => (cwd() ? `New terminal in ${baseName(cwd())}` : "New terminal"),
     start: async (): Promise<void> => {
       setStarting(true);
       await attempt(startTerminal(host(), cwd() || "~"));

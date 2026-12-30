@@ -90,11 +90,7 @@ export function WorkspaceGroup(props: { host: Host; group: WorkspaceSessions; se
               </span>
             }
           >
-            <IconButton
-              icon="icon-[carbon--add]"
-              label={`New session in ${baseName(props.group.path)}`}
-              onClick={() => void start()}
-            />
+            <IconButton icon="icon-[carbon--add]" label="New session" onClick={() => void start()} />
           </Show>
         </Show>
       </div>

@@ -130,7 +130,7 @@ export function Phone(props: { host: Host }) {
           <Show when={newSession.starting()} fallback={<span class="icon-[carbon--add] size-4" aria-hidden="true" />}>
             <Spinner />
           </Show>
-          <span class="min-w-0 truncate">{newSession.label()}</span>
+          <span class="min-w-0 truncate">New session</span>
         </Button>
         <Button
           class="mt-2 h-11 w-full"
@@ -143,7 +143,7 @@ export function Phone(props: { host: Host }) {
           >
             <Spinner />
           </Show>
-          <span class="min-w-0 truncate">{newTerminal.label()}</span>
+          <span class="min-w-0 truncate">New terminal</span>
         </Button>
       </Sheet>
     </>
