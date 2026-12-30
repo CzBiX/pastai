@@ -134,18 +134,19 @@ export class FileDocument {
     return this.#text !== undefined || this.#now.content?.kind === "text";
   }
 
-  /** Takes the text of the editor, which is only read when needed. */
-  edited(length: number, text: () => string): void {
+  /** Takes the text of the editor, which is only read when needed. Returns whether it has to be saved. */
+  edited(length: number, text: () => string): boolean {
     const saved = this.#now.gone ? undefined : this.#now.content?.text;
     if (saved !== undefined && saved.length === length && saved === text()) {
       this.#clean();
-      return;
+      return false;
     }
     if (!this.#text && this.#now.content) this.#basedOn(this.#now.content);
     this.#text = text;
     if (!this.#now.unsaved) this.#setState({ unsaved: true });
     pending.add(this);
     this.#timer ??= window.setTimeout(() => this.store(), STORE_DELAY);
+    return true;
   }
 
   #basedOn({ revision, crlf }: FileContent): void {

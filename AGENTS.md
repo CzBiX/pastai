@@ -62,7 +62,7 @@ Invariants:
 | `internal/omp` | Reads omp files, directories, shell environment |
 | `internal/files` | Lists, finds, reads and writes files |
 | `internal/git` | Status and diffs, from git processes |
-| `internal/store` | SQLite: devices, workspaces, read/archive marks |
+| `internal/store` | SQLite: devices, workspaces, open tabs, read/archive marks |
 | `internal/fakemodel` | Scripted OpenAI-compatible model for tests and dev |
 | `web/src/lib` | Connection, markdown, `ask` form parser, virtual list |
 | `web/src/state` | Hosts, sessions, layout, outbox, toasts |
@@ -153,7 +153,8 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - Close tabs with `closeTab` of `state/app.ts` only: it ends the terminal of a tab, and asks (`shell/close-form.tsx`) before unsaved text, a running program or the turn of a terminal UI is lost.
 - There can be several hosts: keep `hostId` in tabs and storage keys, and take the host from the tab or session at hand. `currentHost()` (`shell/current-host.ts`) is only for what has none. What names a host does so only when `severalHosts()`.
 - Wrap user actions in `attempt(promise)` to turn failures into toasts. `RequestError.code === "disconnected"` means the outcome is **unknown**: never resend automatically.
-- A new kind of tab: a member of `Tab` in `state/layout.ts` with its case in `tabKey` and `isSound`, then a case in `losesInput`/`release` (`state/app.ts`), `tabPath`/`parsePath` (`state/route.ts`), `tabInfo`, `tabActions` and `PaneContent`.
+- Kept tabs are open on all devices (`docs/sessions.md`): `changeLayout` compares the layout with `Layout.shared`, what the daemon had last, and sends the difference (`state/tab-sync.ts`). Previews, panes and the shown tab stay on the device.
+- A new kind of tab: a member of `Tab` in `state/layout.ts` with its case in `tabKey` and `isSound`, its fields in `protocol.OpenTab`, then a case in `losesInput`/`release` (`state/app.ts`), `tabPath`/`parsePath` (`state/route.ts`), `tabInfo`, `tabActions` and `PaneContent`.
 - Data that agents change loads through `createRefresh` (`files/refresh.ts`), which follows `Host.changes`, the visibility of the page and a slow poll.
 - CodeMirror is only imported by `files/editor.ts`, and xterm.js by `terminal/xterm.ts`; both are loaded with `import()`. Chunks of such packages go to `assets/lazy/`, which the service worker does not precache (`vite.config.ts`).
 - Shortcuts check `hasModifier` (`files/keys.ts`), which leaves Ctrl to a focused terminal.

@@ -400,6 +400,66 @@ func TestHostTitle(t *testing.T) {
 	}
 }
 
+func TestTabs(t *testing.T) {
+	h := newHost(t, "")
+	first, second := h.pair(), h.pair()
+	tab := func(key string) protocol.OpenTab {
+		return protocol.OpenTab{Key: key, Kind: "session", SessionID: key}
+	}
+	keys := func(list protocol.TabList) string {
+		var keys []string
+		for _, tab := range list.Tabs {
+			keys = append(keys, tab.Key)
+		}
+		return strings.Join(keys, " ")
+	}
+	told := func() string {
+		for {
+			a, err := second.read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Event != "tabs" {
+				continue
+			}
+			var list protocol.TabList
+			if err := json.Unmarshal(a.Data, &list); err != nil {
+				t.Fatal(err)
+			}
+			return keys(list)
+		}
+	}
+	for _, step := range []struct {
+		change protocol.TabsUpdateParams
+		want   string
+	}{
+		{protocol.TabsUpdateParams{Open: []protocol.TabPlace{{Tab: tab("a")}, {Tab: tab("b"), After: "a"}, {Tab: tab("c")}}}, "a b c"},
+		{protocol.TabsUpdateParams{Open: []protocol.TabPlace{{Tab: tab("d"), After: "a", Before: "b"}}}, "a d b c"},
+		{protocol.TabsUpdateParams{Open: []protocol.TabPlace{{Tab: tab("c"), Before: "a"}}}, "c a d b"},
+		{protocol.TabsUpdateParams{Open: []protocol.TabPlace{{Tab: tab("c"), After: "d"}}}, "a d c b"},
+		{protocol.TabsUpdateParams{Open: []protocol.TabPlace{{Tab: tab("e"), After: "gone"}}, Close: []string{"d", "gone"}}, "a c b e"},
+	} {
+		first.must("tabs.update", step.change, nil)
+		if got := told(); got != step.want {
+			t.Fatalf("tabs %q, want %q", got, step.want)
+		}
+	}
+	if err := first.call("tabs.update", protocol.TabsUpdateParams{Open: []protocol.TabPlace{{}}}, nil); err == nil || err.Code != protocol.ErrorCodeBadRequest {
+		t.Fatalf("tab without a key: %v", err)
+	}
+	h.stop()
+	h.start()
+	again, err := h.auth(first.credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list protocol.TabList
+	again.must("tabs.list", struct{}{}, &list)
+	if got := keys(list); got != "a c b e" {
+		t.Fatalf("tabs after a restart: %q", got)
+	}
+}
+
 func TestPairing(t *testing.T) {
 	h := newHost(t, "")
 

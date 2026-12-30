@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import type { ReadOnly } from "../protocol.gen";
 import { Markdown } from "../session/transcript/markdown";
 import { keepTab, setFileView } from "../state/app";
@@ -44,17 +44,15 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
   const editable = () => canEdit() && (!isTouch() || typing());
   const send = createSend(() => props.tab, selection);
   const save = () => void props.document.save();
+  // Not whenever the text is unsaved: a tab closed on another device is a preview until the user goes on here.
+  const keep = () => {
+    if (props.tab.preview) keepTab(copyTab(props.tab));
+  };
   let root!: HTMLDivElement;
 
   createRefresh(
     () => ({ host: props.document.host, cwd: props.tab.cwd, document: props.document }),
     ({ document }) => document.load(),
-  );
-  createEffect(
-    () => state().unsaved && props.tab.preview === true && (copyTab(props.tab) as FileTab),
-    preview => {
-      if (preview) keepTab(preview);
-    },
   );
   onSettled(() => {
     // Before the editor, which has another use for one of them.
@@ -196,6 +194,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
               document={props.document}
               name={name()}
               editable={editable()}
+              onEdit={keep}
               onSelect={setSelection}
               onReady={next => setEditor(() => next)}
             />

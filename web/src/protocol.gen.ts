@@ -110,6 +110,57 @@ export interface Hello {
 export interface HostTitle {
   title: string;
 }
+/**
+ * OpenTab is a tab that is open on every device. Which one is shown, and in which
+ * pane, is up to each device.
+ */
+export interface OpenTab {
+  /**
+   * Key tells tabs apart. The clients make it up; the daemon only compares it.
+   */
+  key: string;
+  kind: string;
+  /**
+   * SessionID is the session of a session tab, or the one whose terminal UI a terminal runs.
+   */
+  sessionId?: string;
+  /**
+   * Cwd is the workspace a file was opened from, or the directory of a terminal.
+   */
+  cwd?: string;
+  path?: string;
+  /**
+   * View and Part are how a file was shown when its tab was opened.
+   */
+  view?: string;
+  part?: GitPart;
+  terminalId?: string;
+}
+/**
+ * TabList answers tabs.list, and is the data of the "tabs" event, which every client gets.
+ */
+export interface TabList {
+  tabs: OpenTab[];
+}
+/**
+ * TabsUpdateParams closes and opens tabs, in this order.
+ */
+export interface TabsUpdateParams {
+  open?: TabPlace[];
+  /**
+   * Close has the keys of tabs.
+   */
+  close?: string[];
+}
+/**
+ * TabPlace opens a tab, or moves an open one: after the tab with the key After, or
+ * else before the one with the key Before. With neither a new one goes to the end.
+ */
+export interface TabPlace {
+  tab: OpenTab;
+  after?: string;
+  before?: string;
+}
 export interface Device {
   id: string;
   name: string;

@@ -7,6 +7,7 @@ import {
   type Layout,
   keepTab,
   leaveTerminal,
+  mergeTabs,
   moveTab,
   openBeside,
   openTab,
@@ -15,6 +16,7 @@ import {
   splitTab,
   type Tab,
   tabKey,
+  tabsUpdate,
   terminalTab,
 } from "./layout";
 
@@ -246,4 +248,91 @@ test("a terminal UI that ends changes no pane but its own, unless the user was i
     leaveTerminal(layout, terminal, true);
     expect(show(layout).replace("[x]", "x")).toBe(expected);
   }
+});
+
+/** The daemon's side of the tabs, for one or more devices. */
+const shared = (...ids: string[]) => ids.map(id => ({ key: tabKey(tab(id)), kind: "session", sessionId: id }));
+const merge = (layout: Layout, ids: string[], losesInput = false) =>
+  mergeTabs(layout, "h", shared(...ids), () => losesInput).map(nameOf);
+const update = (layout: Layout, ...moved: string[]) => {
+  const change = tabsUpdate(layout, "h", new Set(moved.map(id => tabKey(tab(id)))));
+  return change && { open: change.open!.map(place => place.tab.sessionId), close: change.close };
+};
+
+test("tabs opened and closed on other devices follow in the background, in their order", () => {
+  const layout = open("a", "b", "c");
+  expect(merge(layout, ["a", "b", "c"])).toEqual([]);
+  expect(update(layout)).toBeUndefined();
+  expect(merge(layout, ["d", "c", "e", "a"])).toEqual(["b"]);
+  expect(show(layout)).toBe("*d [c] e a");
+  expect(update(layout)).toBeUndefined();
+});
+
+test("what was opened and closed while a device was away is merged with what happened elsewhere", () => {
+  const layout = open("a", "b", "c");
+  merge(layout, ["a", "b", "c"]);
+  closeTab(layout, tab("a"));
+  openTab(layout, tab("mine"));
+  expect(merge(layout, ["a", "b", "theirs"])).toEqual(["c"]);
+  expect(show(layout)).toBe("*b theirs [mine]");
+  expect(update(layout)).toEqual({ open: ["mine"], close: [tabKey(tab("a"))] });
+});
+
+test("a device that syncs for the first time closes nothing", () => {
+  const layout = open("a", "b");
+  expect(merge(layout, ["b", "c"])).toEqual([]);
+  expect(show(layout)).toBe("*a [b] c");
+  expect(update(layout)).toEqual({ open: ["a"], close: [] });
+});
+
+test("previews and tabs of other hosts are not shared, and stay in their place", () => {
+  const layout = open("a", "b");
+  merge(layout, ["a", "b"]);
+  openTab(layout, sessionTab("other", "o"), { after: tab("a") });
+  openTab(layout, tab("p"), { preview: true });
+  expect(update(layout)).toBeUndefined();
+  merge(layout, ["b", "a"]);
+  expect(show(layout)).toBe("*b o a [p]");
+  // Kept elsewhere, it is no preview here either.
+  merge(layout, ["b", "a", "p"]);
+  openTab(layout, tab("q"), { preview: true });
+  expect(show(layout)).toBe("*b o a p [q]");
+});
+
+test("a tab closed elsewhere stays as a preview while it would lose input, and opens again when kept", () => {
+  const layout = open("a", "b");
+  merge(layout, ["a", "b"]);
+  expect(merge(layout, ["a"], true)).toEqual([]);
+  expect(show(layout)).toBe("*a [b]");
+  expect(update(layout)).toBeUndefined();
+  keepTab(layout, tab("b"));
+  expect(update(layout)).toEqual({ open: ["b"], close: [] });
+});
+
+test("a moved tab tells its neighbours; panes keep their tabs", () => {
+  const layout = open("a", "b", "c");
+  merge(layout, ["a", "b", "c"]);
+  moveTab(layout, tab("c"), "1", 0);
+  expect(update(layout, "c")).toEqual({ open: ["c"], close: [] });
+  expect(tabsUpdate(layout, "h", new Set([tabKey(tab("c"))]))!.open![0]).toMatchObject({ before: tabKey(tab("a")) });
+  splitTab(layout, tab("b"));
+  merge(layout, ["b", "a", "c"]);
+  expect(show(layout)).toBe("a [c] | *[b]");
+});
+
+test("the terminal UI closed elsewhere gives way to its session", () => {
+  const layout = open("s", "x");
+  const terminal = terminalTab("h", "t", "/w", "s");
+  openTab(layout, terminal, { after: tab("s") });
+  const list = [...shared("s", "x"), { key: tabKey(terminal), kind: "terminal", terminalId: "t" }];
+  mergeTabs(layout, "h", list, () => false);
+  expect(merge(layout, ["s", "x"])).toEqual(["t"]);
+  expect(show(layout)).toBe("*[s] x");
+});
+
+test("tabs of an unknown kind are neither shown nor closed", () => {
+  const layout = open("a");
+  mergeTabs(layout, "h", [...shared("a"), { key: "new", kind: "browser" }], () => false);
+  expect(show(layout)).toBe("*[a]");
+  expect(update(layout)).toBeUndefined();
 });

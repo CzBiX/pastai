@@ -12,6 +12,8 @@ export function EditorView(props: {
   document: FileDocument;
   name: string;
   editable: boolean;
+  /** The text differs from the file now. */
+  onEdit: () => void;
   onSelect: (selection: CodeSelection | undefined) => void;
   /** Gets the editor once it is there. */
   onReady: (editor: CodeEditor | undefined) => void;
@@ -36,7 +38,9 @@ export function EditorView(props: {
             parked: document.parked,
             editable: props.editable,
             wrap: panel.wrap,
-            onChange: (length, text) => document.edited(length, text),
+            onChange: (length, text) => {
+              if (document.edited(length, text)) props.onEdit();
+            },
             onSelect: next => {
               if (selection === next) return;
               selection = next;

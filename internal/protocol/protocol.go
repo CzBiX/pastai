@@ -100,6 +100,43 @@ type HostTitle struct {
 	Title string `json:"title"`
 }
 
+// OpenTab is a tab that is open on every device. Which one is shown, and in which
+// pane, is up to each device.
+type OpenTab struct {
+	// Key tells tabs apart. The clients make it up; the daemon only compares it.
+	Key  string `json:"key"`
+	Kind string `json:"kind"`
+	// SessionID is the session of a session tab, or the one whose terminal UI a terminal runs.
+	SessionID string `json:"sessionId,omitempty"`
+	// Cwd is the workspace a file was opened from, or the directory of a terminal.
+	Cwd  string `json:"cwd,omitempty"`
+	Path string `json:"path,omitempty"`
+	// View and Part are how a file was shown when its tab was opened.
+	View       string  `json:"view,omitempty"`
+	Part       GitPart `json:"part,omitempty"`
+	TerminalID string  `json:"terminalId,omitempty"`
+}
+
+// TabList answers tabs.list, and is the data of the "tabs" event, which every client gets.
+type TabList struct {
+	Tabs []OpenTab `json:"tabs"`
+}
+
+// TabsUpdateParams closes and opens tabs, in this order.
+type TabsUpdateParams struct {
+	Open []TabPlace `json:"open,omitempty"`
+	// Close has the keys of tabs.
+	Close []string `json:"close,omitempty"`
+}
+
+// TabPlace opens a tab, or moves an open one: after the tab with the key After, or
+// else before the one with the key Before. With neither a new one goes to the end.
+type TabPlace struct {
+	Tab    OpenTab `json:"tab"`
+	After  string  `json:"after,omitempty"`
+	Before string  `json:"before,omitempty"`
+}
+
 type Device struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`

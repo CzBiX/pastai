@@ -19,6 +19,12 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 		c.reply(frame.ID, struct{}{})
 	case "host.rename":
 		handle(c, frame, func(p protocol.HostTitle) (any, error) { return nil, c.server.rename(p.Title) })
+	case "tabs.list":
+		if err := c.server.openTabs(func(list protocol.TabList) { c.reply(frame.ID, list) }); err != nil {
+			c.fail(frame.ID, err)
+		}
+	case "tabs.update":
+		handle(c, frame, func(p protocol.TabsUpdateParams) (any, error) { return nil, c.server.updateTabs(p) })
 	case "devices.list":
 		handle(c, frame, func(struct{}) (any, error) { return c.server.devices(c.device.ID) })
 	case "devices.revoke":

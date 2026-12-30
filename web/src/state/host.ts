@@ -14,6 +14,7 @@ import type {
   ShellView,
   Snapshot,
   SubscribeResult,
+  TabList,
   TerminalList,
   Workspace,
 } from "../protocol.gen";
@@ -31,6 +32,7 @@ import {
   type SessionData,
   turnEnded,
 } from "./session-data";
+import { TabSync } from "./tab-sync";
 import { Terminals } from "./terminals";
 import { showToast } from "./toast";
 
@@ -64,6 +66,7 @@ export class Host {
   /** Tells when an agent may have changed files. */
   readonly changes = new ChangeFeed();
   readonly terminals = new Terminals((method, params) => this.request(method, params));
+  readonly tabs: TabSync;
   readonly #setName: (name: string) => void;
   readonly #setTitle: (title: string) => void;
   readonly #setList: (change: (list: HostList) => void) => void;
@@ -82,12 +85,19 @@ export class Host {
     onMoved: (from: Session, event: SessionEvent) => void,
     onAttention: (host: Host, session: SessionSummary) => void,
     onRenamed: (host: Host) => void,
+    /** Tabs were opened or closed, maybe on another device. */
+    onTabs: (host: Host, list: TabList) => void,
   ) {
     this.id = record.id;
     this.record = record;
     this.#onMoved = onMoved;
     this.#onAttention = onAttention;
     this.#onRenamed = onRenamed;
+    this.tabs = new TabSync(
+      record.id,
+      (method, params) => this.request(method, params),
+      list => onTabs(this, list),
+    );
     const [name, setName] = createSignal(record.name);
     const [title, setTitle] = createSignal("");
     this.name = name;
@@ -187,6 +197,7 @@ export class Host {
   }
 
   close(): void {
+    this.tabs.stop();
     this.connection.close();
     for (const session of this.#sessions.values()) session.dispose();
     this.#sessions.clear();
@@ -195,7 +206,8 @@ export class Host {
 
   #online(hello: Hello): void {
     this.#titled(hello.hostTitle ?? "", hello.hostName);
-    this.request<SessionList>("sessions.watch").then(
+    this.tabs.stop();
+    const listed = this.request<SessionList>("sessions.watch").then(
       ({ workspaces, sessions }) =>
         this.#setList(list => {
           // Turns may have ended or asked while the connection was down. The first list is no news.
@@ -206,6 +218,8 @@ export class Host {
         }),
       () => {},
     );
+    // Whether closing a session loses its draft depends on the list. An older daemon refuses.
+    listed.then(() => this.tabs.load()).catch(() => {});
     this.request<TerminalList>("terminals.watch").then(
       list => this.terminals.replace(list),
       () => {},
@@ -238,6 +252,8 @@ export class Host {
       });
     } else if (event === "host") {
       this.#titled((data as HostTitle).title, untrack(this.connection.hello)!.hostName);
+    } else if (event === "tabs") {
+      this.tabs.changed(data as TabList);
     } else if (event === "terminals") {
       const list = data as TerminalList;
       const committed = list.terminals.filter(

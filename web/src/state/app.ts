@@ -1,6 +1,6 @@
 import { createSignal, createStore, snapshot, untrack } from "solid-js";
 import { pair as pairWith } from "../lib/connection";
-import type { GitPart, SessionEvent, SessionSummary, Terminal } from "../protocol.gen";
+import type { GitPart, SessionEvent, SessionSummary, TabList, Terminal } from "../protocol.gen";
 import type { FileDocument } from "./document";
 import { Host, type HostRecord, type Session } from "./host";
 import * as tabs from "./layout";
@@ -36,7 +36,7 @@ function loadHosts(): HostRecord[] {
 
 const saveHosts = (records: HostRecord[]): void => localStorage.setItem(HOSTS, JSON.stringify(records));
 
-const connect = (record: HostRecord): Host => new Host(record, moved, notifyAttention, renamed);
+const connect = (record: HostRecord): Host => new Host(record, moved, notifyAttention, renamed, mergeTabs);
 
 const [hosts, setHosts] = createSignal<Host[]>(loadHosts().map(connect));
 const [layout, setLayout] = createStore<Layout>(tabs.parseLayout(localStorage.getItem(LAYOUT)) ?? tabs.emptyLayout());
@@ -74,12 +74,14 @@ export async function pair(url: string, token: string, deviceName: string): Prom
 
 /** Forgets a daemon, its credential and its tabs. What was not sent or saved there is kept for when it is paired again. */
 export function removeHost(id: string): void {
+  // First, so that its tabs stay open on the other devices.
+  findHost(id)?.close();
   changeLayout(draft => {
     const gone = draft.panes.flatMap(pane => pane.tabs.filter(tab => tab.hostId === id).map(tabs.copyTab));
     for (const tab of gone) tabs.closeTab(draft, tab);
+    delete draft.shared?.[id];
   });
   setClosingTabs(list => list.filter(({ tab }) => tab.hostId !== id));
-  findHost(id)?.close();
   saveHosts(loadHosts().filter(record => record.id !== id));
   setHosts(list => list.filter(host => host.id !== id));
 }
@@ -95,10 +97,23 @@ let replaced: Tab | undefined;
 export const wasReplaced = (tab: Tab): boolean => replaced !== undefined && tabKey(replaced) === tabKey(tab);
 
 export function changeLayout(change: (layout: Layout) => void): void {
+  let changed!: Layout;
   setLayout(draft => {
     change(draft);
-    localStorage.setItem(LAYOUT, JSON.stringify(snapshot(draft)));
+    changed = snapshot(draft);
   });
+  localStorage.setItem(LAYOUT, JSON.stringify(changed));
+  for (const host of untrack(hosts)) host.tabs.push(changed);
+}
+
+/** Follows what other devices opened and closed. */
+function mergeTabs(host: Host, list: TabList): void {
+  let closed: Tab[] = [];
+  changeLayout(draft => void (closed = tabs.mergeTabs(draft, host.id, list.tabs, losesInput)));
+  for (const tab of closed) {
+    cancelClosing(tab);
+    release(tab);
+  }
 }
 
 export const tabOf = (session: Session): Tab => sessionTab(session.host.id, session.id);
@@ -291,8 +306,10 @@ function dropTab(tab: Tab): void {
 }
 
 export const splitTab = (tab: Tab): void => changeLayout(draft => tabs.splitTab(draft, tab));
-export const moveTab = (tab: Tab, pane: string, index: number): void =>
+export function moveTab(tab: Tab, pane: string, index: number): void {
+  findHost(tab.hostId)?.tabs.moved(tab);
   changeLayout(draft => tabs.moveTab(draft, tab, pane, index));
+}
 
 /** Whether a tab is on screen. */
 export function isShown(tab: Tab): boolean {

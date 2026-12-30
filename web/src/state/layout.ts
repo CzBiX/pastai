@@ -1,10 +1,13 @@
 import { insidePath, joinPath, relativePath } from "../lib/path";
-import type { GitPart } from "../protocol.gen";
+import type { GitPart, OpenTab, TabPlace, TabsUpdateParams } from "../protocol.gen";
 
 /** What all tabs have. */
 interface AnyTab {
   hostId: string;
-  /** Only looked at: the next tab opened in its pane takes its place. At most one per pane. */
+  /**
+   * Only looked at, and only on this device: the next tab opened in its pane takes its place.
+   * At most one per pane, besides those `mergeTabs` made previews.
+   */
   preview?: boolean;
 }
 
@@ -53,6 +56,11 @@ export interface Layout {
   panes: Pane[];
   /** Index of the pane that takes new tabs; a phone shows only this one. */
   focused: number;
+  /**
+   * By host, the keys of the tabs it had open for all devices when this one last heard of them.
+   * What differs from the tabs here was opened or closed here since, or there.
+   */
+  shared?: Record<string, string[]>;
 }
 
 export const emptyLayout = (): Layout => ({ panes: [{ id: "1", tabs: [], active: 0, size: 1 }], focused: 0 });
@@ -247,6 +255,93 @@ function isSound(tab: Tab): boolean {
       return !!tab.terminalId;
     default:
       return false;
+  }
+}
+
+/** The tabs all devices show, unlike previews. */
+const isShared = (tab: Tab, hostId: string): boolean => tab.hostId === hostId && !tab.preview;
+
+function toOpenTab(tab: Tab): OpenTab {
+  const { hostId: _, ...shown } = copyTab(tab);
+  return { key: tabKey(tab), ...shown };
+}
+
+function fromOpenTab(hostId: string, tab: OpenTab): Tab {
+  const { key: _, ...shown } = tab;
+  return { ...shown, hostId } as Tab;
+}
+
+/** What a host has to be told of the tabs opened, moved and closed here; undefined for nothing. */
+export function tabsUpdate(layout: Layout, hostId: string, moved: ReadonlySet<string>): TabsUpdateParams | undefined {
+  const known = new Set(layout.shared?.[hostId]);
+  const open: TabPlace[] = [];
+  const here = new Set<string>();
+  for (const pane of layout.panes) {
+    const tabs = pane.tabs.filter(tab => isShared(tab, hostId));
+    const keys = tabs.map(tabKey);
+    for (const [index, tab] of tabs.entries()) {
+      const key = keys[index]!;
+      here.add(key);
+      if (!known.has(key) || moved.has(key))
+        open.push({ tab: toOpenTab(tab), after: keys[index - 1], before: keys[index + 1] });
+    }
+  }
+  const close = [...known].filter(key => !here.has(key));
+  return open.length || close.length ? { open, close } : undefined;
+}
+
+/**
+ * Opens and closes what other devices did, and takes over their order. What was opened or closed only
+ * here stays so. A tab closed elsewhere that would lose input here becomes a preview.
+ * Returns the tabs it closed.
+ */
+export function mergeTabs(
+  layout: Layout,
+  hostId: string,
+  list: readonly OpenTab[],
+  losesInput: (tab: Tab) => boolean,
+): Tab[] {
+  // A newer page may have opened kinds this one does not know: they are left alone.
+  const tabs = list.map(tab => fromOpenTab(hostId, tab)).filter(isSound);
+  const order = new Map(tabs.map((tab, index) => [tabKey(tab), index]));
+  const known = new Set(layout.shared?.[hostId]);
+
+  const gone = layout.panes.flatMap(pane =>
+    pane.tabs
+      .filter(tab => isShared(tab, hostId) && known.has(tabKey(tab)) && !order.has(tabKey(tab)))
+      .map(tab => ({ ...tab })),
+  );
+  const closed = gone.filter(tab => !losesInput(tab));
+  for (const tab of gone) {
+    const { pane, index } = findTab(layout, tab)!;
+    if (!closed.includes(tab)) layout.panes[pane]!.tabs[index]!.preview = true;
+    else if (tab.kind === "terminal") leaveTerminal(layout, tab, false);
+    else closeTab(layout, tab);
+  }
+
+  for (const [index, tab] of tabs.entries()) {
+    if (known.has(tabKey(tab))) continue;
+    const after = tabs.slice(0, index).findLast(other => findTab(layout, other));
+    openTab(layout, tab, { after, background: true });
+  }
+
+  for (const pane of layout.panes) arrange(pane, tab => (isShared(tab, hostId) ? order.get(tabKey(tab)) : undefined));
+  layout.shared = { ...layout.shared, [hostId]: [...order.keys()] };
+  return closed;
+}
+
+/** Sorts the tabs that have a rank, in the places they have together. */
+function arrange(pane: Pane, rankOf: (tab: Tab) => number | undefined): void {
+  const ranked = pane.tabs.flatMap((tab, index) => {
+    const rank = rankOf(tab);
+    return rank === undefined ? [] : [{ tab: { ...tab }, index, rank }];
+  });
+  const sorted = ranked.toSorted((a, b) => a.rank - b.rank);
+  if (sorted.every((item, at) => item === ranked[at])) return;
+  const { active } = pane;
+  for (const [at, { index }] of ranked.entries()) {
+    pane.tabs[index] = sorted[at]!.tab;
+    if (sorted[at]!.index === active) pane.active = index;
   }
 }
 

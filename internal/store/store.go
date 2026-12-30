@@ -1,6 +1,6 @@
 // Package store keeps the daemon's own data in SQLite: paired devices, added
-// workspaces and the read and archive marks of sessions. Session contents stay
-// with omp.
+// workspaces, open tabs and the read and archive marks of sessions. Session
+// contents stay with omp.
 package store
 
 import (
@@ -83,6 +83,20 @@ func (s *Store) HostTitle() (title string, err error) {
 
 func (s *Store) SetHostTitle(title string) error {
 	_, err := s.db.Exec(`INSERT OR REPLACE INTO meta VALUES ('host_title', ?)`, title)
+	return err
+}
+
+// Tabs is what SetTabs stored last, or empty.
+func (s *Store) Tabs() (tabs string, err error) {
+	err = s.db.QueryRow(`SELECT value FROM meta WHERE key = 'tabs'`).Scan(&tabs)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return tabs, err
+}
+
+func (s *Store) SetTabs(tabs string) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO meta VALUES ('tabs', ?)`, tabs)
 	return err
 }
 
