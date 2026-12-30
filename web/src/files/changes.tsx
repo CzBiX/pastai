@@ -81,7 +81,7 @@ export function Changes(props: {
                       onSelect: () => changePanel(state => void (state.base = "branch")),
                     },
                   ]}
-                  class="-ml-1.5 inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-control hover:text-fg touch:h-11"
+                  class="-ml-1.5 inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-hover hover:text-fg touch:h-11"
                 >
                   <span class="truncate">{baseName()}</span>
                   <span class="icon-[carbon--chevron-down] size-3.5 shrink-0" aria-hidden="true" />
@@ -206,8 +206,8 @@ function ChangeList(props: {
     return (
       <li
         class={[
-          "group flex items-center rounded-md pr-1 hover:bg-control",
-          { "bg-control-strong/60 hover:bg-control-strong/60": shown() },
+          "group flex items-center rounded-md pr-1",
+          shown() ? "bg-control-strong/60 hover:bg-control-strong/80" : "hover:bg-hover",
         ]}
       >
         <button

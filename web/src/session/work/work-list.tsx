@@ -47,7 +47,7 @@ export function WorkRow(props: {
         <button
           type="button"
           aria-expanded={open() ? "true" : "false"}
-          class="flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left hover:bg-control touch:min-h-11"
+          class="flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left hover:bg-hover touch:min-h-11"
           onClick={() => setOpen(!open())}
         >
           <WorkStatus status={props.status} />

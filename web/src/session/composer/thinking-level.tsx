@@ -97,7 +97,7 @@ export function ThinkingLevels(props: { session: Session; class?: string }) {
                   "flex h-8 shrink-0 items-center rounded-md px-2.5 touch:h-11",
                   level === levelOf(props.session)
                     ? "bg-control-strong font-medium"
-                    : "text-muted max-sm:bg-control can-hover:hover:bg-control can-hover:hover:text-fg",
+                    : "text-muted max-sm:bg-control can-hover:hover:bg-hover can-hover:hover:text-fg",
                 ]}
               >
                 <span class="flex items-baseline gap-1.5">

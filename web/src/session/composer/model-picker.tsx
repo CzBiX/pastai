@@ -300,7 +300,7 @@ function Providers(props: {
               "flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-left -outline-offset-2 disabled:opacity-50 touch:h-11",
               option().id === props.value
                 ? "bg-control-strong font-medium"
-                : "max-sm:bg-control can-hover:hover:bg-control",
+                : "max-sm:bg-control can-hover:hover:bg-hover",
             ]}
           >
             <span class="min-w-0 flex-1 truncate">{option().label}</span>
@@ -329,10 +329,8 @@ function Toggle(props: {
       onMouseDown={event => event.preventDefault()}
       onClick={() => props.onChange(!props.on)}
       class={[
-        "flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 disabled:opacity-50 touch:h-11",
-        props.on
-          ? "border-accent-text text-accent-text"
-          : "border-line text-muted can-hover:hover:bg-control can-hover:hover:text-fg",
+        "flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 can-hover:hover:bg-hover disabled:opacity-50 touch:h-11",
+        props.on ? "border-accent-text text-accent-text" : "border-line text-muted can-hover:hover:text-fg",
       ]}
     >
       <span class={["size-4 shrink-0", props.icon]} aria-hidden="true" />
@@ -373,8 +371,8 @@ function Row(props: {
       role="option"
       aria-selected={props.current ? "true" : "false"}
       class={[
-        "flex cursor-default scroll-mt-8 max-sm:scroll-mt-48 max-sm:scroll-mb-20 items-center gap-2 rounded-md px-2 py-1.5 select-none can-hover:hover:bg-control touch:min-h-11",
-        { "can-hover:bg-control": props.active },
+        "flex cursor-default scroll-mt-8 max-sm:scroll-mt-48 max-sm:scroll-mb-20 items-center gap-2 rounded-md px-2 py-1.5 select-none can-hover:hover:bg-hover touch:min-h-11",
+        { "can-hover:bg-hover": props.active },
       ]}
       onClick={() => props.onChoose()}
     >

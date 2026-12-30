@@ -28,7 +28,7 @@ const READ_ONLY: Record<ReadOnly, string> = {
 };
 
 const VIEW =
-  "inline-flex h-7 items-center rounded-md px-2 text-muted hover:bg-control hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
+  "inline-flex h-7 items-center rounded-md px-2 text-muted hover:bg-hover hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
 
 /** A file as text, as what it looks like or as its diff. */
 export function FileView(props: { tab: FileTab; document: FileDocument }) {
@@ -141,7 +141,7 @@ export function FileView(props: { tab: FileTab; document: FileDocument }) {
                 ),
             },
           ]}
-          class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
+          class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
         >
           <span class="icon-[carbon--settings-adjust] size-4 touch:size-5" aria-hidden="true" />
         </Menu>

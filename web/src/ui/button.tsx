@@ -8,7 +8,7 @@ type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & {
 const VARIANTS = {
   primary: "bg-accent text-accent-fg hover:brightness-110",
   secondary: "bg-control text-fg hover:bg-control-strong",
-  ghost: "text-fg hover:bg-control",
+  ghost: "text-fg hover:bg-hover",
   danger: "bg-control text-danger hover:bg-control-strong",
 };
 
@@ -38,7 +38,7 @@ export function IconButton(props: Omit<ButtonProps, "children"> & { icon: string
       {...rest}
       class={[
         "inline-flex size-7 shrink-0 items-center justify-center rounded-md touch:size-11 disabled:opacity-50",
-        props.variant ? VARIANTS[props.variant] : "text-muted hover:bg-control hover:text-fg",
+        props.variant ? VARIANTS[props.variant] : "text-muted hover:bg-hover hover:text-fg",
         props.class,
       ]}
     >

@@ -54,7 +54,7 @@ export function HostSwitch(props: { host: Host }) {
     <div class="mt-3 flex items-center border-t border-line pt-2 first:mt-0 first:border-t-0 first:pt-0">
       <Menu
         label="Switch host"
-        class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-control aria-expanded:bg-control touch:h-11"
+        class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left hover:bg-hover aria-expanded:bg-hover touch:h-11"
         items={choices()}
       >
         <span
@@ -69,7 +69,7 @@ export function HostSwitch(props: { host: Host }) {
       </Menu>
       <Menu
         label="Host actions"
-        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
+        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
         items={actions()}
       >
         <span class="icon-[carbon--overflow-menu-horizontal] size-4" aria-hidden="true" />

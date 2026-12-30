@@ -13,6 +13,8 @@
   --color-raised: light-dark(#fafafa, #1e2120);
   --color-control: light-dark(#f4f4f5, #272a29);
   --color-control-strong: light-dark(#e4e4e7, #434645);
+  /* Hovered controls. Translucent, so that it shows on every surface, also on a hovered or selected row. */
+  --color-hover: light-dark(#18181b0f, #ffffff14);
   --color-sidebar: light-dark(#f4f4f5, #141716);
   --color-line: light-dark(#e4e4e7, #2b2f2d);
   --color-fg: light-dark(#1a1a1e, #fafafa);

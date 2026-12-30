@@ -206,10 +206,12 @@ export function FileTree(props: {
                       aria-selected={row().path === props.current ? "true" : "false"}
                       title={row().path}
                       class={[
-                        "flex cursor-pointer items-center gap-1.5 rounded-md pr-2 select-none hover:bg-control",
+                        "flex cursor-pointer items-center gap-1.5 rounded-md pr-2 select-none",
+                        row().path === props.current
+                          ? "bg-control-strong/60 hover:bg-control-strong/80"
+                          : "hover:bg-hover",
                         color(),
                         {
-                          "bg-control": row().path === props.current,
                           "opacity-50": entry().ignored === true,
                           "group-focus-visible/tree:outline-2 group-focus-visible/tree:-outline-offset-1 group-focus-visible/tree:outline-accent-text":
                             isActive(row()),

@@ -40,7 +40,7 @@ export function SessionList(props: SessionListProps) {
       <Show when={props.sessions.length > limit()}>
         <button
           type="button"
-          class="h-7 w-full rounded-md pl-8 text-left text-xs text-muted hover:bg-control hover:text-fg touch:h-11"
+          class="h-7 w-full rounded-md pl-8 text-left text-xs text-muted hover:bg-hover hover:text-fg touch:h-11"
           onClick={() => setMore(count => count + PAGE)}
         >
           Show more ({props.sessions.length - limit()})
@@ -51,7 +51,7 @@ export function SessionList(props: SessionListProps) {
 }
 
 export const MENU_BUTTON =
-  "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:text-fg can-hover:absolute can-hover:right-0.5 can-hover:opacity-0 can-hover:group-focus-within:opacity-100 can-hover:group-hover:opacity-100 can-hover:aria-expanded:opacity-100 touch:size-11";
+  "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg can-hover:absolute can-hover:right-0.5 can-hover:opacity-0 can-hover:group-focus-within:opacity-100 can-hover:group-hover:opacity-100 can-hover:aria-expanded:opacity-100 touch:size-11";
 
 export function MenuIcon() {
   return <span class="icon-[carbon--overflow-menu-horizontal] size-4" aria-hidden="true" />;
@@ -75,8 +75,8 @@ function SessionRow(props: { host: Host; session: SessionSummary; mixed?: boolea
   return (
     <li
       class={[
-        "group relative flex items-center rounded-md hover:bg-control has-aria-expanded:bg-control",
-        { "bg-control-strong/60 hover:bg-control-strong/60": shown() },
+        "group relative flex items-center rounded-md",
+        shown() ? "bg-control-strong/60 hover:bg-control-strong/80" : "hover:bg-hover has-aria-expanded:bg-hover",
       ]}
       onContextMenu={event => openContextMenu(event, "Session actions", actions)}
     >

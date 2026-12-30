@@ -127,7 +127,7 @@ export function Phone(props: { host: Host }) {
             <>
               <button
                 type="button"
-                class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left"
+                class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left hover:bg-hover"
                 aria-haspopup="dialog"
                 aria-label={`${tabInfo(tab()).title}, switch tab`}
                 onClick={() => setTabsOpen(true)}
@@ -170,7 +170,7 @@ export function Phone(props: { host: Host }) {
                     onSelect: () => closeTab(tab()),
                   },
                 ]}
-                class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted"
+                class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg"
               >
                 <span class="icon-[carbon--overflow-menu-vertical] size-5" aria-hidden="true" />
               </Menu>
@@ -199,7 +199,7 @@ export function Phone(props: { host: Host }) {
             {tab => {
               const current = () => focusedTab() !== undefined && tabKey(focusedTab()!) === tabKey(tab());
               return (
-                <li class={["flex items-center rounded-md", { "bg-control": current() }]}>
+                <li class={["flex items-center rounded-md hover:bg-hover", { "bg-control": current() }]}>
                   <button
                     type="button"
                     class="flex min-h-13 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left"

@@ -178,7 +178,7 @@ export function TabBar(props: TabBarProps) {
                 draggable="true"
                 class={[
                   "group relative flex w-48 max-w-48 min-w-36 shrink items-center border-r border-line pr-1 select-none",
-                  active() ? "bg-bg" : "text-muted hover:text-fg",
+                  active() ? "bg-bg" : "text-muted hover:bg-hover hover:text-fg",
                   { "opacity-50": draggedTab() !== undefined && tabKey(draggedTab()!) === tabKey(tab()) },
                 ]}
                 onDragStart={event => startTabDrag(event, tab())}
@@ -267,7 +267,7 @@ export function TabBar(props: TabBarProps) {
             <Menu
               label="All tabs"
               items={allTabs()}
-              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
+              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
             >
               <span class="icon-[carbon--chevron-down] size-4 touch:size-5" aria-hidden="true" />
             </Menu>
@@ -278,7 +278,7 @@ export function TabBar(props: TabBarProps) {
             <Menu
               label="Tab actions"
               items={actions(tab())}
-              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg touch:size-11"
+              class="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg touch:size-11"
             >
               <span class="icon-[carbon--overflow-menu-horizontal] size-4 touch:size-5" aria-hidden="true" />
             </Menu>

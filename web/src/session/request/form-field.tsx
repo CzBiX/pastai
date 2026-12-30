@@ -239,7 +239,7 @@ function ChoiceView(props: FieldProps<ChoiceField>) {
               class={[
                 ROW,
                 "items-start py-1.5 touch:py-3",
-                option.disabled ? "opacity-50" : "cursor-pointer hover:bg-control",
+                option.disabled ? "opacity-50" : "cursor-pointer hover:bg-hover",
               ]}
             >
               <input

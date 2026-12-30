@@ -182,7 +182,7 @@ function Picture(props: { src: string; alt: string; session: Session }) {
           <>
             <button
               type="button"
-              class="max-w-full self-start overflow-hidden rounded-md border border-line"
+              class="max-w-full self-start overflow-hidden rounded-md border border-line hover:border-muted"
               aria-label={`Enlarge image: ${props.alt}`}
               onClick={() => setOpen(true)}
             >

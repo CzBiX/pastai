@@ -307,7 +307,7 @@ function CardView(props: PartProps & { card: Card; onAnswered: (value: boolean) 
       aria-pressed={answer() === value ? "true" : "false"}
       class={[
         "flex min-h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border px-3 py-1 font-medium break-words touch:min-h-11",
-        answer() === value ? "border-accent-text bg-control-strong" : "border-line bg-bg hover:bg-control",
+        answer() === value ? "border-accent-text bg-control-strong" : "border-line bg-bg hover:bg-hover",
       ]}
       onClick={() => pick(value)}
     >

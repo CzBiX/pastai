@@ -23,8 +23,8 @@ export function TerminalRow(props: { host: Host; terminal: Terminal }) {
   return (
     <li
       class={[
-        "group relative flex items-center rounded-md hover:bg-control has-aria-expanded:bg-control",
-        { "bg-control-strong/60 hover:bg-control-strong/60": shown() },
+        "group relative flex items-center rounded-md",
+        shown() ? "bg-control-strong/60 hover:bg-control-strong/80" : "hover:bg-hover has-aria-expanded:bg-hover",
       ]}
       onContextMenu={event => openContextMenu(event, "Terminal actions", actions)}
     >

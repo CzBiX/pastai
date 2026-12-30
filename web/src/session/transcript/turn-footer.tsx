@@ -50,7 +50,7 @@ export function TurnStats(props: { end: TurnEnd; class?: string }) {
             aria-label={LABEL}
             aria-expanded={open() ? "true" : "false"}
             class={[
-              "inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-control hover:text-fg data-expanded:text-fg",
+              "inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-hover hover:text-fg data-expanded:text-fg",
               props.class,
             ]}
             onClick={() => setOpen(true)}

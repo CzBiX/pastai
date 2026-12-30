@@ -28,7 +28,7 @@ export function TodoStrip(props: { phases: TodoPhase[] }) {
           type="button"
           aria-expanded={open() ? "true" : "false"}
           aria-controls={id}
-          class="flex h-8 w-full shrink-0 items-center gap-2 px-3 text-left can-hover:hover:bg-control touch:h-11"
+          class="flex h-8 w-full shrink-0 items-center gap-2 px-3 text-left can-hover:hover:bg-hover touch:h-11"
           onClick={() => setOpen(value => !value)}
         >
           <span class={["size-4 shrink-0", STATUS[current()?.status ?? "completed"].icon]} aria-hidden="true" />

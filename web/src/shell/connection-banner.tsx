@@ -38,7 +38,7 @@ export function ConnectionBanner(props: { host: Host }) {
               <span class="min-w-0 truncate">{props.host.name()} does not accept this device any more.</span>
               <button
                 type="button"
-                class="shrink-0 underline"
+                class="shrink-0 underline hover:text-fg"
                 onClick={() => setDialog({ kind: "pair", host: props.host })}
               >
                 Pair again

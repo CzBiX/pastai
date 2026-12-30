@@ -94,7 +94,9 @@ function Key(props: { label: string; pressed?: boolean; onPress: () => void; chi
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
       class={[
         "inline-flex h-8 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-xs select-none",
-        props.pressed ? "bg-accent text-accent-fg" : "bg-bg active:bg-control-strong",
+        props.pressed
+          ? "bg-accent text-accent-fg hover:brightness-110"
+          : "bg-bg hover:bg-hover active:bg-control-strong",
       ]}
       onClick={() => props.onPress()}
     >

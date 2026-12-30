@@ -85,7 +85,7 @@ function Pill(props: {
       aria-label={props.label}
       title={props.label}
       class={[
-        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 text-xs whitespace-nowrap hover:bg-control touch:h-11 touch:px-4",
+        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 text-xs whitespace-nowrap hover:bg-hover touch:h-11 touch:px-4",
         { "text-muted": !props.running },
       ]}
       onClick={() => props.onClick()}

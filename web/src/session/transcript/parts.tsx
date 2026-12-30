@@ -126,7 +126,7 @@ export function Toggle(props: { id: string; initial?: boolean; class: string; ch
     <button
       type="button"
       aria-expanded={open() ? "true" : "false"}
-      class={["flex items-center gap-2 text-left hover:bg-control touch:min-h-11", props.class]}
+      class={["flex items-center gap-2 text-left hover:bg-hover touch:min-h-11", props.class]}
       onClick={event => transcript.setOpen(props.id, !open(), event.currentTarget)}
     >
       {props.children}

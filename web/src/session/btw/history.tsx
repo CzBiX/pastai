@@ -66,7 +66,7 @@ function Topics(props: { session: Session; onClose: () => void }) {
                 <li>
                   <button
                     type="button"
-                    class="flex w-full flex-col gap-0.5 rounded-md px-2 py-2 text-left hover:bg-control touch:min-h-11"
+                    class="flex w-full flex-col gap-0.5 rounded-md px-2 py-2 text-left hover:bg-hover touch:min-h-11"
                     onClick={() => show(topic().id)}
                   >
                     <span class="line-clamp-2 w-full font-medium [overflow-wrap:anywhere]">

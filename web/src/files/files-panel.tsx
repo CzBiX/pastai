@@ -51,7 +51,7 @@ export function createQuickOpen(): void {
 }
 
 const VIEW =
-  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-muted hover:bg-control hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
+  "inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-muted hover:bg-hover hover:text-fg aria-pressed:bg-control-strong aria-pressed:text-fg touch:h-11 touch:px-3";
 
 /** The files and git changes of the directory that the focused tab works in. `onOpen` runs when a file was opened. */
 export function FilesPanel(props: { onOpen?: () => void }) {

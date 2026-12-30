@@ -265,8 +265,8 @@ export function CompletionList(props: { completion: Completion }) {
                 role="option"
                 aria-selected={props.completion.active() === index() ? "true" : "false"}
                 class={[
-                  "flex cursor-default flex-col justify-center rounded-md px-2 py-1.5 select-none can-hover:hover:bg-control touch:min-h-11",
-                  { "bg-control": props.completion.active() === index() },
+                  "flex cursor-default flex-col justify-center rounded-md px-2 py-1.5 select-none can-hover:hover:bg-hover touch:min-h-11",
+                  { "bg-hover": props.completion.active() === index() },
                 ]}
                 onClick={() => option().choose()}
               >
@@ -346,7 +346,9 @@ export function CompletionList(props: { completion: Completion }) {
                       tabindex="-1"
                       class={[
                         "h-7 shrink-0 rounded-md px-2 text-xs touch:h-11 touch:px-3",
-                        mentions().scope() === scope.id ? "bg-control text-fg" : "text-muted hover:text-fg",
+                        mentions().scope() === scope.id
+                          ? "bg-control-strong text-fg"
+                          : "text-muted hover:bg-hover hover:text-fg",
                       ]}
                       aria-pressed={mentions().scope() === scope.id ? "true" : "false"}
                       title={scope.namespace && `@${scope.namespace}:`}

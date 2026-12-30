@@ -21,7 +21,7 @@ export function Settings() {
         <div class="flex gap-1 rounded-lg bg-control p-1" role="radiogroup" aria-label="Theme">
           <For each={THEMES}>
             {option => (
-              <label class="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md text-muted has-checked:bg-bg has-checked:font-medium has-checked:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent-text touch:h-11">
+              <label class="flex h-8 flex-1 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg has-checked:bg-bg has-checked:font-medium has-checked:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent-text touch:h-11">
                 <input
                   type="radio"
                   name="theme"
@@ -55,7 +55,7 @@ function Hosts() {
             <li class="p-1">
               <button
                 type="button"
-                class="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-control"
+                class="flex min-h-11 w-full items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-hover"
                 onClick={() => setDialog({ kind: "host", host: host() })}
               >
                 <span class="min-w-0 flex-1">

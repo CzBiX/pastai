@@ -88,8 +88,8 @@ export function FileSearch(props: {
                       aria-selected={active() === index() ? "true" : "false"}
                       title={path}
                       class={[
-                        "flex min-h-7 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-control touch:min-h-11",
-                        { "bg-control": active() === index() },
+                        "flex min-h-7 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-hover touch:min-h-11",
+                        { "bg-hover": active() === index() },
                       ]}
                       onClick={() => open(path)}
                     >

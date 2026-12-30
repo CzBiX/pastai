@@ -197,7 +197,7 @@ function OpenFile(props: { files: ToolFile[] }) {
       <Menu
         label="Open file"
         items={props.files.map(file => ({ label: file.path, onSelect: () => show(file) }))}
-        class={`${button} inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-control hover:text-fg aria-expanded:opacity-100! touch:size-11`}
+        class={`${button} inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg aria-expanded:opacity-100! touch:size-11`}
       >
         <span class="icon-[carbon--launch] size-4 touch:size-5" aria-hidden="true" />
       </Menu>

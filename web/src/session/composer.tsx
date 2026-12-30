@@ -338,7 +338,7 @@ function Editor(props: { session: Session }) {
             <button
               type="button"
               // On touch it reaches into the toolbar's padding: the row must not grow with it.
-              class="mt-2 mr-2 inline-flex h-7 shrink-0 items-center rounded-md border border-line px-1.5 text-xs text-muted hover:bg-control hover:text-fg touch:mt-0 touch:mr-0 touch:-mb-1 touch:size-11 touch:justify-center touch:border-0"
+              class="mt-2 mr-2 inline-flex h-7 shrink-0 items-center rounded-md border border-line px-1.5 text-xs text-muted hover:bg-hover hover:text-fg touch:mt-0 touch:mr-0 touch:-mb-1 touch:size-11 touch:justify-center touch:border-0"
               title={ghost.offer()}
               aria-label={ghost.offer()}
               // The text box keeps the focus.
@@ -368,7 +368,7 @@ function Editor(props: { session: Session }) {
           <button
             type="button"
             title="Choose model and thinking level"
-            class="inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-control hover:text-fg touch:h-11 touch:min-w-11 touch:justify-center"
+            class="inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-muted hover:bg-hover hover:text-fg touch:h-11 touch:min-w-11 touch:justify-center"
             aria-haspopup="dialog"
             onClick={() => setPicking(true)}
           >

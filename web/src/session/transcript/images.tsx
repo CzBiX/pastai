@@ -74,7 +74,7 @@ function Thumbnail(props: { image: string; onOpen: () => void }) {
       type="button"
       aria-label={failed() ? "Reload image" : "Enlarge image"}
       disabled={!url() && !failed()}
-      class="flex size-28 items-center justify-center overflow-hidden rounded-lg border border-line bg-raised text-muted"
+      class="flex size-28 items-center justify-center overflow-hidden rounded-lg border border-line bg-raised text-muted hover:border-muted hover:text-fg"
       onClick={() => (url() ? props.onOpen() : retry())}
     >
       <Show
@@ -215,13 +215,13 @@ export function ImageViewer(props: {
               <IconButton
                 icon="icon-[carbon--chevron-left]"
                 label="Previous image"
-                class="absolute left-0 bg-raised opacity-50 can-hover:hover:opacity-100"
+                class="absolute left-0 bg-raised opacity-50 hover:bg-control-strong! can-hover:hover:opacity-100"
                 onClick={() => step(-1)}
               />
               <IconButton
                 icon="icon-[carbon--chevron-right]"
                 label="Next image"
-                class="absolute right-0 bg-raised opacity-50 can-hover:hover:opacity-100"
+                class="absolute right-0 bg-raised opacity-50 hover:bg-control-strong! can-hover:hover:opacity-100"
                 onClick={() => step(1)}
               />
             </Show>
@@ -243,7 +243,7 @@ export function ImageViewer(props: {
           <IconButton
             icon="icon-[carbon--close]"
             label="Close"
-            class="absolute top-[max(12px,env(safe-area-inset-top))] right-3 bg-raised opacity-50 can-hover:hover:opacity-100"
+            class="absolute top-[max(12px,env(safe-area-inset-top))] right-3 bg-raised opacity-50 hover:bg-control-strong! can-hover:hover:opacity-100"
             onClick={() => props.onClose()}
           />
         </Dialog.Content>
@@ -259,7 +259,7 @@ function LargeImage(props: { image: string; label: string }) {
       when={url()}
       fallback={
         <Show when={failed()} fallback={<Spinner class="size-6 text-white" />}>
-          <button type="button" class="rounded-lg bg-raised px-4 py-3 text-muted" onClick={retry}>
+          <button type="button" class="rounded-lg bg-raised px-4 py-3 text-muted hover:text-fg" onClick={retry}>
             Could not load the image
             <br />
             Tap to retry

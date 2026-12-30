@@ -82,7 +82,7 @@ export function Menu(props: MenuProps) {
                 onSelect();
               }}
               class={[
-                "flex min-h-11 w-full items-start gap-3 rounded-md px-2 py-3 text-left active:bg-control disabled:opacity-50",
+                "flex min-h-11 w-full items-start gap-3 rounded-md px-2 py-3 text-left hover:bg-hover active:bg-control-strong disabled:opacity-50",
                 { "text-danger": item().danger === true, "mt-1 border-t border-line": item().separated === true },
               ]}
             >
@@ -173,7 +173,7 @@ function MenuContent(props: { items: MenuItem[]; label?: string }) {
               disabled={item().disabled}
               onSelect={() => item().onSelect()}
               class={[
-                "flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-control",
+                "flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-hover",
                 { "text-danger": item().danger === true },
               ]}
             >

@@ -159,7 +159,7 @@ A new session event also needs a case in `applyEvent`; state it carries belongs 
 - Data that agents change loads through `createRefresh` (`files/refresh.ts`), which follows `Host.changes`, the visibility of the page and a slow poll.
 - CodeMirror is only imported by `files/editor.ts`, and xterm.js by `terminal/xterm.ts`; both are loaded with `import()`. Chunks of such packages go to `assets/lazy/`, which the service worker does not precache (`vite.config.ts`).
 - Shortcuts check `hasModifier` (`files/keys.ts`), which leaves Ctrl to a focused terminal.
-- Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Icons are classes: `icon-[carbon--close]`.
+- Use the color tokens of `web/src/styles.css` (`bg-raised`, `text-muted`, …), which cover light and dark. Every control has a hover effect, usually `hover:bg-hover`; that color is translucent, so a button that floats over content takes an opaque one. Icons are classes: `icon-[carbon--close]`.
 - Every UI change must work on phones: `isMobile()` is below 600px, `touch:` enlarges targets, `can-hover:` guards hover-only controls. `Menu` and `Sheet` already adapt; any other overlay calls `closeOnBack`, so that Android's Back closes it.
 - Text cannot be selected by default (`styles.css`). Whatever shows content the user may copy takes `select-text`, or `selectable` on a `Sheet`; `role="alert"` has it already.
 - Never insert model output as HTML. Markdown goes through `lib/markdown.ts` (DOMPurify allowlist, no remote images); `ask` forms are parsed to data by `lib/form.ts`, whose semantics must match omp's parser.
