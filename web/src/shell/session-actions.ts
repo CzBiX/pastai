@@ -11,7 +11,6 @@ import {
   type Tab,
   terminalTab,
 } from "../state/layout";
-import { markUnread } from "../state/read";
 import { isBusy } from "../state/session-data";
 import { attempt, showToast } from "../state/toast";
 import { isRunning } from "../session/work/work";
@@ -88,7 +87,7 @@ export function sessionActions(
           {
             label: "Mark as unread",
             icon: "icon-[carbon--email-new]",
-            onSelect: () => void attempt(markUnread(host, sessionId)),
+            onSelect: () => void attempt(host.request("sessions.update", { sessionId, read: false })),
           },
         ]
       : []),

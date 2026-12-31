@@ -1,58 +1,59 @@
-import { createEffect } from "solid-js";
+import { createEffect, createSignal, onSettled } from "solid-js";
+import type { SessionSummary } from "../protocol.gen";
 import { findHost, isShown, layout } from "./app";
-import type { Host } from "./host";
 
-interface Shown {
-  hostId: string;
-  sessionId: string;
-}
-
-/** The sessions on screen. The messages of a terminal UI are read there. */
-const shownSessions = (): Shown[] =>
+/** The sessions on screen, also new ones that are not listed yet. The messages of a terminal UI are read there. */
+const shownSessions = () =>
   layout.panes.flatMap(({ tabs, active }) => {
     const tab = tabs[active];
     if (!tab || tab.kind === "file" || !tab.sessionId || !isShown(tab)) return [];
-    return [{ hostId: tab.hostId, sessionId: tab.sessionId }];
+    const host = findHost(tab.hostId);
+    if (!host) return [];
+    const { sessionId } = tab;
+    const summary: Partial<SessionSummary> = host.list.sessions[sessionId] ?? {};
+    const { status, unread, modifiedAt = 0 } = summary;
+    return [{ key: `${host.id}/${sessionId}`, host, sessionId, status, unread, modifiedAt }];
   });
-
-/** Sessions the user marked as unread while on screen, with the time of their last message then. */
-const keptUnread = new Map<string, number>();
-
-const keyOf = (hostId: string, sessionId: string): string => `${hostId}/${sessionId}`;
-
-/** Marks a session as unread. One on screen stays so when it is left, unless it goes on before. */
-export async function markUnread(host: Host, sessionId: string): Promise<void> {
-  const summary = host.list.sessions[sessionId];
-  if (summary && shownSessions().some(shown => shown.hostId === host.id && shown.sessionId === sessionId))
-    keptUnread.set(keyOf(host.id, sessionId), summary.modifiedAt);
-  await host.request("sessions.update", { sessionId, read: false });
-}
 
 /** Longer than the time between the clicks of a double click. */
 const SETTLE = 500;
 
 /**
- * Marks a session as read once it leaves the screen for another tab; until then it stays unread.
- * That moves rows of the sidebar, so it waits: the second click of a double click has to hit the same row.
+ * Marks sessions as read when they are opened, and when new messages arrive while they are on screen.
+ * Opening waits a moment, because reading moves rows of the sidebar: the second click of a double click
+ * has to hit the same row.
  */
 export function createRead(): void {
-  createEffect(shownSessions, (shown, before = []) => {
-    // What changes while nobody looks was not read.
-    const visible = document.visibilityState === "visible";
-    for (const { hostId, sessionId } of before) {
-      if (shown.some(other => other.hostId === hostId && other.sessionId === sessionId)) continue;
-      const host = findHost(hostId);
-      const summary = host?.list.sessions[sessionId];
-      const key = keyOf(hostId, sessionId);
-      const kept = keptUnread.get(key);
-      keptUnread.delete(key);
-      if (!visible || !host || !summary?.unread || summary.modifiedAt === kept) continue;
-      const { modifiedAt } = summary;
-      setTimeout(() => {
-        // What it said since then was not seen.
-        if (host.list.sessions[sessionId]?.modifiedAt !== modifiedAt) return;
-        host.request("sessions.update", { sessionId, read: true }).catch(() => {});
-      }, SETTLE);
-    }
+  // What changes while nobody looks was not read.
+  const [visible, setVisible] = createSignal(document.visibilityState === "visible");
+  onSettled(() => {
+    const update = () => setVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
   });
+
+  /**
+   * The sessions on screen, with the time of the last message that was read there. One that is unread
+   * in spite of it was marked so by the user, on any device, and stays so until it goes on or is opened again.
+   */
+  const read = new Map<string, number>();
+  createEffect(
+    () => [shownSessions(), visible()] as const,
+    ([shown, isVisible]) => {
+      for (const key of read.keys()) if (!shown.some(session => session.key === key)) read.delete(key);
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      for (const { key, host, sessionId, status, unread, modifiedAt } of shown) {
+        if (!unread) {
+          // A working session never counts as unread; what it says now becomes unread when the turn ends.
+          const working = status === "working" || status === "starting";
+          if (!working) read.set(key, modifiedAt);
+          else if (!read.has(key)) read.set(key, 0);
+        } else if (isVisible && read.get(key) !== modifiedAt) {
+          const mark = () => void host.request("sessions.update", { sessionId, read: true }).catch(() => {});
+          timers.push(setTimeout(mark, read.has(key) ? 0 : SETTLE));
+        }
+      }
+      return () => timers.forEach(clearTimeout);
+    },
+  );
 }
