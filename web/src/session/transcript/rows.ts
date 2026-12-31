@@ -36,6 +36,8 @@ export interface Row {
   end?: TurnEnd;
   /** Items where branches part: the row's own, and those without a row next to it. */
   forks: Item[];
+  /** The files attached to a message of the user. */
+  files: Item[];
 }
 
 /** Blocks with something to show; omp sends empty ones while it starts them. */
@@ -112,6 +114,7 @@ const goesOn = ({ item, forks }: Row) =>
  * Rows from the last /clear on, or all when that one is `revealed`. A streamed
  * message keeps its row when it is recorded: both have the same time. `known` are
  * the keys of the rows so far: a row that older messages join keeps its key.
+ * Attached files belong to the message before them, unless that is not loaded.
  */
 export function buildRows(
   items: readonly Item[],
@@ -126,11 +129,13 @@ export function buildRows(
   const rows: Row[] = [];
   const keys = new Set<string>();
   let turn: Row | undefined;
+  /** The last message of the user, until the agent replies. */
+  let asked: Row | undefined;
   let answer: Item | undefined;
   let turnEnd: TurnEnd | undefined;
   let forks: Item[] = [];
   const add = (key: string, item: Item | undefined) => {
-    const row: Row = { key, item, messages: [], first: false, last: false, latest: false, forks };
+    const row: Row = { key, item, messages: [], first: false, last: false, latest: false, forks, files: [] };
     forks = [];
     rows.push(row);
     return row;
@@ -151,6 +156,7 @@ export function buildRows(
     row.messages.push({ key, item });
     if (item && item.blocks?.some(block => block.type === "text")) answer = item;
     turn = row;
+    asked = undefined;
   };
   const end = () => {
     if (turn) {
@@ -158,7 +164,7 @@ export function buildRows(
       turn.answer = answer;
       turn.end = turnEnd;
     }
-    turn = answer = turnEnd = undefined;
+    asked = turn = answer = turnEnd = undefined;
   };
   for (let i = Math.max(start, 0); i < items.length; i++) {
     const item = items[i]!;
@@ -171,7 +177,13 @@ export function buildRows(
     if (item.kind === "assistant") {
       const key = `a${item.time}`;
       assistant(keys.has(key) ? item.id : key, item);
-    } else add(item.id, item);
+    } else if (item.kind === "files" && asked) {
+      asked.files.push(item);
+      if (known?.has(item.id)) asked.key = item.id;
+    } else {
+      const row = add(item.id, item);
+      if (item.kind === "user") asked = row;
+    }
   }
   if (live && !keys.has(`a${live.time}`)) assistant(`a${live.time}`, undefined);
   end();
@@ -183,7 +195,16 @@ export function buildRows(
 
 /** Rows for commands of the user that the transcript does not have yet. */
 export const shellRows = (ids: readonly string[]): Row[] =>
-  ids.map(id => ({ key: `shell:${id}`, shell: id, messages: [], first: false, last: false, latest: false, forks: [] }));
+  ids.map(id => ({
+    key: `shell:${id}`,
+    shell: id,
+    messages: [],
+    first: false,
+    last: false,
+    latest: false,
+    forks: [],
+    files: [],
+  }));
 
 export const sameRow = (a: Row, b: Row): boolean =>
   a === b ||
@@ -198,7 +219,9 @@ export const sameRow = (a: Row, b: Row): boolean =>
     a.end?.turn === b.end?.turn &&
     a.end?.endedAt === b.end?.endedAt &&
     a.forks.length === b.forks.length &&
-    a.forks.every((item, index) => item === b.forks[index]));
+    a.forks.every((item, index) => item === b.forks[index]) &&
+    a.files.length === b.files.length &&
+    a.files.every((item, index) => item === b.files[index]));
 
 /** Height to assume before a row was measured. */
 export function estimateRow(row: Row | undefined, width: number): number {

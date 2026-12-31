@@ -155,3 +155,18 @@ test("a row keeps its key when older messages join it", () => {
   const known = new Set(rowsOf([newer]).map(row => row.key));
   expect(rowsOf([older, newer], known).map(row => row.key)).toEqual([...known]);
 });
+
+test("attached files belong to the message of the user before them", () => {
+  const user = item("u", "user");
+  const files = item("f", "files");
+  const shown = (items: Item[], known?: Set<string>) =>
+    rowsOf(items, known).map(row => [row.key, row.item!.id, row.files.map(({ id }) => id)]);
+  expect(shown([user, item("n", "custom"), files])).toEqual([
+    ["u", "u", ["f"]],
+    ["n", "n", []],
+  ]);
+  // The message is not loaded yet, and then is.
+  expect(shown([files])).toEqual([["f", "f", []]]);
+  expect(shown([user, files], new Set(["f"]))).toEqual([["f", "u", ["f"]]]);
+  expect(rowsOf([user, item("a", "assistant"), files]).map(row => row.files.length)).toEqual([0, 0, 0]);
+});

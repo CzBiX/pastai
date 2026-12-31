@@ -20,7 +20,7 @@ export function Note(props: { item: Item }) {
         <Shell item={item()} />
       </Match>
       <Match when={item().kind === "files"}>
-        <Files item={item()} />
+        <Files items={[item()]} />
       </Match>
       <Match when={item().kind === "custom"}>
         <Custom item={item()} />
@@ -170,12 +170,13 @@ function ShellCard(props: {
   );
 }
 
-function Files(props: { item: Item }) {
+/** The files attached to a message with @mentions. */
+export function Files(props: { items: Item[] }) {
   return (
-    <ul class="flex flex-wrap justify-end gap-1.5" aria-label="Attached files">
-      <For each={props.item.blocks}>
+    <ul class="flex min-w-0 flex-wrap justify-end gap-1.5" aria-label="Attached files">
+      <For each={props.items.flatMap(item => item.blocks ?? [])}>
         {block => (
-          <li class="flex max-w-full items-center gap-1.5 rounded-md border border-line px-2 py-1 font-mono text-xs text-muted">
+          <li class="flex h-7 max-w-full items-center gap-1.5 rounded-md border border-line px-2 font-mono text-xs text-muted">
             <span class="icon-[carbon--document] size-3.5 shrink-0" aria-hidden="true" />
             <span class="truncate" title={block.text}>
               {block.text}

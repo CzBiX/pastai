@@ -6,6 +6,7 @@ import { rewind } from "../composer/actions";
 import { BranchSwitches } from "./branch-switch";
 import { TranscriptContext } from "./context";
 import { imageRefs, Images } from "./images";
+import { Files } from "./notes";
 import { CopyButton } from "./parts";
 import { blockText, type Row } from "./rows";
 import { fullTime, shortTime } from "./text";
@@ -17,7 +18,7 @@ export function UserMessage(props: { row: Row }) {
   const long = () => text().length > 1500 || text().split("\n").length > 16;
   const open = () => transcript.isOpen(item().id);
   return (
-    <div class="group/user flex flex-col items-end gap-1">
+    <div class="flex flex-col items-end gap-1">
       <Images refs={imageRefs(item().blocks)} source={item().id} class="max-w-[85%] justify-end" />
       <Show when={text()}>
         <div class="flex max-w-[85%] flex-col items-start rounded-xl bg-control px-3 py-2 text-base">
@@ -36,8 +37,11 @@ export function UserMessage(props: { row: Row }) {
           </Show>
         </div>
       </Show>
-      <div class="flex items-center can-hover:-mb-2 touch:-my-1">
-        <div class="flex items-center text-xs text-muted transition-opacity duration-100 group-focus-within/user:opacity-100 can-hover:opacity-0 can-hover:group-hover/user:opacity-100">
+      <div class="flex max-w-full items-start gap-2">
+        <Show when={props.row.files.length > 0}>
+          <Files items={props.row.files} />
+        </Show>
+        <div class="flex shrink-0 items-center text-xs text-muted touch:-my-1">
           <time class="pr-1" title={fullTime(item().time)}>
             {shortTime(item().time)}
           </time>
@@ -47,8 +51,8 @@ export function UserMessage(props: { row: Row }) {
           <Show when={!transcript.session.data.state.subagent}>
             <Restart item={item()} />
           </Show>
+          <BranchSwitches items={props.row.forks} />
         </div>
-        <BranchSwitches items={props.row.forks} />
       </div>
     </div>
   );
