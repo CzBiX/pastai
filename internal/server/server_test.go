@@ -2688,3 +2688,114 @@ func TestFilesAndChanges(t *testing.T) {
 		t.Errorf("before auth: %+v", err)
 	}
 }
+
+// waitsForReset has omp wait for a quota longer than the cap of 1 second for other waits.
+const waitsForReset = "retry:\n  maxDelayMs: 1000\n  waitForUsageReset: true\n"
+
+func (c *client) waitRetry(id string) protocol.Retry {
+	c.t.Helper()
+	ev := c.wait("a retry", func(ev protocol.SessionEvent) bool {
+		return ev.SessionID == id && ev.Type == protocol.SessionEventTypeState && ev.State.Retry != nil
+	})
+	if ev.State.Status != protocol.SessionStatusWorking {
+		c.t.Fatalf("status during the wait: %q", ev.State.Status)
+	}
+	return *ev.State.Retry
+}
+
+func TestWaitForUsageReset(t *testing.T) {
+	h := newHost(t, waitsForReset)
+	c := h.pair()
+	id := c.create(h.cwd)
+	start := time.Now()
+	c.prompt(id, "limit: 6")
+	retry := c.waitRetry(id)
+	if in := time.UnixMilli(retry.At).Sub(start); in < 5*time.Second || in > 9*time.Second ||
+		!retry.UsageLimit || retry.Attempt != 1 || !strings.Contains(retry.Error, "usage limit") {
+		t.Fatalf("retry in %v: %+v", in, retry)
+	}
+	for _, crash := range []bool{false, true} {
+		h.restartDaemon(crash)
+		c, _ = h.auth(c.credential)
+		if s := c.subscribe(id, nil).State; s.Retry == nil || *s.Retry != retry || s.Status != protocol.SessionStatusWorking {
+			t.Fatalf("after a restart (crash %v): %+v", crash, s)
+		}
+	}
+	// A message sent meanwhile is kept for later.
+	c.prompt(id, "and then")
+	c.waitText(protocol.ItemKindAssistant, "echo: ")
+	if time.Since(start) < 6*time.Second {
+		t.Error("omp did not wait")
+	}
+	if s := c.waitStatus(protocol.SessionStatusIdle); s.Retry != nil {
+		t.Errorf("retry after the turn: %+v", s.Retry)
+	}
+	var said []string
+	for _, item := range c.subscribe(id, nil).Page.Items {
+		if item.Kind == protocol.ItemKindUser {
+			said = append(said, strings.TrimSpace(itemText(item)))
+		}
+	}
+	if !slices.Equal(said, []string{"limit: 6", "and then"}) {
+		t.Errorf("messages: %q", said)
+	}
+}
+
+func TestAbortUsageResetWait(t *testing.T) {
+	h := newHost(t, waitsForReset)
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "limit: 3600")
+	c.waitRetry(id)
+	c.must("session.abort", protocol.SessionParams{SessionID: id}, nil)
+	c.wait("the end of the wait", func(ev protocol.SessionEvent) bool {
+		return ev.Type == protocol.SessionEventTypeState && ev.State.Retry == nil && ev.State.Status != protocol.SessionStatusWorking
+	})
+	c.prompt(id, "hello")
+	c.waitText(protocol.ItemKindAssistant, "echo: hello")
+}
+
+func TestUsageLimitWithoutWait(t *testing.T) {
+	h := newHost(t, "retry:\n  maxDelayMs: 1000\n")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "limit: 3600")
+	s := c.waitStatus(protocol.SessionStatusError)
+	if s.Retry != nil {
+		t.Errorf("retry: %+v", s.Retry)
+	}
+}
+
+func TestRetryAfterFailure(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, "busy: 4")
+	if retry := c.waitRetry(id); retry.UsageLimit || retry.MaxAttempts != 10 || !strings.Contains(retry.Error, "server is overloaded") {
+		t.Errorf("retry: %+v", retry)
+	}
+	c.waitText(protocol.ItemKindAssistant, "echo: busy")
+	if s := c.waitStatus(protocol.SessionStatusIdle); s.Retry != nil {
+		t.Errorf("retry after the turn: %+v", s.Retry)
+	}
+}
+
+func TestSubagentWaitsForUsageReset(t *testing.T) {
+	h := newHost(t, waitsForReset)
+	c := h.pair()
+	id := c.create(h.cwd)
+	c.prompt(id, `call: task {"i":"Delegating","context":"x","tasks":[{"name":"Short","task":"limit: 5","solutionSpace":"x"}]}`)
+	agent := func(what string, match func(protocol.Subagent) bool) {
+		t.Helper()
+		c.wait(what, func(ev protocol.SessionEvent) bool { return slices.ContainsFunc(ev.Agents, match) })
+	}
+	agent("the wait", func(a protocol.Subagent) bool {
+		return a.Retry != nil && a.Retry.At > time.Now().UnixMilli() && a.Retry.Attempt == 1
+	})
+	if s := c.subscribe(id+"/Short", nil).State; s.Retry == nil || s.Status != protocol.SessionStatusWorking {
+		t.Errorf("state of its conversation: %+v", s)
+	}
+	agent("its end", func(a protocol.Subagent) bool {
+		return a.Status == protocol.SubagentStatusCompleted && a.Retry == nil
+	})
+}

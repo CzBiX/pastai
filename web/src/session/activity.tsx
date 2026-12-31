@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 import type { Session } from "../state/host";
 import { Spinner } from "../ui/spinner";
-import { Elapsed } from "./transcript/parts";
+import { Elapsed, RetryWait } from "./transcript/parts";
 import { speed } from "./transcript/text";
 
 /** Sets a figure apart from what is before it, and goes when the figure is hidden. */
@@ -17,14 +17,23 @@ export function Activity(props: { session: Session; class?: string; rateClass?: 
   const data = () => props.session.data;
   const state = () => data().state;
   const doing = () => state().activity || state().intent;
-  const timed = () => !state().activity && state().status === "working";
+  const timed = () => !state().activity && !state().retry && state().status === "working";
   const started = () => data().items.findLast(item => item.turn)?.turn!.startedAt;
   return (
     <div class={["flex min-w-0 items-center gap-2 text-sm", props.class]} role="status">
       <Spinner class="shrink-0 text-status-working" />
-      <span class="line-clamp-1 min-w-0 [overflow-wrap:anywhere] touch:line-clamp-2" title={doing()}>
-        {doing() || (state().status === "starting" ? "Starting" : "Working")}
-      </span>
+      <Show
+        when={state().retry}
+        fallback={
+          <span class="line-clamp-1 min-w-0 [overflow-wrap:anywhere] touch:line-clamp-2" title={doing()}>
+            {doing() || (state().status === "starting" ? "Starting" : "Working")}
+          </span>
+        }
+      >
+        {retry => (
+          <RetryWait retry={retry()} class="line-clamp-1 min-w-0 [overflow-wrap:anywhere] touch:line-clamp-2" />
+        )}
+      </Show>
       <Show when={timed() && started()}>
         {since => (
           <span class={["shrink-0 whitespace-nowrap", DOT]}>

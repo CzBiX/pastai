@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import type { Subagent } from "../../protocol.gen";
 import { dollars } from "../figures";
+import { RetryWait } from "../transcript/parts";
 import { tokens } from "../transcript/text";
 import { WorkStatus, WorkTime } from "./status";
 import { depth, modelName } from "./work";
@@ -32,8 +33,15 @@ export function AgentRow(props: { agent: Subagent; nested?: boolean; onOpen: () 
           <span class="max-w-full shrink-0 truncate font-medium">{props.agent.id}</span>
           <span class="min-w-0 truncate text-muted">{props.agent.task}</span>
         </span>
-        <Show when={props.agent.activity}>
-          <span class="truncate text-xs">{props.agent.activity}</span>
+        <Show
+          when={props.agent.retry}
+          fallback={
+            <Show when={props.agent.activity}>
+              <span class="truncate text-xs">{props.agent.activity}</span>
+            </Show>
+          }
+        >
+          {retry => <RetryWait retry={retry()} class="truncate text-xs" />}
         </Show>
         <span class="truncate text-xs text-muted tabular-nums">{agentFacts(props.agent)}</span>
       </span>

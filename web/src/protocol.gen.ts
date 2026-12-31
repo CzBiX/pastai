@@ -545,6 +545,10 @@ export interface Subagent {
    * Activity is what it is doing while it runs.
    */
   activity?: string;
+  /**
+   * Retry is set while it waits to repeat a failed request. omp does not tell its UsageLimit.
+   */
+  retry?: Retry;
   startedAt: number /* int64 */;
   endedAt?: number /* int64 */;
   /**
@@ -780,6 +784,25 @@ export interface Advisor {
    */
   model?: ModelRef;
 }
+/**
+ * Retry is a wait before a failed request to the model is sent again.
+ */
+export interface Retry {
+  /**
+   * At is when it is sent again. omp can do so earlier, when the user signs in to another account.
+   */
+  at: number /* int64 */;
+  /**
+   * Attempt counts from 1.
+   */
+  attempt: number /* int */;
+  maxAttempts: number /* int */;
+  /**
+   * UsageLimit: the quota of the account is used up, so that the wait can take hours or days.
+   */
+  usageLimit?: boolean;
+  error: string;
+}
 export interface SessionState {
   title: string;
   cwd: string;
@@ -818,9 +841,13 @@ export interface SessionState {
    */
   usage?: Usage;
   /**
-   * Activity names a wait other than the model: a compaction or a retry.
+   * Activity names a wait other than the model: a compaction.
    */
   activity?: string;
+  /**
+   * Retry is set while omp waits to repeat a failed request.
+   */
+  retry?: Retry;
   /**
    * Intent says what the agent is doing, in its own words, while it works and
    * thinks, or what it waits for: background work or a review by advisors.

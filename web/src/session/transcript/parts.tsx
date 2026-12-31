@@ -1,11 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { children, createEffect, createSignal, onSettled, Show, useContext } from "solid-js";
-import type { Item } from "../../protocol.gen";
+import type { Item, Retry } from "../../protocol.gen";
 import { attempt } from "../../state/toast";
 import { IconButton } from "../../ui/button";
 import { Spinner } from "../../ui/spinner";
 import { TranscriptContext } from "./context";
-import { duration } from "./text";
+import { retryCountdown, retryReason } from "../retry";
+import { duration, fullTime } from "./text";
 
 export function CopyButton(props: { text: () => string; label?: string; class?: string }) {
   const [copied, setCopied] = createSignal(false);
@@ -141,11 +142,33 @@ export function Toggle(props: { id: string; initial?: boolean; class: string; ch
   );
 }
 
-export function Elapsed(props: { since: number }) {
+/** The time, every second. */
+function createClock(): () => number {
   const [now, setNow] = createSignal(Date.now());
   onSettled(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   });
+  return now;
+}
+
+export function Elapsed(props: { since: number }) {
+  const now = createClock();
   return <span class="shrink-0 tabular-nums">{duration(now() - props.since)}</span>;
+}
+
+/** Why a request is sent again, and when. */
+export function RetryWait(props: { retry: Retry; class?: string }) {
+  const now = createClock();
+  const details = () => `Retries at ${fullTime(props.retry.at)}\n${props.retry.error}`;
+  return (
+    <span class={props.class} title={details()}>
+      {retryReason(props.retry)}
+      {/* Not announced: it changes every second. */}
+      <span class="tabular-nums" aria-hidden="true">
+        {` · ${retryCountdown(props.retry, now())}`}
+      </span>
+      <span class="sr-only">, retries at {fullTime(props.retry.at)}</span>
+    </span>
+  );
 }

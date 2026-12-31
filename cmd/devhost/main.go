@@ -59,9 +59,10 @@ func run(listen, root string, approve bool, logger *slog.Logger) error {
 	agentDir := filepath.Join(root, "agent")
 	model := httptest.NewServer(fakemodel.Handler())
 	defer model.Close()
-	config := ""
+	// So that the prompt "limit: <n>" of the fake model shows a long wait.
+	config := "retry:\n  waitForUsageReset: true\n"
 	if approve {
-		config = "tools:\n  approvalMode: always-ask\n"
+		config += "tools:\n  approvalMode: always-ask\n"
 	}
 	if err := fakemodel.WriteAgentDir(agentDir, model.URL, config); err != nil {
 		return err

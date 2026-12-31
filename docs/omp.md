@@ -82,4 +82,6 @@ The omp extension (`internal/omp/extension.js`), which every omp process loads a
 - It predicts the next message (the result is read from the session entries), names the background work a paused run waits for, reports the generation speed and the background jobs (all sent with `setStatus`), stops a job, runs the user's `!` commands, records the current branch in the session file, and turns on `tools.intentTracing` unless the user configured it.
 - Its commands run through `proc.runExtension`: when omp did not load the extension, it would send them to the model as a message.
 
+The Go SDK reads `delayMs` of `auto_retry_start` as a whole number, but omp sends fractions for its own backoff; such a frame arrives as an unknown one, and the hub reads it itself (`internal/hub/proc.go`). Whether a retry waits for a quota is a bit of `errorId` (`usageLimitFlag`), copied from omp's source.
+
 The helper process that parses bash commands (`internal/omp/shellview.go`) is not a session.

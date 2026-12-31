@@ -425,7 +425,9 @@ type Subagent struct {
 	// Model is "<provider>/<id>", with ":<thinking level>" when that was set.
 	Model string `json:"model,omitempty"`
 	// Activity is what it is doing while it runs.
-	Activity  string `json:"activity,omitempty"`
+	Activity string `json:"activity,omitempty"`
+	// Retry is set while it waits to repeat a failed request. omp does not tell its UsageLimit.
+	Retry     *Retry `json:"retry,omitempty"`
 	StartedAt int64  `json:"startedAt"`
 	EndedAt   int64  `json:"endedAt,omitempty"`
 	// Tools counts its tool calls. This and what follows is 0 when unknown: only
@@ -624,6 +626,18 @@ type Advisor struct {
 	Model *ModelRef `json:"model,omitempty"`
 }
 
+// Retry is a wait before a failed request to the model is sent again.
+type Retry struct {
+	// At is when it is sent again. omp can do so earlier, when the user signs in to another account.
+	At int64 `json:"at"`
+	// Attempt counts from 1.
+	Attempt     int `json:"attempt"`
+	MaxAttempts int `json:"maxAttempts"`
+	// UsageLimit: the quota of the account is used up, so that the wait can take hours or days.
+	UsageLimit bool   `json:"usageLimit,omitempty"`
+	Error      string `json:"error"`
+}
+
 type SessionState struct {
 	Title  string        `json:"title"`
 	Cwd    string        `json:"cwd"`
@@ -649,8 +663,10 @@ type SessionState struct {
 	// Usage covers the whole session, abandoned branches included; its CacheHit
 	// starts over at a compaction or /clear. Absent until a model answered.
 	Usage *Usage `json:"usage,omitempty"`
-	// Activity names a wait other than the model: a compaction or a retry.
+	// Activity names a wait other than the model: a compaction.
 	Activity string `json:"activity,omitempty"`
+	// Retry is set while omp waits to repeat a failed request.
+	Retry *Retry `json:"retry,omitempty"`
 	// Intent says what the agent is doing, in its own words, while it works and
 	// thinks, or what it waits for: background work or a review by advisors.
 	Intent string `json:"intent,omitempty"`

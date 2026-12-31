@@ -469,6 +469,9 @@ func (p *proc) setBlock(index int64, block protocol.Block) {
 	}
 }
 
+// usageLimitFlag marks the error id of a used up quota: Flag.UsageLimit in omp's pi-ai/src/error/flags.ts.
+const usageLimitFlag = 0x0008_0000
+
 // handle applies one frame. Callers hold gate.
 func (p *proc) handle(frame omprpc.RpcServerFrame) {
 	s := p.session
@@ -486,7 +489,7 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 	switch v := frame.Value.(type) {
 	case omprpc.AgentStartEvent:
 		s.mu.Lock()
-		s.working, s.activity, s.intents = true, "", intents{}
+		s.working, s.activity, s.retry, s.intents = true, "", nil, intents{}
 		p.settled, p.activeAt = false, time.Now()
 		s.publishState()
 		s.mu.Unlock()
@@ -642,9 +645,12 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 	case omprpc.ManualCompactionEndEvent:
 		p.compacted(ctx, v.ErrorMessage)
 	case omprpc.AutoRetryStartEvent:
-		s.setActivity("Request failed, retrying: " + v.ErrorMessage)
+		p.retrying(retryStart{Attempt: v.Attempt, MaxAttempts: v.MaxAttempts, DelayMs: float64(v.DelayMs), Error: v.ErrorMessage, ErrorID: v.ErrorID})
 	case omprpc.AutoRetryEndEvent:
-		s.setActivity("")
+		s.mu.Lock()
+		s.activity, s.retry = "", nil
+		s.publishState()
+		s.mu.Unlock()
 	case omprpc.ExtensionError:
 		p.hub.cfg.Log.Warn("omp extension error", "session", s.id, "error", v)
 	case omprpc.RpcResponse:
@@ -659,8 +665,36 @@ func (p *proc) handle(frame omprpc.RpcServerFrame) {
 			p.save(markOffset(v.Raw))
 			return
 		}
+		if v.Type == "auto_retry_start" {
+			// The SDK takes whole milliseconds only, and omp waits for fractions of them.
+			var start retryStart
+			if err := json.Unmarshal(v.Raw, &start); err == nil {
+				p.retrying(start)
+				return
+			}
+		}
 		p.hub.cfg.Log.Warn("unknown omp frame", "type", v.Type, "err", v.Err)
 	}
+}
+
+type retryStart struct {
+	Attempt     int64   `json:"attempt"`
+	MaxAttempts int64   `json:"maxAttempts"`
+	DelayMs     float64 `json:"delayMs"`
+	Error       string  `json:"errorMessage"`
+	ErrorID     *int64  `json:"errorId"`
+}
+
+// retrying shows that omp waits to repeat a request.
+func (p *proc) retrying(v retryStart) {
+	s := p.session
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.retry = &protocol.Retry{
+		At: time.Now().UnixMilli() + int64(v.DelayMs), Attempt: int(v.Attempt), MaxAttempts: int(v.MaxAttempts),
+		UsageLimit: v.ErrorID != nil && *v.ErrorID&usageLimitFlag != 0, Error: v.Error,
+	}
+	s.publishState()
 }
 
 func (p *proc) sync(ctx context.Context) {

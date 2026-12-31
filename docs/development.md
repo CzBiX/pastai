@@ -31,5 +31,5 @@ The SQLite schema is only `CREATE TABLE IF NOT EXISTS`; there are no migrations,
 ## Tests
 
 - `internal/server/server_test.go` is the end-to-end suite and also covers `hub` and `store`: real omp process, SQLite and WebSocket; only the model is fake. Without `omp` on `PATH` these tests skip silently, so check with `-v`. Start with `newHost(t, config)` and the `client` helpers.
-- Fake model (`internal/fakemodel/fakemodel.go`): the prompt picks the reply, e.g. `bash: <cmd>`, `write: <path>`, `ask: <html>`, `propose: <title>`, `call: <tool> <json>`, `steps: <n>`, `slow: <n>`, `think: <text>`, `markdown`, `fail`; anything else is echoed. The same prompts work in `just dev`.
+- Fake model (`internal/fakemodel/fakemodel.go`): the prompt picks the reply, e.g. `bash: <cmd>`, `write: <path>`, `ask: <html>`, `propose: <title>`, `call: <tool> <json>`, `steps: <n>`, `slow: <n>`, `think: <text>`, `markdown`, `fail`, `limit: <seconds>` (quota used up), `busy: <seconds>`; anything else is echoed. The same prompts work in `just dev`.
 - CI (`.github/workflows/ci.yml`) runs `just build`, `just check`, `just test` and the Android build on Linux, with the omp version of `OMP_VERSION`. Raise it together with the `omp-rpc` SDK in `go.mod`, and rerun the server tests.

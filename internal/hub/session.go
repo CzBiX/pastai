@@ -87,6 +87,7 @@ type Session struct {
 	rpc      rpcState
 	working  bool
 	activity string
+	retry    *protocol.Retry
 	intents  intents
 	live     *protocol.Live
 	liveDone bool
@@ -231,7 +232,7 @@ func (s *Session) state() protocol.SessionState {
 	st := protocol.SessionState{
 		Title: meta.Title, Cwd: meta.Cwd, Running: s.proc != nil, HeldElsewhere: s.held,
 		ModelMissing: s.modelMissing, Model: meta.Model, Thinking: meta.Thinking, Todo: meta.Todo, Usage: meta.Usage,
-		Queue: protocol.Queue{Steering: []string{}, FollowUp: []string{}}, Activity: s.activity,
+		Queue: protocol.Queue{Steering: []string{}, FollowUp: []string{}}, Activity: s.activity, Retry: s.retry,
 	}
 	if s.terminal != nil {
 		st.Terminal = s.terminal.ID
@@ -276,7 +277,7 @@ func (s *Session) state() protocol.SessionState {
 		st.Intent = s.intents.line()
 	}
 	if self := s.self; self != nil {
-		st.Subagent, st.Status, st.Intent = self, agentSessionStatus(self.Status), self.Activity
+		st.Subagent, st.Status, st.Intent, st.Retry = self, agentSessionStatus(self.Status), self.Activity, self.Retry
 		return st
 	}
 	// While omp starts the conversation is still the same.
@@ -861,7 +862,7 @@ func (s *Session) end() {
 // detach forgets the process: it ended or moved to another session. Callers hold mu.
 func (s *Session) detach() {
 	s.proc, s.rpc, s.leftAt = nil, rpcState{}, time.Now()
-	s.working, s.activity = false, ""
+	s.working, s.activity, s.retry = false, "", nil
 	s.setLive(nil)
 	s.tools, s.shells = nil, nil
 	for _, request := range s.requests {

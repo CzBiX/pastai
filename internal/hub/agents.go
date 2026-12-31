@@ -102,7 +102,7 @@ func (s *Session) abandonAgents() {
 	var changed []*agent
 	for _, a := range s.agents {
 		if a.running() {
-			a.Status, a.EndedAt, a.Activity = protocol.SubagentStatusAborted, time.Now().UnixMilli(), ""
+			a.Status, a.EndedAt, a.Activity, a.Retry = protocol.SubagentStatusAborted, time.Now().UnixMilli(), "", nil
 			changed = append(changed, a)
 		}
 	}
@@ -129,7 +129,7 @@ func (p *proc) agentLifecycle(v omprpc.SubagentLifecyclePayload) {
 	if started {
 		a.Status = protocol.SubagentStatusRunning
 	} else {
-		a.EndedAt, a.Activity = now, ""
+		a.EndedAt, a.Activity, a.Retry = now, "", nil
 	}
 	if v.SessionFile != nil {
 		a.File = *v.SessionFile
@@ -162,7 +162,11 @@ func (p *proc) agentProgress(v omprpc.SubagentProgressPayload) {
 		DurationMs float64 `json:"durationMs"`
 		Model      string  `json:"resolvedModel"`
 		Retry      *struct {
-			Error string `json:"errorMessage"`
+			Attempt     int     `json:"attempt"`
+			MaxAttempts int     `json:"maxAttempts"`
+			StartedAt   float64 `json:"startedAtMs"`
+			DelayMs     float64 `json:"delayMs"`
+			Error       string  `json:"errorMessage"`
 		} `json:"retryState"`
 	}
 	raw, _ := json.Marshal(v.Progress)
@@ -212,8 +216,11 @@ func (p *proc) agentProgress(v omprpc.SubagentProgressPayload) {
 			break
 		}
 	}
-	if progress.Retry != nil {
-		a.Activity = "Request failed, retrying: " + omp.CleanLine(progress.Retry.Error)
+	a.Retry = nil
+	if retry := progress.Retry; retry != nil {
+		a.Retry = &protocol.Retry{
+			At: int64(retry.StartedAt + retry.DelayMs), Attempt: retry.Attempt, MaxAttempts: retry.MaxAttempts, Error: omp.CleanLine(retry.Error),
+		}
 	}
 	p.agentsLate[a.ID] = true
 }

@@ -15,6 +15,9 @@
 //	markdown          stream a sample of every markdown element
 //	inject: <text>    answer with an <inject> block, as /btw does for a request
 //	fail              answer with HTTP 400
+//	limit: <n>        answer with HTTP 429, quota used up, for n seconds, then
+//	                  like anything else
+//	busy: <n>         the same, but with an overload as the error of the stream
 //	(prediction)      omp's request for the user's next message: Predictions
 //	anything else     "echo: <text>"
 //
@@ -30,6 +33,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -95,12 +99,40 @@ func Handler() http.Handler {
 	if os.Getenv("FAKEMODEL_LOG") != "" {
 		log = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
+	var blocks blocks
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { serve(w, r, log) })
+	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) { serve(w, r, log, &blocks) })
 	return mux
 }
 
-func serve(w http.ResponseWriter, r *http.Request, log *slog.Logger) {
+// blocks holds when each prompt that fails for some time stops failing.
+type blocks struct {
+	mu    sync.Mutex
+	until map[string]time.Time
+}
+
+// left returns how long a prompt goes on to fail; the first call starts the time.
+func (b *blocks) left(text, seconds string) time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	until, ok := b.until[text]
+	if !ok {
+		n, _ := strconv.Atoi(seconds)
+		until = time.Now().Add(time.Duration(n) * time.Second)
+		if b.until == nil {
+			b.until = map[string]time.Time{}
+		}
+		b.until[text] = until
+	}
+	left := time.Until(until)
+	if left <= 0 {
+		// The same prompt fails again.
+		delete(b.until, text)
+	}
+	return left
+}
+
+func serve(w http.ResponseWriter, r *http.Request, log *slog.Logger, blocks *blocks) {
 	var req request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -188,6 +220,20 @@ func serve(w http.ResponseWriter, r *http.Request, log *slog.Logger) {
 	case text == "fail":
 		http.Error(w, `{"error":{"message":"scripted failure"}}`, http.StatusBadRequest)
 		return
+	case strings.HasPrefix(text, "limit: "), strings.HasPrefix(text, "busy: "):
+		kind, seconds, _ := strings.Cut(text, ": ")
+		if left := blocks.left(text, seconds); left > 0 {
+			if kind == "busy" {
+				// omp repeats a request that got an HTTP error without telling.
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = fmt.Fprint(w, "data: {\"error\":{\"message\":\"scripted: the server is overloaded\",\"type\":\"overloaded_error\"}}\n\n")
+				return
+			}
+			w.Header().Set("Retry-After-Ms", strconv.FormatInt(left.Milliseconds()+1, 10))
+			http.Error(w, `{"error":{"message":"The usage limit has been reached","type":"usage_limit_reached"}}`, http.StatusTooManyRequests)
+			return
+		}
+		s.text("echo: " + text)
 	default:
 		s.text("echo: " + text)
 	}

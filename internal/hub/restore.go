@@ -33,6 +33,7 @@ type saved struct {
 	Working  bool                    `json:"working"`
 	Settled  bool                    `json:"settled"`
 	Activity string                  `json:"activity"`
+	Retry    *protocol.Retry         `json:"retry"`
 	Live     *protocol.Live          `json:"live"`
 	LiveDone bool                    `json:"liveDone"`
 	Tools    []*protocol.ToolRun     `json:"tools"`
@@ -78,7 +79,7 @@ func (p *proc) save(offset int64) {
 	}
 	state := saved{
 		Ready: p.client.ready, SessionID: s.id, Cwd: s.tr.Meta.Cwd,
-		Working: s.working, Settled: p.settled, Activity: s.activity, Live: s.live, LiveDone: s.liveDone,
+		Working: s.working, Settled: p.settled, Activity: s.activity, Retry: s.retry, Live: s.live, LiveDone: s.liveDone,
 		Tools: s.tools, Shells: s.shells, Requests: s.requests, UserShells: s.userShells, Btw: s.btw, Agents: s.agents,
 		Intent: s.intents.text, IntentCall: s.intents.call, Waiting: s.intents.waiting, Async: s.intents.async,
 		Titles: p.titles, Titled: p.titled, Titling: p.titling.Load(), Failure: p.failure,
@@ -106,7 +107,7 @@ func (p *proc) load(state saved) {
 	s := p.session
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.working, s.activity = state.Working, state.Activity
+	s.working, s.activity, s.retry = state.Working, state.Activity, state.Retry
 	s.model, s.thinking = state.Model, state.Thinking
 	if state.Live != nil && !s.recorded(state.Live.Time) {
 		s.live, s.liveDone = state.Live, state.LiveDone
