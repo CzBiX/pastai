@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Block, Item, ItemKind } from "../../protocol.gen";
-import { buildParts, buildRows, lastCall, shownBlocks } from "./rows";
+import { buildParts, buildRows, lastCall, sameRow, shownBlocks } from "./rows";
 
 let time = 0;
 const item = (id: string, kind: ItemKind, text = "x"): Item => ({
@@ -169,4 +169,30 @@ test("attached files belong to the message of the user before them", () => {
   expect(shown([files])).toEqual([["f", "f", []]]);
   expect(shown([user, files], new Set(["f"]))).toEqual([["f", "u", ["f"]]]);
   expect(rowsOf([user, item("a", "assistant"), files]).map(row => row.files.length)).toEqual([0, 0, 0]);
+});
+
+test("what the agent says between tool calls is interim once a reply follows, and stays so", () => {
+  const interim = (...items: Item[]) =>
+    rowsOf(items).flatMap(row => row.messages.filter(({ interim }) => interim).map(({ item }) => item!.id));
+  const step = message("a", "text", "tool");
+  const reply = message("b", "text");
+  expect(interim(step)).toEqual([]);
+  expect(interim(step, message("c", "text", "tool"), reply)).toEqual(["a", "c"]);
+  // Woken by a background task: the reply before stays one, and the new steps wait for theirs.
+  const woken = [step, reply, item("n", "custom"), message("d", "text", "tool")];
+  expect(interim(...woken)).toEqual(["a"]);
+  expect(interim(...woken, message("e", "text"))).toEqual(["a", "d"]);
+
+  const live = { id: "l", time: reply.time, blocks: reply.blocks! };
+  expect(buildRows([step], live, undefined)[0]!.messages[0]!.interim).toBe(false);
+  expect(sameRow(rowsOf([step])[0]!, rowsOf([step, reply])[0]!)).toBe(false);
+});
+
+test("a turn without a reply has nothing interim", () => {
+  const interim = (...items: Item[]) => rowsOf(items).some(row => row.messages.some(message => message.interim));
+  const step = message("a", "text", "tool");
+  expect(interim(step, { ...message("b", "text"), stopReason: "aborted" })).toBe(false);
+  expect(interim(step, { ...message("b", "text"), error: "failed" })).toBe(false);
+  expect(interim(step, message("b", "thinking"))).toBe(false);
+  expect(interim(step, item("u", "user"), message("b", "text"))).toBe(false);
 });

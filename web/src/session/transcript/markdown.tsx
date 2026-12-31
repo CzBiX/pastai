@@ -1,10 +1,11 @@
 import { createMemo, For } from "solid-js";
 import { createMarkdownRenderer } from "../../lib/markdown";
+import type { JSX } from "@solidjs/web";
 import { attempt } from "../../state/toast";
 import "./markdown.css";
 
 /** Sanitized markdown; text that grows only renders its last blocks again. */
-export function Markdown(props: { text: string; class?: string }) {
+export function Markdown(props: { text: string; class?: JSX.ClassValue }) {
   const render = createMarkdownRenderer();
   const blocks = createMemo(() => render(props.text));
   return (

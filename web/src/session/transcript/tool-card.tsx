@@ -24,10 +24,7 @@ import { imageRefs, Images } from "./images";
 import { Elapsed, isCut, Output, ShowAll, Toggle } from "./parts";
 import { blockText } from "./rows";
 import { type DiffLine, diffStat, parseDiff, parsePartial, plainText, took } from "./text";
-import { type ToolFile, toolFiles, toolLook, waitedLabel } from "./tools";
-
-/** Enough of streamed arguments to say what the call is about. */
-const HEAD = 2048;
+import { callHead, callIntent, shortPaths, type ToolFile, toolFiles, toolLook, waitedLabel } from "./tools";
 
 type ToolState = "waiting" | "running" | "writing" | "done" | "failed" | "interrupted";
 
@@ -52,10 +49,11 @@ export function ToolCard(props: {
     if (run()) return "running";
     return props.latest && (transcript.busy() || data().state.heldElsewhere) ? "writing" : "interrupted";
   });
-  const head = createMemo(() => (props.block.args ? "" : (props.block.text ?? "").slice(0, HEAD)));
+  // Text past the head does not change the arguments.
+  const head = createMemo(() => callHead(props.block));
   const args = createMemo((): Record<string, unknown> => props.block.args ?? parsePartial(head()));
   const look = () => toolLook(props.block.toolName ?? "");
-  const intent = () => props.block.intent || (typeof args().i === "string" ? (args().i as string) : "");
+  const intent = () => callIntent(props.block, args());
   const waitsFor = () => (result() ?? run())?.waitsFor ?? [];
   /** Known only while it waits: the result does not name them. */
   const services = createMemo(() =>
@@ -64,7 +62,7 @@ export function ToolCard(props: {
       : [],
   );
   const waited = createMemo(() => waitedLabel(waitsFor(), !!result(), services()));
-  const main = () => (waited()?.text ?? look().main(args())).replaceAll(`${data().state.cwd}/`, "").trim();
+  const main = () => shortPaths(waited()?.text ?? look().main(args()), data().state.cwd);
   const stat = () => (result()?.diff ? diffStat(result()!.diff!) : undefined);
   /** The subagents this call started. */
   const agents = () => (id() ? data().agents.filter(agent => agent.toolCallId === id()) : []);
@@ -78,7 +76,7 @@ export function ToolCard(props: {
           <span class="flex min-w-0 flex-1 items-baseline gap-2">
             <Show when={intent()}>
               {/* A phone has room for one: what a wait is for says more than its intent. */}
-              <span class={["min-w-0 truncate font-medium text-fg", { "max-sm:hidden": !!waited() }]}>{intent()}</span>
+              <span class={["min-w-0 truncate", { "max-sm:hidden": !!waited() }]}>{intent()}</span>
             </Show>
             <span class="shrink-0">{look().label}</span>
             <Show when={main()}>
@@ -86,8 +84,7 @@ export function ToolCard(props: {
               <span
                 class={[
                   "min-w-0 shrink-[9999] truncate",
-                  { "font-mono text-xs": waited()?.command ?? true },
-                  !intent() ? "text-fg" : waited() ? "text-muted max-sm:text-fg" : "text-muted max-sm:hidden",
+                  { "font-mono text-xs": waited()?.command ?? true, "max-sm:hidden": !!intent() && !waited() },
                 ]}
               >
                 {main()}

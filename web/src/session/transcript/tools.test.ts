@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Block, WaitedJob } from "../../protocol.gen";
-import { summarize, toolFiles, waitedLabel } from "./tools";
+import { groupTitle, summarize, toolFiles, waitedLabel } from "./tools";
 
 const call = (toolName: string, args?: Record<string, unknown>): Block => ({ type: "tool", toolName, args });
 
@@ -23,6 +23,17 @@ test("a summary counts files once and other calls each", () => {
 test("calls still being written count, and few kinds read as a sentence", () => {
   expect(summarize([call("write"), call("write"), call("bash")])).toBe("Edited 2 files and ran 1 command");
   expect(summarize([call("todo"), call("eval")])).toBe("Used 2 tools");
+});
+
+test("a group with one call is named by its intent, or else the call", () => {
+  const thought: Block = { type: "thinking", text: "x" };
+  const title = (...blocks: Block[]) => groupTitle([thought, ...blocks], "/w");
+  const intended = { ...call("bash", { command: "ls" }), intent: "Listing files" };
+  expect(title(intended)).toBe("Listing files");
+  expect(title({ type: "tool", toolName: "bash", text: '{"i":"Listing files","comm' })).toBe("Listing files");
+  expect(title(call("read", { path: "/w/a.ts" }))).toBe("Read a.ts");
+  expect(title(call("wait"))).toBe("Wait");
+  expect(title(intended, thought, call("bash"))).toBe("Ran 2 commands");
 });
 
 test("the files of a call can be opened, at the lines it is about", () => {

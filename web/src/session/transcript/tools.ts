@@ -1,4 +1,5 @@
 import type { Block, Service, WaitedJob } from "../../protocol.gen";
+import { parsePartial } from "./text";
 
 interface ToolLook {
   icon: string;
@@ -52,6 +53,20 @@ export function toolLook(name: string): ToolLook {
   );
 }
 
+/** Enough of streamed arguments to say what a call is about. */
+const HEAD = 2048;
+
+/** The start of the arguments of a call that is still being written. */
+export const callHead = (block: Block): string => (block.args ? "" : (block.text ?? "").slice(0, HEAD));
+
+/** The arguments of a call; of one still being written, those at the start. */
+export const callArgs = (block: Block): Record<string, unknown> => block.args ?? parsePartial(callHead(block));
+
+export const callIntent = (block: Block, args: Record<string, unknown>): string => block.intent || text(args.i);
+
+/** Text of a call with the paths in the working directory made relative to it. */
+export const shortPaths = (value: string, cwd: string): string => value.replaceAll(`${cwd}/`, "").trim();
+
 /**
  * What a wait is for, on one line: what still runs, or what ended it when it is `over`. `more` counts the others.
  * `command`: the agent did not say what the task is for. `services` are named when there are no tasks.
@@ -94,6 +109,15 @@ export function toolFiles(name: string, args: Record<string, unknown>): ToolFile
     const path = named.slice(0, named.length - parts.length);
     return line > 0 ? [{ path, line }] : [{ path }];
   });
+}
+
+/** Names a group of tool calls and thoughts: by the call if there is only one, else by what the calls did. */
+export function groupTitle(blocks: readonly Block[], cwd: string): string {
+  const [call, ...others] = blocks.filter(({ type }) => type === "tool");
+  if (!call || others.length > 0) return summarize(blocks);
+  const args = callArgs(call);
+  const { label, main } = toolLook(call.toolName ?? "");
+  return callIntent(call, args) || `${label} ${shortPaths(main(args), cwd)}`.trim();
 }
 
 /** What tool calls did, like "Edited 2 files and ran 3 commands". */

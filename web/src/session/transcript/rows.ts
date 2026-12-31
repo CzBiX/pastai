@@ -5,6 +5,8 @@ export interface Message {
   key: string;
   /** Absent for the message being streamed. */
   item?: Item;
+  /** What it says led up to a reply that has followed in the same turn. */
+  interim: boolean;
 }
 
 /** How the agent's turn went. */
@@ -110,6 +112,15 @@ const goesOn = ({ item, forks }: Row) =>
   item.stopReason !== "length" &&
   isWork(shownBlocks(item.blocks).at(-1));
 
+const callsTool = (item: Item) => !!item.blocks?.some(block => block.type === "tool");
+
+/** Whether the agent stopped with something to say, rather than to call a tool. It may still be woken in the same turn. */
+const isReply = (item: Item) =>
+  !item.error &&
+  item.stopReason !== "aborted" &&
+  !callsTool(item) &&
+  shownBlocks(item.blocks).some(block => block.type === "text");
+
 /**
  * Rows from the last /clear on, or all when that one is `revealed`. A streamed
  * message keeps its row when it is recorded: both have the same time. `known` are
@@ -132,6 +143,8 @@ export function buildRows(
   /** The last message of the user, until the agent replies. */
   let asked: Row | undefined;
   let answer: Item | undefined;
+  /** Messages of the turn that call tools, until a reply follows. */
+  let steps: Message[] = [];
   let turnEnd: TurnEnd | undefined;
   let forks: Item[] = [];
   const add = (key: string, item: Item | undefined) => {
@@ -153,7 +166,13 @@ export function buildRows(
       row.first = !turn;
     }
     keys.add(key);
-    row.messages.push({ key, item });
+    const message: Message = { key, item, interim: false };
+    row.messages.push(message);
+    if (item && callsTool(item)) steps.push(message);
+    else if (item && isReply(item)) {
+      for (const step of steps) step.interim = true;
+      steps = [];
+    }
     if (item && item.blocks?.some(block => block.type === "text")) answer = item;
     turn = row;
     asked = undefined;
@@ -165,6 +184,7 @@ export function buildRows(
       turn.end = turnEnd;
     }
     asked = turn = answer = turnEnd = undefined;
+    steps = [];
   };
   for (let i = Math.max(start, 0); i < items.length; i++) {
     const item = items[i]!;
@@ -211,7 +231,10 @@ export const sameRow = (a: Row, b: Row): boolean =>
   (a.item === b.item &&
     a.shell === b.shell &&
     a.messages.length === b.messages.length &&
-    a.messages.every(({ key, item }, index) => key === b.messages[index]!.key && item === b.messages[index]!.item) &&
+    a.messages.every((message, index) => {
+      const other = b.messages[index]!;
+      return message.key === other.key && message.item === other.item && message.interim === other.interim;
+    }) &&
     a.first === b.first &&
     a.last === b.last &&
     a.latest === b.latest &&

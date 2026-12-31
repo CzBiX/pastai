@@ -5,14 +5,14 @@ import { Markdown } from "./markdown";
 import { ShowAll, Toggle } from "./parts";
 import type { Piece } from "./rows";
 import { ToolCard } from "./tool-card";
-import { summarize } from "./tools";
+import { groupTitle } from "./tools";
 
 /** Names a group by its first piece. */
 export const groupId = (piece: Piece) => `group:${piece.id}`;
 
 /**
- * Tool calls in a row, with the thoughts among them, below a line that sums them up;
- * a single one stands alone. `latest`: the calls may still run.
+ * Tool calls in a row, with the thoughts among them, below a line that sums them up, or names the only call;
+ * a call without thoughts stands alone. `latest`: the calls may still run.
  */
 export function ToolGroup(props: { pieces: Piece[]; latest: boolean }) {
   const transcript = useContext(TranscriptContext);
@@ -26,6 +26,14 @@ export function ToolGroup(props: { pieces: Piece[]; latest: boolean }) {
     ),
   );
   const open = () => !grouped() || initial();
+  const title = createMemo(() =>
+    grouped()
+      ? groupTitle(
+          props.pieces.map(piece => piece.block),
+          transcript.session.data.state.cwd,
+        )
+      : "",
+  );
   const running = () =>
     props.latest &&
     transcript.busy() &&
@@ -39,7 +47,7 @@ export function ToolGroup(props: { pieces: Piece[]; latest: boolean }) {
           class="-mx-2 min-h-8 w-[calc(100%+16px)] rounded-md px-2 text-muted hover:text-fg"
         >
           <span class="icon-[carbon--tool-kit] size-4 shrink-0" aria-hidden="true" />
-          <span class="min-w-0 flex-1 truncate">{summarize(props.pieces.map(piece => piece.block))}</span>
+          <span class="min-w-0 flex-1 truncate">{title()}</span>
           <Show when={!open() && running()}>
             <Spinner class="size-3.5 shrink-0 text-muted" />
           </Show>

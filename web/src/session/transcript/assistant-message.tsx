@@ -26,7 +26,10 @@ export function AssistantMessage(props: { row: Row }) {
         {part => (
           <Switch fallback={<ToolGroup pieces={part()} latest={props.row.latest} />}>
             <Match when={part()[0]!.block.type === "text"}>
-              <Markdown text={part()[0]!.block.text ?? ""} class="py-1 text-base" />
+              <Markdown
+                text={part()[0]!.block.text ?? ""}
+                class={["py-1 text-base", { "text-muted": part()[0]!.message.interim }]}
+              />
               <Rest piece={part()[0]!} />
             </Match>
             <Match when={part()[0]!.block.type === "image"}>
