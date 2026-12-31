@@ -115,5 +115,5 @@ export default defineConfig(({ mode }) => ({
     // Vite reloads the page for any changed HTML file below its root, also for the copies in the Android build.
     watch: { ignored: ["**/web/android/**", "**/web/dist-android/**"] },
   },
-  test: { environment: "happy-dom" },
+  test: { environment: "happy-dom", setupFiles: ["src/test-setup.ts"] },
 }));
