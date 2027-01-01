@@ -45,7 +45,9 @@
   --color-status-ready: light-dark(#299f51, #35c264);
   --color-status-error: light-dark(#f12e2f, #f7796d);
   --color-added: light-dark(#dcf5e6, #17362a);
+  --color-added-strong: light-dark(#a8ebc2, #2c6b4a);
   --color-removed: light-dark(#fde6e6, #432223);
+  --color-removed-strong: light-dark(#f9bfbf, #6d3335);
   --color-selection: light-dark(#bdd7f6, #2b4b73);
   --color-match: light-dark(#fbe3a4, #5e4a17);
   --color-code-keyword: light-dark(#8b2fa8, #cf9df2);

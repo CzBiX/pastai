@@ -7,14 +7,13 @@ import type { Host } from "../state/host";
 import { Spinner } from "../ui/spinner";
 import "./code.css";
 import type { Span } from "./editor";
+import { type Marks, markChanged } from "./intraline";
 import { panel } from "./panel-state";
-import { type PatchLine, parsePatch } from "./patch";
+import { MAX_LINE, type PatchLine, parsePatch } from "./patch";
 import { type CodeSelection, selectPatch } from "./reference";
 import { createRefresh } from "./refresh";
 
 const LINE = 20;
-/** Longer lines are cut on screen. */
-const MAX_LINE = 2000;
 /** Larger patches stay without colors: reading them would block the page. */
 const MAX_COLORED = 300_000;
 /** Selected rows kept in the page while they are scrolled out of it, so that the browser can copy them. */
@@ -175,12 +174,15 @@ function Lines(props: { lines: PatchLine[]; name: string; onSelect: (selection: 
   );
 
   const [spans, setSpans] = createSignal<ReadonlyMap<PatchLine, Span[]>>(new Map());
+  const [marks, setMarks] = createSignal<ReadonlyMap<PatchLine, Marks>>(new Map());
   createEffect(
     () => ({ lines: props.lines, name: props.name }),
     ({ lines, name }) => {
       select(undefined);
       setSpans(new Map());
+      setMarks(new Map());
       if (lines.reduce((sum, line) => sum + line.text.length, 0) > MAX_COLORED) return;
+      setMarks(markChanged(lines));
       let current = true;
       void import("./editor").then(
         async ({ highlight }) => {
@@ -308,6 +310,15 @@ function Lines(props: { lines: PatchLine[]; name: string; onSelect: (selection: 
             const line = createMemo<PatchLine>(before => props.lines[item().index] ?? before!);
             const selected = () => item().index >= first() && item().index <= last();
             const code = () => line().kind !== "hunk" && line().kind !== "note";
+            const shown = createMemo(() => {
+              const current = line();
+              const ranges = marks().get(current);
+              const colored = spans().get(current);
+              if (!colored && !ranges?.length) return undefined;
+              const tokens = colored ?? [{ text: current.text, class: "" }];
+              const style = current.kind === "added" ? "bg-added-strong" : "bg-removed-strong";
+              return paint(tokens, ranges ?? [], style);
+            });
             return (
               <div
                 ref={element => virtualizer.measureElement(element)}
@@ -346,7 +357,7 @@ function Lines(props: { lines: PatchLine[]; name: string; onSelect: (selection: 
                     { "bg-selection": selected() && code() && range()?.native === false },
                   ]}
                 >
-                  <Show when={spans().get(line())} fallback={cutLine(line())}>
+                  <Show when={shown()} fallback={cutLine(line())}>
                     {pieces => (
                       <For each={pieces()}>{piece => <span class={piece.class || undefined}>{piece.text}</span>}</For>
                     )}
@@ -361,6 +372,41 @@ function Lines(props: { lines: PatchLine[]; name: string; onSelect: (selection: 
       </div>
     </div>
   );
+}
+
+/** Splits colored pieces further where the line changed, so that the changed parts stand out. */
+function paint(tokens: readonly Span[], marks: Marks, style: string): Span[] {
+  if (marks.length === 0) return tokens as Span[];
+  const pieces: Span[] = [];
+  let offset = 0;
+  let at = 0;
+  for (const token of tokens) {
+    const start = offset;
+    const end = offset + token.text.length;
+    offset = end;
+    let pos = start;
+    while (pos < end) {
+      while (at < marks.length && marks[at]![1] <= pos) at++;
+      const mark = marks[at];
+      if (!mark || mark[0] >= end) {
+        pieces.push({ text: token.text.slice(pos - start), class: token.class });
+        break;
+      }
+      if (mark[0] > pos) {
+        const stop = Math.min(mark[0], end);
+        pieces.push({ text: token.text.slice(pos - start, stop - start), class: token.class });
+        pos = stop;
+      } else {
+        const stop = Math.min(mark[1], end);
+        pieces.push({
+          text: token.text.slice(pos - start, stop - start),
+          class: token.class ? `${token.class} ${style}` : style,
+        });
+        pos = stop;
+      }
+    }
+  }
+  return pieces;
 }
 
 function cutLine({ kind, text }: PatchLine): string {

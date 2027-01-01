@@ -1,3 +1,6 @@
+/** Longer lines are cut on screen and left out of tokenization. */
+export const MAX_LINE = 2000;
+
 /** A line of a patch as it is shown. */
 export interface PatchLine {
   /** `hunk` starts a part of the file; `note` says something about it. */
