@@ -711,6 +711,21 @@ export interface ContextUsage {
   window?: number /* int64 */;
 }
 /**
+ * ContextBreakdown is a snapshot of the context budget and estimated occupancy.
+ */
+export interface ContextBreakdown {
+  window: number /* int64 */;
+  used: number /* int64 */;
+  available: number /* int64 */;
+  reserved: number /* int64 */;
+  categories: ContextCategory[];
+}
+export interface ContextCategory {
+  id: string;
+  label: string;
+  tokens: number /* int64 */;
+}
+/**
  * Usage is what requests to models spent, those of subagents included.
  */
 export interface Usage {

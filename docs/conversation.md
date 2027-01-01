@@ -73,6 +73,8 @@ The composer has both of omp's predictions, shown in gray after the cursor: Tab 
 
 In the composer toolbar, the cost is always shown to the left of the context ring; it is hidden when space is very narrow, and together with the ring when something is typed during a run. The panel that opens on clicking the ring has the cache hit rate, and tokens and cost of input, output, cache reads and cache writes.
 
+The context panel shows the window split into used tokens, space available before the compaction reserve, and the reserve itself. Estimated occupancy lists the nonzero sources, largest first, such as tool output, messages and instruction files. These details are sampled when the panel opens, not polled. Opening it for a past session does not start omp; the existing totals remain visible without the breakdown.
+
 - **Below a message of the user** are always its time, its buttons and, on the same line, the files attached with `@`.
 - **The working time of each turn** is shown below its reply (`Worked for 2m 3s`), counted from when the agent received the message to the last reply or tool result, including the time for running tools and waiting for background tasks; hovering replaces it with the end time, and on touch screens a tap shows that for 3 seconds. The icon next to it opens the statistics of the turn: model, speed, total duration, model time, time to first token, steps, tokens and cost (including subagents); on PC by hovering or clicking, on touch screens as a bottom sheet. The layout follows paseo.
 - The daemon accumulates the statistics of each turn along the session tree and attaches them to every reply, so the numbers are complete even when paging cuts a turn apart, and past sessions have them too.

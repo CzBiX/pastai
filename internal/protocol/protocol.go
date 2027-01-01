@@ -569,6 +569,21 @@ type ContextUsage struct {
 	Window int64 `json:"window,omitempty"`
 }
 
+// ContextBreakdown is a snapshot of the context budget and estimated occupancy.
+type ContextBreakdown struct {
+	Window     int64             `json:"window"`
+	Used       int64             `json:"used"`
+	Available  int64             `json:"available"`
+	Reserved   int64             `json:"reserved"`
+	Categories []ContextCategory `json:"categories"`
+}
+
+type ContextCategory struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Tokens int64  `json:"tokens"`
+}
+
 // Usage is what requests to models spent, those of subagents included.
 type Usage struct {
 	// Input excludes what was read from or written to the cache.

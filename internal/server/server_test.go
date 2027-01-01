@@ -340,6 +340,41 @@ func (c *client) prompt(id, text string) {
 
 func ptr[T any](v T) *T { return &v }
 
+func TestContextBreakdown(t *testing.T) {
+	h := newHost(t, "")
+	c := h.pair()
+	id := c.create(h.cwd)
+	prompt := strings.Repeat("show context usage across user messages, tool output and system instructions. ", 12)
+	c.prompt(id, prompt)
+	c.waitText(protocol.ItemKindAssistant, "echo: show context usage")
+	params := protocol.SessionParams{SessionID: id}
+	var details *protocol.ContextBreakdown
+	c.must("session.contextBreakdown", params, &details)
+	if details == nil || details.Window != 100000 || details.Used <= 0 || details.Available <= 0 {
+		t.Fatalf("expected the fake model's context budget: %+v", details)
+	}
+	if details.Used+details.Available+details.Reserved != details.Window {
+		t.Errorf("the context budget does not add up: %+v", details)
+	}
+	byCategory := make(map[string]int64)
+	var sum int64
+	for _, category := range details.Categories {
+		byCategory[category.ID] = category.Tokens
+		sum += category.Tokens
+	}
+	if sum != details.Used || byCategory["user-messages"] <= 0 || byCategory["assistant-messages"] <= 0 {
+		t.Errorf("expected current user and assistant messages to contribute to used context (%d): %v", details.Used, byCategory)
+	}
+
+	h.stop()
+	h.start()
+	c, _ = h.auth(c.credential)
+	c.must("session.contextBreakdown", params, &details)
+	if details != nil || c.subscribe(id, nil).State.Running {
+		t.Fatal("inspecting history started omp or returned a live breakdown")
+	}
+}
+
 func TestSessionAddressServesPage(t *testing.T) {
 	handler := server.New(server.Config{Web: fstest.MapFS{"index.html": {Data: []byte("app")}}}).Handler()
 	for path, want := range map[string]int{

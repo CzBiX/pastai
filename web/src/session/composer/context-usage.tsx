@@ -1,7 +1,7 @@
 import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
-import type { Usage } from "../../protocol.gen";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import type { ContextBreakdown, Usage } from "../../protocol.gen";
 import { ProviderLimits } from "../../shell/account-usage";
 import type { Session } from "../../state/host";
 import { Button } from "../../ui/button";
@@ -20,6 +20,28 @@ export function ContextUsage(props: {
   onCompact: () => void;
 }) {
   const [open, setOpen] = createSignal(false);
+  const [breakdown, setBreakdown] = createSignal<ContextBreakdown | null>();
+  createEffect(
+    () => (open() ? props.session : undefined),
+    session => {
+      setBreakdown(undefined);
+      if (!session) return;
+      if (!session.data.state.running) {
+        setBreakdown(null);
+        return;
+      }
+      let active = true;
+      void session.call<ContextBreakdown | null>("contextBreakdown").then(
+        details => {
+          if (active) setBreakdown(details);
+        },
+        () => {
+          if (active) setBreakdown(null);
+        },
+      );
+      return () => void (active = false);
+    },
+  );
   closeOnBack(open, () => setOpen(false));
   let panel!: HTMLElement;
   const state = () => props.session.data.state;
@@ -27,6 +49,10 @@ export function ContextUsage(props: {
   /** Unknown until the session's omp process runs. */
   const window = () => state().context?.window;
   const used = () => (window() ? Math.min(1, tokens() / window()!) : undefined);
+  const panelUsed = () => {
+    const details = breakdown();
+    return details ? Math.min(1, details.used / details.window) : used();
+  };
   const label = () =>
     [
       used() === undefined ? "Context and usage" : `${share.format(used()!)} of context used`,
@@ -72,17 +98,31 @@ export function ContextUsage(props: {
           <section>
             <div class="flex items-baseline justify-between gap-2">
               <Popover.Title class="font-medium">Context</Popover.Title>
-              <Show when={used() !== undefined}>
-                <span class={["tabular-nums", levelColor(used()!, "text-muted")]}>{share.format(used()!)}</span>
+              <Show when={panelUsed() !== undefined}>
+                <span class={["tabular-nums", levelColor(panelUsed()!, "text-muted")]}>
+                  {share.format(panelUsed()!)}
+                </span>
               </Show>
             </div>
-            <Show when={used() !== undefined}>
-              <Meter used={used()!} class="mt-1.5 block" />
+            <Show
+              when={breakdown()}
+              fallback={
+                <>
+                  <Show when={used() !== undefined}>
+                    <Meter used={used()!} class="mt-1.5 block" />
+                  </Show>
+                  <p class="mt-1 text-xs text-muted tabular-nums">
+                    {number.format(tokens())}
+                    <Show when={window()}>{size => <> / {number.format(size())}</>}</Show> tokens
+                  </p>
+                  <p class="mt-2 text-xs text-muted" role="status">
+                    {breakdown() === null ? "Context breakdown unavailable" : "Loading context breakdown…"}
+                  </p>
+                </>
+              }
+            >
+              {details => <ContextDetails details={details()} used={panelUsed()!} />}
             </Show>
-            <p class="mt-1 text-xs text-muted tabular-nums">
-              {number.format(tokens())}
-              <Show when={window()}>{size => <> / {number.format(size())}</>}</Show> tokens
-            </p>
           </section>
           <Show when={state().usage}>{usage => <Spent usage={usage()} />}</Show>
           <Show when={state().model?.provider}>
@@ -101,6 +141,53 @@ export function ContextUsage(props: {
         </Popover.Content>
       </Popover.Portal>
     </Popover>
+  );
+}
+
+function ContextDetails(props: { details: ContextBreakdown; used: number }) {
+  const categories = createMemo(() =>
+    props.details.categories.filter(category => category.tokens > 0).sort((a, b) => b.tokens - a.tokens),
+  );
+  return (
+    <>
+      <div class="mt-1.5 flex h-1.5 overflow-clip rounded-full bg-control-strong" aria-hidden="true">
+        <span
+          class={["bg-current", levelColor(props.used, "text-accent-text")]}
+          style={{ width: `${props.used * 100}%` }}
+        />
+        <span class="ml-auto bg-info" style={{ width: `${(props.details.reserved / props.details.window) * 100}%` }} />
+      </div>
+      <p class="mt-1 text-xs text-muted tabular-nums">
+        {number.format(props.details.used)} / {number.format(props.details.window)} tokens
+      </p>
+      <dl class="mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums">
+        <div>
+          <dt class={levelColor(props.used, "text-accent-text")}>Used</dt>
+          <dd>{number.format(props.details.used)}</dd>
+        </div>
+        <div>
+          <dt class="text-muted">Available</dt>
+          <dd>{number.format(props.details.available)}</dd>
+        </div>
+        <div>
+          <dt class="text-info">Reserved</dt>
+          <dd>{number.format(props.details.reserved)}</dd>
+        </div>
+      </dl>
+      <Show when={categories().length > 0}>
+        <h3 class="mt-3 text-xs font-medium text-muted">Estimated occupancy</h3>
+        <dl class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 text-xs tabular-nums touch:text-sm">
+          <For each={categories()} keyed={category => category.id}>
+            {category => (
+              <>
+                <dt>{category().label}</dt>
+                <dd class="text-right">{number.format(category().tokens)}</dd>
+              </>
+            )}
+          </For>
+        </dl>
+      </Show>
+    </>
   );
 }
 

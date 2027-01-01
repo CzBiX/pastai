@@ -249,6 +249,14 @@ func (c *conn) serve(ctx context.Context, frame protocol.ClientFrame) {
 			}
 			return nil, s.PromoteQueued(ctx, p)
 		})
+	case "session.contextBreakdown":
+		handle(c, frame, func(p protocol.SessionParams) (any, error) {
+			s, err := h.Session(p.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return s.ContextBreakdown(connected)
+		})
 	case "session.models":
 		handle(c, frame, func(p protocol.ModelsParams) (any, error) {
 			s, err := h.Session(p.SessionID)

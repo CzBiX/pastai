@@ -756,6 +756,37 @@ func (s *Session) Image(p protocol.BlobParams) ([]byte, string, error) {
 	return data, mime, nil
 }
 
+// ContextBreakdown only samples a live process; inspecting history must not start one.
+func (s *Session) ContextBreakdown(ctx context.Context) (*protocol.ContextBreakdown, error) {
+	s.mu.Lock()
+	p := s.proc
+	s.mu.Unlock()
+	if p == nil {
+		return nil, nil
+	}
+	// Do not return another session's context if a command moved the process.
+	p.gate.Lock()
+	defer p.gate.Unlock()
+	s.mu.Lock()
+	live := s.proc == p && !p.stopping.Load()
+	s.mu.Unlock()
+	if !live {
+		return nil, nil
+	}
+	data, err := p.client.GetContextBreakdown(ctx)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	result := &protocol.ContextBreakdown{
+		Window: data.ContextWindow, Used: data.UsedTokens, Available: data.FreeTokens, Reserved: data.AutoCompactBufferTokens,
+		Categories: make([]protocol.ContextCategory, len(data.Categories)),
+	}
+	for i, category := range data.Categories {
+		result.Categories[i] = protocol.ContextCategory{ID: string(category.ID), Label: category.Label, Tokens: category.Tokens}
+	}
+	return result, nil
+}
+
 // ensure returns the session's process, starting it when needed.
 func (s *Session) ensure(ctx context.Context) (*proc, error) {
 	if s.isAgent() {
