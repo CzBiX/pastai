@@ -5,7 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import { readClipboard } from "../lib/clipboard";
 import type { TerminalSize } from "../state/terminals";
 import { isMac } from "../state/ui";
-import { type HelperKey, inputKind, keySequence, withCtrl } from "./keys";
+import { type HelperKey, inputKind, keySequence, type Modifiers, withModifiers } from "./keys";
 import { bufferText } from "./snapshot";
 import { touchGestures } from "./touch-gestures";
 import { WidthAddon } from "./width";
@@ -53,9 +53,9 @@ interface ScreenOptions {
   onHiddenLink: (url: string) => void;
   /** Output is on screen, or was scrolled away. */
   onShown: (bytes: number) => void;
-  /** Whether Ctrl of the key bar is held; `releaseCtrl` lets go of it. */
-  ctrl: () => boolean;
-  releaseCtrl: () => void;
+  /** Ctrl or Alt of the key bar is held; `releaseModifiers` lets go of both. */
+  modifiers: () => Modifiers;
+  releaseModifiers: () => void;
   /** A finger rested on the terminal, at this height of the page. */
   onHold: (y: number) => void;
 }
@@ -174,13 +174,25 @@ export class Screen {
     this.#terminal.focus();
   }
 
+  /** Enables the on-screen keyboard when the terminal is tapped, or keeps it closed. */
+  setKeyboard(enabled: boolean): void {
+    const input = this.#terminal.textarea;
+    if (!input) return;
+    input.readOnly = !enabled;
+    if (enabled) input.removeAttribute("inputmode");
+    else {
+      input.setAttribute("inputmode", "none");
+      input.blur();
+    }
+  }
+
   /** Types a text, or a key by name. */
   press(key: { key: HelperKey } | { text: string }): void {
     if ("text" in key) this.#terminal.input(key.text);
     else {
-      const ctrl = this.#options.ctrl();
-      this.#options.releaseCtrl();
-      this.#terminal.input(keySequence(key.key, ctrl, this.#terminal.modes.applicationCursorKeysMode));
+      const modifiers = this.#options.modifiers();
+      this.#options.releaseModifiers();
+      this.#terminal.input(keySequence(key.key, modifiers, this.#terminal.modes.applicationCursorKeysMode));
     }
   }
 
@@ -220,9 +232,10 @@ export class Screen {
       return;
     }
     let typed = text;
-    if (this.#options.ctrl()) {
-      typed = withCtrl(text);
-      this.#options.releaseCtrl();
+    const modifiers = this.#options.modifiers();
+    if (modifiers.ctrl || modifiers.alt) {
+      typed = withModifiers(text, modifiers);
+      this.#options.releaseModifiers();
     }
     this.#options.onInput(this.#encoder.encode(typed));
   }
@@ -251,7 +264,7 @@ export class Screen {
 
   /** On-screen keyboards hold a word back until it is complete, but with Ctrl a letter is all there is. */
   #onComposition(event: InputEvent): void {
-    if (!event.isComposing || !event.data || !this.#options.ctrl()) return;
+    if (!event.isComposing || !event.data || !this.#options.modifiers().ctrl) return;
     const input = this.#terminal.textarea!;
     // Ends the composition. Its text stays in the input, from where it would be sent.
     input.blur();

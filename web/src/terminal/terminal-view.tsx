@@ -86,6 +86,8 @@ function TerminalScreen(props: TerminalViewProps) {
   const [screen, setScreen] = createSignal<Screen>();
   const [failed, setFailed] = createSignal(false);
   const [ctrl, setCtrl] = createSignal(false);
+  const [alt, setAlt] = createSignal(false);
+  const [keyboard, setKeyboard] = createSignal(true);
   /** Its text while the user selects in it. */
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [link, setLink] = createSignal<string>();
@@ -192,10 +194,14 @@ function TerminalScreen(props: TerminalViewProps) {
             stream?.send(BinaryTerminalAck, count);
             shown = 0;
           },
-          ctrl: () => untrack(ctrl),
-          releaseCtrl: () => setCtrl(false),
+          modifiers: () => ({ ctrl: untrack(ctrl), alt: untrack(alt) }),
+          releaseModifiers: () => {
+            setCtrl(false);
+            setAlt(false);
+          },
           onHold: y => setSnapshot(opened?.snapshot(y)),
         });
+        opened.setKeyboard(untrack(keyboard));
         setScreen(() => opened);
         // A menu that led here first gives the focus back to its button.
         setTimeout(() => {
@@ -269,8 +275,15 @@ function TerminalScreen(props: TerminalViewProps) {
         <KeyBar
           ctrl={ctrl()}
           onCtrl={() => setCtrl(held => !held)}
+          alt={alt()}
+          onAlt={() => setAlt(held => !held)}
+          keyboard={keyboard()}
+          onKeyboard={() => {
+            const enabled = !keyboard();
+            setKeyboard(enabled);
+            screen()?.setKeyboard(enabled);
+          }}
           onPress={key => screen()?.press(key)}
-          onSelect={() => setSnapshot(screen()?.snapshot())}
           onPaste={() => void attempt(screen()?.paste() ?? Promise.resolve())}
         />
       </Show>
