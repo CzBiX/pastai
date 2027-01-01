@@ -81,6 +81,11 @@ func connect(ctx context.Context, process *supervisor.Process, ready []byte) (*c
 
 // Call implements omprpc.Transport.
 func (c *client) Call(ctx context.Context, command string, params any, timeout time.Duration) (json.RawMessage, error) {
+	// The SDK's Prompt asks for no deadline of its own; a prompt may wait on a
+	// model, such as /compact, so it keeps the long bound.
+	if command == "prompt" && timeout <= 0 {
+		timeout = longCall
+	}
 	id := c.prefix + strconv.FormatUint(c.calls.Add(1), 10)
 	return c.Client.Call(omprpc.WithRequestID(ctx, id), command, params, timeout)
 }

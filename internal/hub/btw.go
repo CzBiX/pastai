@@ -185,7 +185,7 @@ func (s *Session) SendBtw(ctx context.Context, topicID string) error {
 	}
 	p.busy()
 	steer := omprpc.StreamingBehaviorSteer
-	if _, err := p.client.Call(ctx, "prompt", omprpc.PromptCommand{Message: text, StreamingBehavior: &steer}, longCall); err != nil {
+	if _, err := p.client.Prompt(ctx, omprpc.PromptCommand{Message: text, StreamingBehavior: &steer}); err != nil {
 		s.mu.Lock()
 		s.btwSent(topicID, turn, false)
 		s.mu.Unlock()

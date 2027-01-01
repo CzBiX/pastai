@@ -3,7 +3,7 @@ module pastai
 go 1.27.3
 
 require (
-	github.com/can1357/oh-my-pi/sdk/go/omp-rpc v0.0.0-20261227225511-30ed3f8ed5e0
+	github.com/can1357/oh-my-pi/sdk/go/omp-rpc v0.0.0-20270101211916-9a8a9b9f1c95
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/coder/websocket v1.8.17
 	github.com/creack/pty v1.1.24

@@ -105,7 +105,7 @@ func (h *Hub) spawn(ctx context.Context, cwd string, args ...string) (*proc, err
 		}
 		return nil, err
 	}
-	// The SDK's command has no messageUpdates field.
+	// omp's SDK marks messageUpdates clientOmit, so this stays raw.
 	if _, err := client.Call(ctx, "set_event_filter", map[string]any{"events": nil, "messageUpdates": "delta"}, 0); err != nil {
 		client.Close()
 		return nil, rpcError(err)
@@ -127,29 +127,35 @@ func newProc(h *Hub, client *client) *proc {
 }
 
 func (p *proc) getState(ctx context.Context) (rpcState, error) {
-	var state rpcState
-	data, err := p.client.Call(ctx, "get_state", nil, 0)
-	if err == nil {
-		err = json.Unmarshal(data, &state)
+	state, err := p.client.GetState(ctx)
+	if err != nil {
+		return rpcState{}, err
 	}
-	return state, err
+	return rpcStateFrom(state), nil
 }
 
 func (p *proc) getEntries(ctx context.Context, since string) ([]json.RawMessage, string, error) {
-	params := map[string]any{}
+	command := omprpc.GetEntriesCommand{}
 	if since != "" {
-		params["since"] = since
+		command.Since = &since
 	}
-	data, err := p.client.Call(ctx, "get_entries", params, 0)
+	result, err := p.client.GetEntries(ctx, command)
 	if err != nil {
 		return nil, "", err
 	}
-	var result struct {
-		Entries []json.RawMessage `json:"entries"`
-		LeafID  string            `json:"leafId"`
+	entries := make([]json.RawMessage, 0, len(result.Entries))
+	for _, entry := range result.Entries {
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			return nil, "", err
+		}
+		entries = append(entries, raw)
 	}
-	err = json.Unmarshal(data, &result)
-	return result.Entries, result.LeafID, err
+	leaf := ""
+	if result.LeafID != nil {
+		leaf = *result.LeafID
+	}
+	return entries, leaf, nil
 }
 
 // navigate moves omp to the branch that ends at an entry. A user message is

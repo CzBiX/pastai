@@ -1,10 +1,13 @@
 package hub
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/can1357/oh-my-pi/sdk/go/omp-rpc"
 
 	"pastai/internal/protocol"
 )
@@ -21,6 +24,10 @@ func TestPickModels(t *testing.T) {
 		{"provider":"b","id":"1","input":["text","image"],"cost":{"input":-1,"output":-1}},
 		{"provider":"b","id":"2","input":["text"]},
 		{"provider":"c","id":"1","input":["text"]}]}`
+	var listed omprpc.ModelPickerResult
+	if err := json.Unmarshal([]byte(picker), &listed); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		name          string
 		params        protocol.ModelsParams
@@ -35,7 +42,7 @@ func TestPickModels(t *testing.T) {
 		{"roles are not filtered", protocol.ModelsParams{Query: "@", Provider: "a", Reasoning: true}, "b/1 a/1 a/2 b/2", 2, 4, "a0 b0 c0"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := pickModels([]byte(picker), []byte(catalog), test.params)
+			got, err := pickModels(listed, []byte(catalog), test.params)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +59,7 @@ func TestPickModels(t *testing.T) {
 		})
 	}
 
-	got, err := pickModels([]byte(picker), []byte(catalog), protocol.ModelsParams{})
+	got, err := pickModels(listed, []byte(catalog), protocol.ModelsParams{})
 	if err != nil {
 		t.Fatal(err)
 	}

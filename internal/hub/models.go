@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/can1357/oh-my-pi/sdk/go/omp-rpc"
+
 	"pastai/internal/protocol"
 )
 
@@ -14,20 +16,8 @@ const maxModelRows = 100
 
 // pickModels filters the rows of omp's model picker, which keep omp's order,
 // and adds the facts only omp's catalog has.
-func pickModels(picker, catalog []byte, m protocol.ModelsParams) (protocol.ModelsResult, error) {
+func pickModels(listed omprpc.ModelPickerResult, catalog []byte, m protocol.ModelsParams) (protocol.ModelsResult, error) {
 	result := protocol.ModelsResult{Rows: []protocol.ModelRow{}, Providers: []protocol.ModelProvider{}}
-	var listed struct {
-		Rows []struct {
-			protocol.ModelRow
-			Roles []struct {
-				Label string `json:"label"`
-			} `json:"roles"`
-		} `json:"rows"`
-		Recent int `json:"recent"`
-	}
-	if err := json.Unmarshal(picker, &listed); err != nil {
-		return result, err
-	}
 	type key struct{ provider, id string }
 	type model struct {
 		Provider      string  `json:"provider"`
@@ -71,13 +61,22 @@ func pickModels(picker, catalog []byte, m protocol.ModelsParams) (protocol.Model
 			}
 		}
 		result.Total++
-		if i < listed.Recent {
+		if int64(i) < listed.Recent {
 			result.Recent++
 		}
 		if len(result.Rows) == maxModelRows {
 			continue
 		}
-		out := row.ModelRow
+		out := protocol.ModelRow{
+			Provider:    row.Provider,
+			ID:          row.ID,
+			Name:        row.Name,
+			Current:     row.Current != nil && *row.Current,
+			OverContext: row.OverContext != nil && *row.OverContext,
+		}
+		if row.Role != nil {
+			out.Role = *row.Role
+		}
 		for _, role := range row.Roles {
 			out.Roles = append(out.Roles, role.Label)
 		}

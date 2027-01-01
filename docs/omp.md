@@ -15,7 +15,9 @@ Measured with the Go SDK against the local omp and a local fake model:
 ## Using the SDK
 
 - `LaunchOptions` hardcodes `--mode rpc`, so it is not used. Build the `exec.Cmd` ourselves and pass it to `omprpc.Start()`.
-- `SetEventFilterCommand` has no `messageUpdates` field; send the raw `set_event_filter` with `client.Call()`.
+- `SetEventFilterCommand` has no `messageUpdates` field (omp's wire schema marks it `clientOmit`); send the raw `set_event_filter` with `client.Call()`.
+- `ModelInfo` of the SDK drops the catalog's `int` (intelligence) score, so `get_available_models` stays a raw call; its output supplies the facts the picker rows lack.
+- The generated `Prompt` declares no deadline and would use the SDK's 30 seconds. A prompt can wait on a model (for example `/compact`), so the hub's transport gives `prompt` the long call bound.
 - The buffer of `Frames()` is unbounded, so it must be read continuously.
 - Frames that are unknown or fail to decode arrive as `UnknownNotification`; they are logged and do not interrupt the session.
 - The SDK has only pseudo-versions; it is pinned in `go.mod` and verified together with omp upgrades.

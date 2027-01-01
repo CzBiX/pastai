@@ -66,8 +66,11 @@ github.com/beorn7/perks v0.0.0-20180321164747-3a771d992973/go.mod h1:Dwedo/Wpr24
 github.com/beorn7/perks v1.0.0/go.mod h1:KWe93zE9D1o94FZ5RNwFwVgaQK1VOXiVxmqh+CedLV8=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/bgentry/speakeasy v0.1.0/go.mod h1:+zsyZBPWlz7T6j88CTgSN5bM796AkVf0kBD4zp0CCIs=
+github.com/can1357/oh-my-pi v19.9.2+incompatible/go.mod h1:HavnTWQ2mWx9MgDsKk2+0WGv+76vY6PxlaRLNhXQcdo=
 github.com/can1357/oh-my-pi/sdk/go/omp-rpc v0.0.0-20261227225511-30ed3f8ed5e0 h1:QgPZLUDFltxhaK0krGsYSzMqFCcqYv0p2iqn7GKE4Cs=
 github.com/can1357/oh-my-pi/sdk/go/omp-rpc v0.0.0-20261227225511-30ed3f8ed5e0/go.mod h1:RqlRO6l/qOLmi4K4U1ou3eqJHLAXC/BeRqxmv4fZKPM=
+github.com/can1357/oh-my-pi/sdk/go/omp-rpc v0.0.0-20270101211916-9a8a9b9f1c95 h1:T/in9K3ali0ba+V58EUTtWbHptL4EdMLboKWhaP//94=
+github.com/can1357/oh-my-pi/sdk/go/omp-rpc v0.0.0-20270101211916-9a8a9b9f1c95/go.mod h1:RqlRO6l/qOLmi4K4U1ou3eqJHLAXC/BeRqxmv4fZKPM=
 github.com/census-instrumentation/opencensus-proto v0.2.1/go.mod h1:f6KPmirojxKA12rnyqOA5BBL4O983OfeGPqjHWSTneU=
 github.com/census-instrumentation/opencensus-proto v0.3.0/go.mod h1:f6KPmirojxKA12rnyqOA5BBL4O983OfeGPqjHWSTneU=
 github.com/cespare/xxhash v1.1.0/go.mod h1:XrSqR1VqqWfGrhpAt58auRo0WTKS1nRRg3ghfAqPWnc=

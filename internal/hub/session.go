@@ -116,36 +116,108 @@ type Session struct {
 	usedAt  time.Time
 }
 
-// rpcState is the part of get_state shown to users.
+// rpcState is the part of get_state shown to users. The rest, like the system
+// prompt and tool schemas, is large and not kept on the session.
 type rpcState struct {
-	SessionID   string `json:"sessionId"`
-	SessionFile string `json:"sessionFile"`
-	SessionName string `json:"sessionName"`
-	Model       *struct {
-		Provider      string `json:"provider"`
-		ID            string `json:"id"`
-		Name          string `json:"name"`
-		ContextWindow int64  `json:"contextWindow"`
-	} `json:"model"`
-	ThinkingLevel           string   `json:"thinkingLevel"`
-	ConfiguredThinkingLevel string   `json:"configuredThinkingLevel"`
-	ThinkingLevels          []string `json:"thinkingLevels"`
-	IsStreaming             bool     `json:"isStreaming"`
-	IsCompacting            bool     `json:"isCompacting"`
-	IsSettled               bool     `json:"isSettled"`
-	ContinueShortcuts       []string `json:"continueShortcuts"`
-	PlanModeEnabled         bool     `json:"planModeEnabled"`
+	SessionID               string
+	SessionFile             string
+	SessionName             string
+	Model                   *rpcModel
+	ThinkingLevel           string
+	ConfiguredThinkingLevel string
+	ThinkingLevels          []string
+	IsStreaming             bool
+	IsCompacting            bool
+	IsSettled               bool
+	ContinueShortcuts       []string
+	PlanModeEnabled         bool
 	QueuedMessages          struct {
-		Steering    []string `json:"steering"`
-		FollowUp    []string `json:"followUp"`
-		LiveSteered int      `json:"liveSteered"`
-	} `json:"queuedMessages"`
-	TodoPhases   []protocol.TodoPhase `json:"todoPhases"`
-	Advisors     []protocol.Advisor   `json:"advisors"`
-	ContextUsage *struct {
-		Tokens        int64 `json:"tokens"`
-		ContextWindow int64 `json:"contextWindow"`
-	} `json:"contextUsage"`
+		Steering    []string
+		FollowUp    []string
+		LiveSteered int
+	}
+	TodoPhases   []protocol.TodoPhase
+	Advisors     []protocol.Advisor
+	ContextUsage *rpcContextUsage
+}
+
+type rpcModel struct {
+	Provider      string
+	ID            string
+	Name          string
+	ContextWindow int64
+}
+
+type rpcContextUsage struct {
+	Tokens        int64
+	ContextWindow int64
+}
+
+func rpcStateFrom(state omprpc.SessionState) rpcState {
+	out := rpcState{
+		SessionID:         state.SessionID,
+		IsStreaming:       state.IsStreaming,
+		IsCompacting:      state.IsCompacting,
+		IsSettled:         state.IsSettled,
+		ContinueShortcuts: state.ContinueShortcuts,
+		PlanModeEnabled:   state.PlanModeEnabled,
+	}
+	if state.SessionFile != nil {
+		out.SessionFile = *state.SessionFile
+	}
+	if state.SessionName != nil {
+		out.SessionName = *state.SessionName
+	}
+	if state.ThinkingLevel != nil {
+		out.ThinkingLevel = string(*state.ThinkingLevel)
+	}
+	if state.ConfiguredThinkingLevel != nil {
+		out.ConfiguredThinkingLevel = string(*state.ConfiguredThinkingLevel)
+	}
+	if len(state.ThinkingLevels) > 0 {
+		out.ThinkingLevels = make([]string, len(state.ThinkingLevels))
+		for i, level := range state.ThinkingLevels {
+			out.ThinkingLevels[i] = string(level)
+		}
+	}
+	if state.Model != nil {
+		var window int64
+		if state.Model.ContextWindow != nil {
+			window = *state.Model.ContextWindow
+		}
+		out.Model = &rpcModel{
+			Provider: state.Model.Provider, ID: state.Model.ID, Name: state.Model.Name, ContextWindow: window,
+		}
+	}
+	out.QueuedMessages.Steering = state.QueuedMessages.Steering
+	out.QueuedMessages.FollowUp = state.QueuedMessages.FollowUp
+	out.QueuedMessages.LiveSteered = int(state.QueuedMessages.LiveSteered)
+	if len(state.TodoPhases) > 0 {
+		out.TodoPhases = make([]protocol.TodoPhase, len(state.TodoPhases))
+		for i, phase := range state.TodoPhases {
+			tasks := make([]protocol.TodoTask, len(phase.Tasks))
+			for j, task := range phase.Tasks {
+				tasks[j] = protocol.TodoTask{Content: task.Content, Status: string(task.Status)}
+			}
+			out.TodoPhases[i] = protocol.TodoPhase{Name: phase.Name, Tasks: tasks}
+		}
+	}
+	if len(state.Advisors) > 0 {
+		out.Advisors = make([]protocol.Advisor, len(state.Advisors))
+		for i, advisor := range state.Advisors {
+			converted := protocol.Advisor{Name: advisor.Name, Status: protocol.AdvisorStatus(advisor.Status)}
+			if advisor.Model != nil {
+				converted.Model = &protocol.ModelRef{Provider: advisor.Model.Provider, ID: advisor.Model.ID}
+			}
+			out.Advisors[i] = converted
+		}
+	}
+	if state.ContextUsage != nil {
+		out.ContextUsage = &rpcContextUsage{
+			Tokens: state.ContextUsage.Tokens, ContextWindow: state.ContextUsage.ContextWindow,
+		}
+	}
+	return out
 }
 
 func newUUID() string {
@@ -787,7 +859,7 @@ func (s *Session) applyChoice(ctx context.Context, p *proc) {
 	if model != nil {
 		// Without the role, which the user's settings have since.
 		params := omprpc.SetModelCommand{Provider: model.Provider, ModelID: model.ModelID}
-		if _, err := p.client.Call(ctx, "set_model", params, 0); err != nil {
+		if _, err := p.client.SetModel(ctx, params); err != nil {
 			s.hub.cfg.Log.Warn("set the model chosen for a draft", "session", s.id, "err", err)
 		}
 	}
@@ -949,12 +1021,10 @@ func (s *Session) Prompt(ctx context.Context, p protocol.PromptParams, images []
 	params := omprpc.PromptCommand{Message: p.Text, Images: images, StreamingBehavior: &behavior}
 	pr.busy()
 	send := func() (protocol.PromptResult, error) {
-		data, err := pr.client.Call(ctx, "prompt", params, longCall)
+		ack, err := pr.client.Prompt(ctx, params)
 		if err != nil {
 			return none, rpcError(err)
 		}
-		var ack omprpc.PromptAck
-		_ = json.Unmarshal(data, &ack)
 		return protocol.PromptResult{Local: ack.AgentInvoked != nil && !*ack.AgentInvoked}, nil
 	}
 	if command && slices.Contains(switchingCommands, name) {
@@ -1040,7 +1110,7 @@ func (s *Session) delete(ctx context.Context, p *proc, end bool) (*Session, erro
 	if p.session != s || state.SessionID != s.id {
 		return nil, badRequest("The conversation went on in another session; nothing was deleted")
 	}
-	_, err = p.client.Call(ctx, "prompt", omprpc.PromptCommand{Message: deleteCommand}, longCall)
+	_, err = p.client.Prompt(ctx, omprpc.PromptCommand{Message: deleteCommand})
 	reason := protocol.MoveReasonDeleted
 	_, statErr := os.Stat(state.SessionFile)
 	gone := errors.Is(statErr, fs.ErrNotExist)
@@ -1209,14 +1279,15 @@ func (s *Session) Models(ctx context.Context, m protocol.ModelsParams) (protocol
 		return protocol.ModelsResult{}, err
 	}
 	// Everything: omp cannot filter, and cuts off the rest.
-	params := map[string]any{"limit": math.MaxInt32}
+	command := omprpc.GetModelPickerCommand{Limit: omprpc.Ptr(int64(math.MaxInt32))}
 	if m.Query != "" {
-		params["query"] = m.Query
+		command.Query = &m.Query
 	}
-	picker, err := client.Call(ctx, "get_model_picker", params, 0)
+	picker, err := client.GetModelPicker(ctx, command)
 	if err != nil {
 		return protocol.ModelsResult{}, rpcError(err)
 	}
+	// The SDK's ModelInfo omits the catalog's intelligence (`int`) score.
 	catalog, err := client.Call(ctx, "get_available_models", nil, 0)
 	if err != nil {
 		return protocol.ModelsResult{}, rpcError(err)
@@ -1254,7 +1325,7 @@ func (s *Session) SetModel(ctx context.Context, m protocol.SetModelParams) error
 	if m.Role != "" {
 		params.Role = &m.Role
 	}
-	if _, err := p.client.Call(ctx, "set_model", params, 0); err != nil {
+	if _, err := p.client.SetModel(ctx, params); err != nil {
 		return rpcError(err)
 	}
 	s.mu.Lock()
@@ -1324,25 +1395,28 @@ func (s *Session) Commands(ctx context.Context) (protocol.CommandsResult, error)
 
 // commands are the slash commands omp knows, those of the extension included.
 func (p *proc) commands(ctx context.Context) ([]protocol.SlashCommand, error) {
-	data, err := p.client.Call(ctx, "get_available_commands", nil, 0)
+	available, err := p.client.GetAvailableCommands(ctx)
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	var list struct {
-		Commands []struct {
-			protocol.SlashCommand
-			Input struct {
-				Hint string `json:"hint"`
-			} `json:"input"`
-		} `json:"commands"`
-	}
-	if err := json.Unmarshal(data, &list); err != nil {
-		return nil, err
-	}
-	commands := make([]protocol.SlashCommand, len(list.Commands))
-	for i, command := range list.Commands {
-		commands[i] = command.SlashCommand
-		commands[i].Hint = command.Input.Hint
+	commands := make([]protocol.SlashCommand, len(available))
+	for i, command := range available {
+		commands[i] = protocol.SlashCommand{Name: command.Name, Aliases: command.Aliases}
+		if command.Description != nil {
+			commands[i].Description = *command.Description
+		}
+		if command.Input != nil && command.Input.Hint != nil {
+			commands[i].Hint = *command.Input.Hint
+		}
+		if len(command.Subcommands) > 0 {
+			commands[i].Subcommands = make([]protocol.SlashSubcommand, len(command.Subcommands))
+			for j, sub := range command.Subcommands {
+				commands[i].Subcommands[j] = protocol.SlashSubcommand{Name: sub.Name}
+				if sub.Description != nil {
+					commands[i].Subcommands[j].Description = *sub.Description
+				}
+			}
+		}
 	}
 	return commands, nil
 }
