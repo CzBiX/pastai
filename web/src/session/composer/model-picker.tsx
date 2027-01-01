@@ -375,11 +375,24 @@ function Row(props: {
       onClick={() => props.onChoose()}
     >
       <span class="min-w-0 flex-1">
-        <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <span class="max-w-full truncate">{props.row.name}</span>
-          <For each={badges()}>
-            {badge => <span class="shrink-0 rounded-sm bg-control-strong px-1 text-xs">{badge}</span>}
-          </For>
+        {/* The check sits with the name, so the facts keep the right edge of the row in every state. */}
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span class="max-w-full truncate">{props.row.name}</span>
+            <For each={badges()}>
+              {badge => <span class="shrink-0 rounded-sm bg-control-strong px-1 text-xs">{badge}</span>}
+            </For>
+          </span>
+          <Show
+            when={props.busy}
+            fallback={
+              <Show when={props.current}>
+                <span class="icon-[carbon--checkmark] size-4 shrink-0 text-accent-text" aria-hidden="true" />
+              </Show>
+            }
+          >
+            <Spinner />
+          </Show>
         </span>
         <span class="flex items-baseline gap-3 text-xs text-muted">
           <span class="min-w-0 flex-1 truncate">
@@ -402,16 +415,6 @@ function Row(props: {
           <span class="icon-[carbon--warning-alt] size-4" aria-hidden="true" />
           Conversation exceeds context
         </span>
-      </Show>
-      <Show
-        when={props.busy}
-        fallback={
-          <Show when={props.current}>
-            <span class="icon-[carbon--checkmark] size-4 shrink-0 text-accent-text" aria-hidden="true" />
-          </Show>
-        }
-      >
-        <Spinner />
       </Show>
     </div>
   );
